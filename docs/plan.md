@@ -587,86 +587,21 @@ Tablets and e-ink come in slices, each released on its own:
     and new ones come after them.
   - The numbered list scrolls on its own, a few books high, so 500 books don't make a page that
     long.
-- **Marking beyond the boards:** the design's actions sheet has Mark finished and Favourite; kendai
-  also offers Mark reading, Mark new and Remove from favourites there, each only when it would
-  change a book chosen, and hides a folder from a long press on it in Folders, which no board
-  shows. The canvas can catch up with polish.
-- **The views by author, series and kind,** beyond the design's series board:
-  - Kinds is a view of its own, a chip after Series, as no board draws one; its rows, and the
-    authors', are drawn as the board draws a series, as they're shelves of the same sort, and a
-    group's folder would misname them.
-  - An author's, a series' or a kind's page is drawn as a group's: Back, its name, the view's name
-    under it, then its books, as no board draws one. A series' page numbers its books, "5. The
-    Hound of the Baskervilles", as the board's rows number the book being read.
-  - The rows are in order of their names, accents and case aside: authors by the names their
-    books give to sort them by, or else their names, so an author no book gives one for sorts by
-    their first name; series by their names, not as the board happens to list them; and kinds in
-    kendai's order. Sort and view sorts the books on a page, not the rows, as no board sorts them.
-  - A book's kind is kendai's guess from its format, until Edit details changes it.
-  - Names are matched however they're spaced or capitalised, but not otherwise: "A. C. Doyle" and
-    "Arthur Conan Doyle" are two authors, until Edit details gives their books one name.
-  - A series number in words ("Annual") comes after its numbered books, in the order of its words.
-  - An EPUB's creators whose role isn't author, such as its translators and illustrators, aren't
-    among its authors; an EPUB that names none as its author has every creator as one.
-  - A book on a server known from before the update shows its first author only, and its number
-    only if it was one, until kendai next looks through its server: a pull, or opening one of its
-    folders.
-- **Sort and view, beyond the design's Sort and view board:**
-  - The board opens its sheet from the library bar's More over the groups view, whose top lists
-    groups, as the tops of Authors, Series and Kinds list rows: none of them lists books to sort.
-    It opens where books are listed: the bar's More in the folder view, as before, and on See all's,
-    an author's, a series' and a kind's pages, which had none; on a group's page, from the group's
-    menu, first in it, as that bar's More opens the menu (board 3.2); and in the search, from its
-    "Sorted by title" line, a tap away.
-  - Each view keeps one choice for all its pages: every group's page has the groups', every
-    author's page the authors'.
-  - A series' pages also sort in Series order, the series' reading order, which they start in, as
-    a series is read in its order; no other list offers it.
-  - Home's own rows aren't sorted: Continue reading is by last read, Recently added by date added,
-    as the Home board draws them. Their See all pages start as before, as covers in those orders.
-  - Last read is when a book was read, but on Continue reading's page it's when it was read or
-    marked, as Home's row goes, so a book marked being read by hand, never opened, comes first.
-  - Continue reading's page has no Show finished books, as it never lists a finished book, and
-    nor has the search, whose status filter does that.
-  - A list left empty by hiding its finished books says so, with Show finished books, as no board
-    draws it.
-  - Covers on See all's pages keep their cards, with how far through each is, as the Home board
-    draws them; elsewhere a cover has only its title under it, as the board's grid has. A server's
-    books kept offline while it's out of reach stay rows, and all show, finished or not, as the
-    card says they still open.
-  - Settings › Library has the default sort and view the spec names, which the design's Settings
-    board (11.1) has no row for: a row in Settings' own pattern, "Default sort and view", saying
-    what it is, "Title · List", opens the same sheet. Each list starts as it says until it's given
-    its own, but a series' pages, in their own order, and See all's, as Home shows them. For the
-    owner to check.
-  - A book just read moves in a list by last read or progress as you leave its reader, which saves
-    its place as it closes (`onCleared`): it moves while the reader covers the list, and you come
-    back expecting it on top. The list stays scrolled where it was. Decided with the owner on
-    2026-12-18.
-- **Filters, beyond the design's search board:**
-  - A fifth chip, Favourites, comes after the board's four, as the filters were to find the
-    favourites; a tap sets it, as it has no choices to open.
-  - The status filter offers New, Reading and Finished as well as the board's Not finished, and
-    each chip opens a sheet of its choices, as no board draws one.
-  - The kinds and formats offered are those the library's books are, and a filter the library has
-    only one choice for, such as the place while every book is on the device, has no chip until
-    it's set.
-  - With no words typed, the filters list every book that passes, as the board doesn't say, so a
-    filter and Select all make a bulk action. Each search starts with none set, as it starts with
-    nothing typed.
-  - A book with files on more than one place is listed, while a place is set, with its file there;
-    with none set, with its file on the device first, as everywhere.
-- **Search, beyond the design's search board:**
-  - Search is on the library's own bar, in every view, as the boards draw it, and searches the
-    whole library wherever it's opened; a group's, an author's, a series' or a kind's page, and
-    See all's, have none. It hides while the library can't show books: before its folders are
-    chosen, or without All files access.
-  - Before anything's typed, and when nothing matches, it shows empty states of its own, as no
-    board draws them.
-  - It finds any part of a word, each word typed anywhere among a book's title, authors and
-    series, as the spec doesn't say how.
-  - **Keyboard on turning,** polish: turning the phone while typing still puts the keyboard away.
-    The search keeps that it was up, but it doesn't come back on the emulator; find out why.
+- **Built beyond the design's boards,** which the canvas doesn't draw yet:
+  - The Kinds view, a chip after Series, its rows and the authors' drawn as the series board draws
+    a series; an author's, a series' or a kind's page, drawn as a group's, a series' numbering its
+    books; and a list left empty by hiding its finished books, with Show finished books.
+  - Sort and view on See all's, an author's, a series' and a kind's pages, in a group's menu and
+    from the search's "Sorted by" line; and Settings › Library's Default sort and view, a row in
+    Settings' own pattern that opens the same sheet, for the owner to check.
+  - The search's empty states, before anything's typed and when nothing matches; its fifth chip,
+    Favourites, set by a tap; the status filter's New, Reading and Finished; and each chip's sheet
+    of its choices.
+  - The actions sheet's Mark reading, Mark new and Remove from favourites, and hiding a folder from a
+    long press on it in Folders.
+- **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
+  the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
+  out why.
 - **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
   keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
   reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's

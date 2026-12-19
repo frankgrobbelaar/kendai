@@ -1319,36 +1319,37 @@ second `FetchedBooks`), until the user frees its room.
   the library (`Crossings.onShowInFolder`).
 - **Authors, Series and Kinds** (`Categories.kt`, `CategoryViews.kt`) are chips after Folders, each
   worked out only while it shows, as the books change, or for Authors their authors
-  (`categoryShelfOf`). An
-  author is a name as its books write it, matched however it's spaced or capitalised (`matchKeyOf`:
-  Unicode's composed form, its spaces tidied, in small letters), and shown as most of its books
-  spell it, one in mixed case before one in capitals only. A book with several authors is under
-  each, and those that name none are under No author, last. Authors are in order of the name most
-  of their books give to sort them by, or else of their names, as people look a name up: in their
-  language's order of letters (`Collator`), accents and case aside, so "Émile" is with the E's,
-  numbers by their value. A series is matched as an
-  author is, its books in reading order (`SeriesPlace`): those with a number first, by its value,
-  whichever script its digits are in, "1" before "1A" before "1.5", a decimal comma read as a point
-  and "½" a half; then those numbered in words, such as "Annual"; then those with none, each by
-  title; series are in order of their names, as authors are. Kinds are kendai's four, guessed from
-  the formats, in that order. Each row, as the
-  design's series board draws a series, has its first three books' covers, the first in front, how
-  many books it has (a series' volumes if they're comics, its parts if they're guides or documents,
-  after the author most of its books name first, a comic's writer without its artists, or else
-  their kind), how many are finished, then the
-  book being read, the one read or marked last, or else how many aren't started, and a rule as far
-  as its books are read, a finished book counting whole. A tap opens its page, drawn as a group's,
-  its books by title, a series' in reading order with their numbers, until the view's Sort and view
-  says otherwise, chosen and acted on as in any
-  list, the selecting bar counting them as the row does ("20 comics"). Each view keeps its own page
-  open, by its key, in the saved state (`Categories.open`, which opens a page only in the view
-  showing, so a tap on a row of a view gone opens nothing), so it outlives a turn of the screen or
-  kendai being closed behind its back; Back goes to the view's top. A page whose books have all
-  gone, hidden or moved away, shows the view's top, and is closed, so it doesn't open again by
-  itself when they're back. A row or page shows only in its own view, so one worked out for the
-  view before never shows in the next.
-- **Search** (`Search.kt`, `SearchViews.kt`) opens from the library's bar over the view showing, as
-  the design's search board draws it, and the view model's `Search` keeps what's typed in the saved
+  (`categoryShelfOf`). An author is a name as its books write it, matched however it's spaced or
+  capitalised (`matchKeyOf`: Unicode's composed form, its spaces tidied, in small letters), and
+  shown as most of its books spell it, one in mixed case before one in capitals only. A book with
+  several authors is under each, and those that name none are under No author, last. Authors are in
+  order of the name most of their books give to sort them by, or else of their names, as people look
+  a name up: in their language's order of letters (`Collator`), accents and case aside, so "Émile"
+  is with the E's, numbers by their value. A series is matched as an author is, its books in reading
+  order (`SeriesPlace`): those with a number first, by its value, whichever script its digits are
+  in, "1" before "1A" before "1.5", a decimal comma read as a point and "½" a half; then those
+  numbered in words, such as "Annual", in the order of their words; then those with none; each,
+  alike so, by title; series are in order of their names, as authors are. Kinds are kendai's four,
+  guessed from the formats until Edit details changes a book's, in that order. Names are matched no
+  further than that: "A. C. Doyle" and "Arthur Conan Doyle" are two authors, until Edit details
+  gives their books one name. Each row, as the design's series board draws a series, has its first
+  three books' covers, the first in front, how many books it has (a series' volumes if they're
+  comics, its parts if they're guides or documents, after the author most of its books name first, a
+  comic's writer without its artists, or else their kind), how many are finished, then the book
+  being read, the one read or marked last, or else how many aren't started, and a rule as far as its
+  books are read, a finished book counting whole. A tap opens its page, drawn as a group's, its
+  books by title, a series' in reading order with their numbers, until the view's Sort and view says
+  otherwise, chosen and acted on as in any list, the selecting bar counting them as the row does
+  ("20 comics"). Each view keeps its own page open, by its key, in the saved state
+  (`Categories.open`, which opens a page only in the view showing, so a tap on a row of a view gone
+  opens nothing), so it outlives a turn of the screen or kendai being closed behind its back; Back
+  goes to the view's top. A page whose books have all gone, hidden or moved away, shows the view's
+  top, and is closed, so it doesn't open again by itself when they're back. A row or page shows only
+  in its own view, so one worked out for the view before never shows in the next.
+- **Search** (`Search.kt`, `SearchViews.kt`) opens from the library's bar over the view showing, in
+  every view, as the design's search board draws it, and searches the whole library wherever it's
+  opened; a group's, an author's, a series' or a kind's page, and See all's, have none. The view
+  model's `Search` keeps what's typed in the saved
   state, so it outlives a turn of the screen or kendai being closed behind its back. It's worked
   out only while it's open, off the main thread, from the books Home and the groups have and every
   book's authors: `SearchIndex` keeps each book's title, series, the author its line shows and
@@ -1392,13 +1393,14 @@ second `FetchedBooks`), until the user frees its room.
 - **Filters** (`SearchFilters`, `FilterChips.kt`) are the search's chips, as the design's search
   board draws them, each set to one choice or to any: the kind; the status (`StatusFilter`: not
   finished, new, being read or finished, as `LibraryBook.status` says); the place, the device or a
-  server; the format; and the favourites alone. They combine, with each other and with the words
+  server; the format; and the favourites alone. Each chip opens a sheet of its choices, but
+  Favourites, after the board's four, which has none and is set by a tap. They combine, with each other and with the words
   (`SearchIndex.find`), and with no words, every book that passes is found, so a filter and Select
   all make a bulk action; with neither, none is. A book is on a place if any of its files is
   there, as the index knows every file (`LibraryDao.shelved`), and while a place is set it's listed
   with its file there, so its line names that place and it opens from there; or, while the place is
   a server out of reach (`Looks.outOfReach`), with its file on the device, if it has one, as that
-  one opens. The kinds and formats offered are those of the library's books, the places those of the
+  one opens; with none set, with its file on the device first, as everywhere. The kinds and formats offered are those of the library's books, the places those of the
   folder view's tabs, and a filter with only one choice has no chip until it's set. The view model's
   `Search` keeps them in the saved state with what's typed (`savedOf`, `filtersOf`), a place by its
   server's id, named as the server is now, or any place once the server's gone; each search starts
@@ -1418,14 +1420,18 @@ second `FetchedBooks`), until the user frees its room.
   a list is), by title and as a list until it's changed; a series' pages in its reading order
   (`SortBy.SeriesOrder`, which only they offer), laid out as the default says; and See all's pages
   as covers, as Home shows them: Continue reading's by last read, Recently added's by date added.
-  The default changes only what a list hasn't been given of its own (`BookList.startFrom`). Titles and authors go in the order people look them up, in their language's order of
-  letters, accents and case aside, so "Éloge" is with the E's, and numbers by their value
+  The default changes only what a list hasn't been given of its own (`BookList.startFrom`). Titles
+  and authors go in the order people look them up, in their language's order of letters, accents
+  and case aside, so "Éloge" is with the E's, and numbers by their value
   (`alphabetical`), as the views by author and series order theirs. Author is by the name a book's
   first author is sorted by, "Doyle, Arthur Conan", as the view by author orders them, so an
   author's books keep together (`authorKeysOf`), those naming no one last. Last read is when a book
   was last read, the latest first, those never read after them: when it was marked doesn't count,
   except that Home's Continue reading row and its page, which a book marked being read joins, go by
-  either (`lastReadOf`), so every other list orders by read time only. Progress
+  either (`lastReadOf`), so every other list orders by read time only. A book just read moves in a
+  list by last read or progress as its reader closes, which saves its place as it goes
+  (`ReaderViewModel.onCleared`), so it's moved by the time the list shows again, scrolled where it
+  was (decided with the owner on 2026-12-18). Progress
   is how far through, the furthest first, a finished book counting whole and a new one, however far
   it was read before it was marked new, nothing; and every order then goes by title, then by file
   (`orderOf`). A list is arranged as it's worked out, off the main thread, never during composition
@@ -1579,8 +1585,8 @@ with More, as on the design's boards (`LibraryRow`), which chooses that book alo
 actions sheet for it (`Opened.actAlone`). Closing the sheet without an action, or a question it
 asked, ends that choosing too, a moment later, so a question answered acts on the book first; an
 action goes on as it does from the selecting bar. The sheets and dialogs about groups are the
-library screen's saved state (`Opened`, `Asking`), as are the actions sheet, Sort and view and the questions
-their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
+library screen's saved state (`Opened`, `Asking`), as are the actions sheet, Sort and view and the
+questions their actions ask, so they stay as the screen turns, and as kendai's closed behind its back: it
 comes back before the library's loaded (`LibraryUiState.loaded`), with no books chosen and no list
 showing until it is, its folders read with the rest, so the sheets wait for it rather than closing.
 The actions sheet offers what suits the books chosen, as on the design's Every action board, under
