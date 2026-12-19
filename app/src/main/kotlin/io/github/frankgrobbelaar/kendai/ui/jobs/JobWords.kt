@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.ui.convert.UTF_8
 import io.github.frankgrobbelaar.kendai.ui.kit.dayOf
+import io.github.frankgrobbelaar.kendai.ui.library.shownSmaller
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import java.io.File
 
@@ -162,7 +163,7 @@ object JobWords {
                     job.saved.size,
                     job.saved.size,
                 )
-        if (!job.shrunk || job.savedBytes >= job.bytes) return saved
+        if (!job.shrunk || !shownSmaller(job.bytes, job.savedBytes)) return saved
         val change =
             resources.getString(
                 R.string.job_size_change,
@@ -255,9 +256,10 @@ object JobWords {
 
     private fun ready(job: Job, resources: Resources): String {
         if (job.saving) return resources.getString(R.string.job_saving)
-        // Shrunk, but no smaller, it says so rather than pass for shrunk.
+        // Shrunk, but no smaller as its sizes show, it says so rather than pass for shrunk.
         val words =
-            if (job.shrunk && job.madeBytes >= job.bytes) R.string.job_ready_not_smaller
+            if (job.shrunk && !shownSmaller(job.bytes, job.madeBytes))
+                R.string.job_ready_not_smaller
             else R.string.job_ready
         val ready = resources.getString(words, sizeLabel(job.madeBytes))
         val failed = job.failures.size

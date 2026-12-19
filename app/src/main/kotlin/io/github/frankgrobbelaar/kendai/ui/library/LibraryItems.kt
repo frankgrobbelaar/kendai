@@ -304,6 +304,10 @@ internal fun sizeLabel(bytes: Long, locale: Locale = Locale.getDefault()): Strin
     return "$number ${UNITS[unit]}"
 }
 
+/** Whether [to] bytes is smaller than [from] as [sizeLabel] shows them: "35 MB to 35 MB" isn't. */
+internal fun shownSmaller(from: Long, to: Long): Boolean =
+    to < from && sizeLabel(to) != sizeLabel(from)
+
 private const val PERCENT = 100
 
 private val UNITS = listOf("B", "KB", "MB", "GB", "TB")

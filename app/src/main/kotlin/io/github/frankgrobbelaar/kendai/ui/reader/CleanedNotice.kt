@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSnackbar
+import io.github.frankgrobbelaar.kendai.ui.library.shownSmaller
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -42,7 +43,8 @@ import kotlinx.serialization.Serializable
  */
 internal fun cleanedBy(job: Job): Cleaned? {
     val fixes = job.cleanup?.fixes ?: return null
-    val shrunk = Shrunk(job.bytes, job.savedBytes).takeIf { fixes.shrink && it.to < it.from }
+    val shrunk =
+        Shrunk(job.bytes, job.savedBytes).takeIf { fixes.shrink && shownSmaller(it.from, it.to) }
     return Cleaned(fixes.recognise, shrunk).takeIf { it.searchable || it.shrunk != null }
 }
 

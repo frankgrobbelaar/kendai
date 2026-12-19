@@ -110,6 +110,20 @@ class JobWordsTest {
         )
     }
 
+    @Test
+    fun `a book shrunk by less than its size shows says it's no smaller`() {
+        val barely = cleanup(made = 18 * MB - 84)
+
+        assertEquals(
+            "Ready to save · 18 MB, no smaller than it was",
+            JobWords.detail(barely, resources),
+        )
+        assertEquals(
+            "Saved as Router manual (clean).pdf",
+            JobWords.detail(saved(barely), resources),
+        )
+    }
+
     private companion object {
         const val MB = 1_000_000L
     }

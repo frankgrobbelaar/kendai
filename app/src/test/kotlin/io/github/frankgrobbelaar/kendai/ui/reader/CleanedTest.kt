@@ -70,6 +70,8 @@ class CleanedTest {
     fun `a book cleaned up any other way, or shrunk no smaller, doesn't open`() {
         assertNull(said(cleanedUp(Fixes.none.copy(straighten = true))))
         assertNull(said(cleanedUp(Fixes.none.copy(shrink = true), saved = 18_000_000)))
+        // Smaller by less than its size shows, "18 MB to 18 MB", it's no smaller to the reader.
+        assertNull(said(cleanedUp(Fixes.none.copy(shrink = true), saved = 17_999_916)))
         assertNull(said(cleanedUp(Fixes.none).copy(cleanup = null)))
     }
 

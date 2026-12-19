@@ -2615,7 +2615,8 @@ asks for a language, and fixing details.
     because nothing else drew its pages again and every page was kept whole and in its place, a book
     that comes out no smaller isn't offered: the job stops, saying shrinking wouldn't make it any
     smaller. With other fixes, a book shrunk no smaller says so on the job's line, "Ready to save ·
-    19 MB, no smaller than it was", rather than pass for shrunk. Once a book shrunk smaller is
+    19 MB, no smaller than it was", rather than pass for shrunk; so does one smaller by less than
+    its size shows, which would read "35 MB to 35 MB" (`shownSmaller`). Once a book shrunk smaller is
     saved, its line says by how much, in the board's words for its done notice: "Saved as Router
     manual (clean).pdf · 18 MB to 4.1 MB", in Jobs and in the notification. The job keeps the size
     of what it saved for that, as saving a book lets go of what it made.

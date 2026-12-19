@@ -14,7 +14,8 @@ Polish: more of the small things a reader would notice.
   such as a Clean up. A book a job is busy with still waits for that job, and so does a rename in a
   folder a job is moving or copying books into.
 - A book Clean up made searchable or smaller opens in the reader once it's saved, on the page you
-  were on, saying what changed: "Router manual is searchable now · 18 MB to 4.1 MB".
+  were on, saying what changed: "Router manual is searchable now · 18 MB to 4.1 MB". One shrunk by
+  less than its size shows no longer says it went from 35 MB to 35 MB.
 - With more than one text recognition language downloaded, Clean up's Languages chooses which to
   read a scan's text in: fewer is faster, and often more accurate. The next Clean up remembers.
 - A comic in a RAR or 7z whose pages aren't stored in order, as when they're numbered without zeros
