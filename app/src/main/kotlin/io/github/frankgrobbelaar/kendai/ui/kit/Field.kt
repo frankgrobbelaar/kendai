@@ -51,7 +51,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -89,7 +91,7 @@ fun KendaiField(
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     val decorator = TextFieldDecorator { field ->
         FieldFrame(label, optional, hint, focused, paragraphs) {
-            Box(Modifier.weight(1f).padding(start = 14.dp, end = if (secret) 0.dp else 14.dp)) {
+            Box(Modifier.weight(1f).padding(start = INSET, end = if (secret) 0.dp else INSET)) {
                 if (state.text.isEmpty() && placeholder != null) {
                     Text(
                         text = placeholder,
@@ -140,6 +142,22 @@ fun KendaiField(
             cursorBrush = SolidColor(colors.primary),
             decorator = decorator,
         )
+    }
+}
+
+/**
+ * How wide a field must be for [text] to show whole in it, at the size the user chose for text: its
+ * width as typed, with the room either side of it and the cursor after it. For a field a few
+ * characters wide, such as a port's, as large text would push the first of them out of sight.
+ */
+@Composable
+fun fieldWidthFor(text: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    return remember(measurer, text, style, density) {
+        val typed = with(density) { measurer.measure(text, style).size.width.toDp() }
+        typed + INSET * 2 + CURSOR
     }
 }
 
@@ -240,6 +258,12 @@ private const val DOT = "\u2022"
 
 /** A field for paragraphs: four lines before anything's typed, growing as they are. */
 private val PARAGRAPHS = TextFieldLineLimits.MultiLine(minHeightInLines = 4)
+
+/** The room between a field's box and the text in it, at either side. */
+private val INSET = 14.dp
+
+/** How wide a field's cursor is, as Compose draws it. */
+private val CURSOR = 2.dp
 
 /** How long the keyboard's height stays the same before it's taken to have stopped moving. */
 private const val KEYBOARD_STILL_MILLIS = 100L

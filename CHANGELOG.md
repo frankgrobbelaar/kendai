@@ -56,6 +56,7 @@ Accessibility: more of kendai works with TalkBack and large text.
 - TalkBack says when a job ends while kendai is open, once and briefly: "Converted Kokoro to
   EPUB", or "Converting Kokoro to EPUB stopped". A job that ends while you're away still leaves a
   notification.
+- An SFTP server's port shows all five digits with the largest text, as its field is wider then.
 
 ## 0.38.1 - 2026-12-19
 

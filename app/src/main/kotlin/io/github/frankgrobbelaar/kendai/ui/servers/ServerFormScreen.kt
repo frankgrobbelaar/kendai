@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
@@ -49,6 +50,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Segmented
+import io.github.frankgrobbelaar.kendai.ui.kit.fieldWidthFor
 import kotlinx.coroutines.launch
 
 /** Adding or editing a server, wired to its ViewModel and the device's file picker for keys. */
@@ -296,7 +298,8 @@ private fun SftpFields(
                 label = stringResource(R.string.field_port),
                 value = draft.port,
                 onValueChange = { text -> onEdit { it.copy(port = text) } },
-                modifier = Modifier.width(88.dp),
+                // The board's width, unless large text needs more for a port's five digits.
+                modifier = Modifier.width(max(PORT_WIDTH, fieldWidthFor(HIGHEST_PORT))),
                 inputTransformation = DigitsOnly,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -516,3 +519,11 @@ private fun StepDialog(
         ServerFormUiState.Step.Connecting -> Unit
     }
 }
+
+/** The port field's width, as the board has it. */
+private val PORT_WIDTH = 88.dp
+
+/**
+ * The highest port there is, whose five digits are as wide as any port's: the font's are one width.
+ */
+private const val HIGHEST_PORT = "65535"

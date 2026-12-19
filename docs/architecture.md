@@ -2988,7 +2988,9 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
   and the bars' progress rule is a slider (`setProgress`).
 - **Large text:** a fixed `height` is a `heightIn(min)` wherever words sit in it, so the bar, chip
   or field grows with them, and text ellipsizes or wraps rather than clips. `sp` is for text and
-  `dp` for everything else.
+  `dp` for everything else. A field only a few characters wide, as an SFTP server's port is, keeps
+  its width from the boards unless the text it's for needs more at the user's text size
+  (`fieldWidthFor`, measured as typed).
 - **Contrast:** text and icons are 4.5:1 or better on their surfaces in light, dark and e-ink, as
   the theme's tokens are, and outlines 3:1. On the Sepia reading theme, whose page is darker than
   Paper's, `readerColors` gives the reader's bars and sheets the seal and the outline a touch darker
