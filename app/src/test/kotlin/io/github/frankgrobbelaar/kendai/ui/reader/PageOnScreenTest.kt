@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +50,23 @@ class PageOnScreenTest {
 
         assertEquals(6..12, inChapter.letters)
         assertEquals(6 / 26.0, inChapter.progression, 0.0)
+    }
+
+    @Test
+    fun `where the screen is in its chapter is read from the letters before it and each place`() {
+        val text = textOnScreenOf("[120, 900, 0, -1, 450]", resource = 3, listOf("a", "b", "c"))
+
+        assertEquals(TextOnScreen(3, first = 120, letters = 900, mapOf("a" to 0, "c" to 450)), text)
+    }
+
+    @Test
+    fun `anything else a page answers for where the screen is, is nowhere`() {
+        val ids = listOf("a", "b")
+        val odd = listOf(null, "null", "[120, 900, 0]", "[-1, 900, 0, 5]", "[900, 900, 0, 5]")
+
+        for (answer in odd) assertNull(answer, textOnScreenOf(answer, 0, ids))
+        // A place past the chapter's end isn't one.
+        assertEquals(mapOf("a" to 0), textOnScreenOf("[1, 900, 0, 901]", 0, ids)?.places)
     }
 
     @Test

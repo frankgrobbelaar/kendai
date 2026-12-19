@@ -207,6 +207,93 @@ class ContentsTest {
         )
     }
 
+    // A file of 20 pages and 20,000 letters holding two chapters, then a file of 10 pages.
+    private val long = Pages(listOf(pagesOf("ch1.xhtml", 20), pagesOf("ch2.xhtml", 10)))
+    private val twoInOne =
+        contentsOf(
+            listOf(
+                link("ch1.xhtml#one", "Chapter 1"),
+                link("ch1.xhtml#two", "Chapter 2"),
+                link("ch2.xhtml", "Chapter 3"),
+            ),
+            listOf(link("ch1.xhtml"), link("ch2.xhtml")),
+            long,
+        )
+
+    /** The screen [first] letters into the long file, whose chapters start where [places] say. */
+    private fun screenAt(
+        first: Int,
+        places: Map<String, Int> = mapOf("one" to 0, "two" to 10_000),
+    ) = TextOnScreen(resource = 0, first = first, letters = 20_000, places = places)
+
+    @Test
+    fun `a file holding several chapters is in the one the screen has reached`() {
+        val atStart = whereaboutsOf(1, 0, 0.0, twoInOne, long, text = screenAt(first = 0))
+        val further = whereaboutsOf(13, 0, 0.4, twoInOne, long, text = screenAt(first = 12_000))
+        val turnedTo = whereaboutsOf(11, 0, 0.3, twoInOne, long, text = screenAt(first = 10_000))
+
+        assertEquals("Chapter 1", atStart.chapter)
+        // Its time left runs to where Chapter 2 starts, ten pages in: nine pages after this one.
+        assertEquals(6, atStart.minutesLeft)
+        assertEquals("Chapter 2", further.chapter)
+        assertEquals(1, further.contentsIndex)
+        // 12,000 letters in is the start of page 13: seven pages are left after it, to the end.
+        assertEquals(5, further.minutesLeft)
+        // A chapter starting at the top of the screen is the one it's in.
+        assertEquals("Chapter 2", turnedTo.chapter)
+    }
+
+    @Test
+    fun `until the page says where, a file holding several chapters is in its first, to its end`() {
+        val unknown = whereaboutsOf(13, 0, 0.4, twoInOne, long)
+        // Another file's text says nothing of this one's, nor does text without its places.
+        val elsewhere =
+            whereaboutsOf(13, 0, 0.4, twoInOne, long, text = screenAt(12_000).copy(resource = 1))
+        val placeless = whereaboutsOf(13, 0, 0.4, twoInOne, long, text = screenAt(12_000, mapOf()))
+
+        assertEquals("Chapter 1", unknown.chapter)
+        assertEquals(5, unknown.minutesLeft)
+        assertEquals(unknown, elsewhere)
+        assertEquals(unknown, placeless)
+    }
+
+    @Test
+    fun `before its first chapter a file is in the one before, and a place not found is skipped`() {
+        val before =
+            whereaboutsOf(1, 0, 0.0, twoInOne, long, text = screenAt(0, mapOf("one" to 500)))
+        val missing =
+            whereaboutsOf(13, 0, 0.4, twoInOne, long, text = screenAt(12_000, mapOf("one" to 0)))
+
+        // No file comes before this one, so it's in no chapter.
+        assertNull(before.chapter)
+        assertEquals("Chapter 1", missing.chapter)
+        // Where Chapter 2 starts isn't known, so the time left runs to the file's end.
+        assertEquals(5, missing.minutesLeft)
+    }
+
+    @Test
+    fun `the places the page is asked for are the lines inside each file`() {
+        val contents =
+            contentsOf(
+                listOf(
+                    link("ch1.xhtml", "Chapter 1"),
+                    link("ch1.xhtml#scene-2", "A second scene"),
+                    link("ch1.xhtml#scene-2", "Its first part"),
+                    link("ch2.xhtml#start", "Chapter 2"),
+                ),
+                readingOrder,
+                pages,
+            )
+
+        assertEquals(
+            mapOf(
+                url("ch1.xhtml") to (1 to listOf("scene-2")),
+                url("ch2.xhtml") to (2 to listOf("start")),
+            ),
+            placesInside(contents),
+        )
+    }
+
     @Test
     fun `a fixed-layout page counts as read, and the last one is the end of the book`() {
         val third = Locator(href = url("page3.xhtml"), mediaType = MediaType.XHTML)

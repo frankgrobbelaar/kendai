@@ -725,9 +725,6 @@ Tablets and e-ink come in slices, each released on its own:
   isn't shown or counted there until a file of it turns up again. The design's Missing rows and
   sheet, with Find it and Remove from library, come with Manage books, iteration 10, when a book
   can be removed from the library.
-- **The chapter in the bars** is the contents line at the start of the page's file. Where a line
-  that points inside a file (`#scene-2`) starts isn't known, so a file holding several chapters
-  shows its first throughout. Finding those lines on the page can come with polish.
 - **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
   keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
   reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's

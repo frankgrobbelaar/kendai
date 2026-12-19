@@ -177,6 +177,8 @@ class ReaderActions(
     val arrived: () -> Unit,
     /** The reader went where another device got further, or stayed: it isn't offered again. */
     val answerFurther: () -> Unit = {},
+    /** Where the screen is in its chapter's text, as the page says. */
+    val onTextShown: (TextOnScreen) -> Unit = {},
 )
 
 /** What the reader asks of read-aloud. */
@@ -329,6 +331,7 @@ private fun ReaderViewModel.actions(): ReaderActions =
         back = ::back,
         arrived = ::arrived,
         answerFurther = furtherOffer::answered,
+        onTextShown = gauge::shown,
     )
 
 /**
@@ -436,6 +439,7 @@ private fun ReflowedReading(
     val scope = rememberCoroutineScope()
     val found = rememberFoundMark<Locator> { controller?.location }
     ReaderEffects(state, controller, keeper, found.words, barsShown, leaving, sheets)
+    ChapterOnScreen(controller, state.contents, actions.onTextShown)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =

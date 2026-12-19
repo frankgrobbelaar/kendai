@@ -36,6 +36,8 @@ object Samples {
         chapters: List<String> = listOf("<h1>Loomings</h1><p>Call me Ishmael.</p>"),
         extension: String = "xhtml",
         description: String = "",
+        /** The book's own table of contents: each line's link and title. */
+        contents: List<Pair<String, String>> = listOf("text.xhtml" to "Loomings"),
     ): File {
         val pages =
             chapters.indices.map { if (it == 0) "text.$extension" else "text${it + 1}.$extension" }
@@ -79,7 +81,7 @@ object Samples {
                     .trimIndent()
                     .toByteArray(),
             "OEBPS/content.opf" to opf.toByteArray(),
-            "OEBPS/nav.xhtml" to NAV.toByteArray(),
+            "OEBPS/nav.xhtml" to navOf(contents).toByteArray(),
             *pages
                 .zip(chapters) { page, body ->
                     "OEBPS/$page" to
@@ -92,11 +94,12 @@ object Samples {
         )
     }
 
-    /** An EPUB 3's own table of contents: the one chapter. */
-    private const val NAV =
+    /** An EPUB 3's own table of contents, of its [lines]: each one's link and title. */
+    private fun navOf(lines: List<Pair<String, String>>) =
         """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">""" +
-            """<body><nav epub:type="toc"><ol><li><a href="text.xhtml">Loomings</a></li></ol></nav>""" +
-            "</body></html>"
+            """<body><nav epub:type="toc"><ol>""" +
+            lines.joinToString("") { (href, title) -> """<li><a href="$href">$title</a></li>""" } +
+            "</ol></nav></body></html>"
 
     /** An FB2 with its title, [authors], series and a cover kept as Base64, after its [chapter]. */
     fun fb2(

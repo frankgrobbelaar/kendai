@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A book whose file holds several chapters names the one you're reading in its bars, rather than
+  the file's first throughout, and the time left in it runs to the next one.
 - The time left in a chapter, under a book's page, learns how fast you read as you turn its pages,
   rather than going by an average reader's pace. Skimming, jumping about and pages read aloud don't
   count.

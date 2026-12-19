@@ -251,6 +251,18 @@ class ReaderViewModel(
     /** Offers where another of the user's devices got further in the book, as it opens. */
     val furtherOffer = FurtherOffer<Locator> { offer -> reading { it.copy(further = offer) } }
 
+    /**
+     * The reader's pace, for the time left in a chapter, and where the screen is in the chapter's
+     * text, as the page says it, which places the lines of the contents that point inside it.
+     */
+    val gauge =
+        WhereaboutsGauge(
+            now = now,
+            keep =
+                LatestSave<Pace>(appScope) { settings.setReadingPace(it.secondsPerPage) }::invoke,
+            onShown = ::retell,
+        )
+
     private var publication: Publication? = null
 
     /** The book's files Readium couldn't find or read, as [BookOpener] tells them. */
@@ -310,11 +322,6 @@ class ReaderViewModel(
 
     /** The reader's moves, told from where the book is laid out, which isn't reading on. */
     private val moves = Moves<Locator>(turns)
-
-    /** How long the reader takes over a page, learned as they read, for the time left. */
-    private var pace = Pace()
-    private val pageTimer = PageTimer(now)
-    private val savePace = LatestSave<Pace>(appScope) { settings.setReadingPace(it.secondsPerPage) }
 
     /** Whether the reader is on the screen, the only time the wait for Readium's page counts. */
     private val started = MutableStateFlow(false)
@@ -395,7 +402,7 @@ class ReaderViewModel(
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
         markedFinished = places.markedFinished(book.fingerprint)
-        settings.readingPace.first()?.let { pace = Pace(it) }
+        gauge.startFrom(settings.readingPace.first())
         val start = startOf(opened, saved, resources)
         val place = startingPlace(opened, saved, start)
         standIn = place.takeIf { saved != null && it != saved }
@@ -639,26 +646,18 @@ class ReaderViewModel(
      */
     fun onLocation(location: Locator) {
         val bookPages = pages ?: return
-        val publication = publication ?: return
         val opening = !located
         located = true
         keep(location)
         val page = bookPages.pageOf(location, resources) ?: 1
         val move = moves.on(page, location)
-        timePage(page, move)
+        gauge.on(page, move, aloud = (state.value as? ReaderUiState.Reading)?.readAloud != null)
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         val finished = location.atTheEnd || markedFinished && move != Move.Moved && page > 1
         reading { reading ->
             reading.copy(
                 whereabouts =
-                    whereaboutsOf(
-                        page = page,
-                        resource = publication.resourceOf(location),
-                        progression = location.locations.totalProgression ?: 0.0,
-                        contents = reading.contents,
-                        pages = bookPages,
-                        pace = pace,
-                    ),
+                    whereaboutsAt(location, page, reading.contents) ?: reading.whereabouts,
                 jumps = reading.jumps.movedTo(page),
                 startAgain = (opening || reading.startAgain) && finished,
                 openedAt = reading.openedAt?.takeIf { moves.laidOut(location) },
@@ -666,21 +665,28 @@ class ReaderViewModel(
         }
     }
 
-    /**
-     * Times the reader's [page], after [move], to learn their pace, unless the voice reading the
-     * book aloud is turning its pages.
-     */
-    private fun timePage(page: Int, move: Move) {
-        if ((state.value as? ReaderUiState.Reading)?.readAloud != null) return pageTimer.lost()
-        val seconds = pageTimer.on(page, move) ?: return
-        pace = pace.learned(seconds)
-        savePace(pace)
+    /** Tells where the reader is again, as the page has said where its text is since. */
+    private fun retell() {
+        val location = latest.value ?: return
+        val page = pages?.pageOf(location, resources) ?: 1
+        reading {
+            it.copy(whereabouts = whereaboutsAt(location, page, it.contents) ?: it.whereabouts)
+        }
     }
+
+    /**
+     * Where [location], on [page], is: its chapter from [contents], as the text on the screen
+     * places it, and the time left in it at the reader's pace; null till the book is open.
+     */
+    private fun whereaboutsAt(location: Locator, page: Int, contents: List<ContentsItem>) =
+        pages?.let {
+            gauge.of(location, page, publication?.resourceOf(location) ?: 0, contents, it)
+        }
 
     /** The reader is about to jump somewhere else in the book, from where they are. */
     fun jumping() {
         moves.jumped()
-        pageTimer.lost()
+        gauge.lost()
         val from = latest.value ?: return
         reading { it.copy(jumps = it.jumps.jumping(from, it.whereabouts.page)) }
     }
@@ -689,7 +695,7 @@ class ReaderViewModel(
     fun back(): Locator? {
         val reading = mutableState.value as? ReaderUiState.Reading ?: return null
         val from = reading.jumps.latest?.from ?: return null
-        pageTimer.lost()
+        gauge.lost()
         reading { it.copy(jumps = it.jumps.back()) }
         return from
     }
@@ -725,7 +731,7 @@ class ReaderViewModel(
     fun onScreen(shown: Boolean) {
         started.value = shown
         // Time off the screen isn't time reading.
-        if (!shown) pageTimer.lost()
+        if (!shown) gauge.lost()
     }
 
     /** Saves the place now, as when kendai goes into the background. */

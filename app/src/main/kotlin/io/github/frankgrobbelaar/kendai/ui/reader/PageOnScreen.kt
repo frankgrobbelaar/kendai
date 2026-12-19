@@ -44,6 +44,35 @@ internal suspend fun View.firstLetterOnScreen(href: Url): Int? {
 }
 
 /**
+ * Where the screen is in the text of the chapter at [href], the book's [resource], from the page
+ * that shows it among this view's, and where the places [ids] name in it are ([TextOnScreen]). Null
+ * if no page on the screen shows the chapter or none of its text.
+ */
+internal suspend fun View.textOnScreen(href: Url, resource: Int, ids: List<String>): TextOnScreen? {
+    val page = webViewShowing(href) ?: return null
+    page.drawn()
+    val shown = page.shownPart() ?: return null
+    val script = "$PLACES_ON_SCREEN(${shown.first}, ${shown.last}, ${JSONArray(ids)})"
+    // The page counts all of the chapter's letters, which in a long one takes a moment.
+    val answer = page.answer(script, MOST_LETTERS_MILLIS)
+    return textOnScreenOf(answer, resource, ids)
+}
+
+/**
+ * What a page answered of where its screen is in its chapter's text, and where the places [ids]
+ * name are, as letters before each: the first text on the screen, all the chapter's, then each
+ * place's, or -1 for one it doesn't have. Null for anything else, as a book's own script might have
+ * the page answer.
+ */
+internal fun textOnScreenOf(answer: String?, resource: Int, ids: List<String>): TextOnScreen? {
+    val numbers = numbersOf(answer, count = ids.size + 2)?.map(Double::toInt) ?: return null
+    val (first, letters) = numbers
+    if (first !in 0 until letters) return null
+    val places = ids.zip(numbers.drop(2)).filter { (_, at) -> at in 0..letters }.toMap()
+    return TextOnScreen(resource, first, letters, places)
+}
+
+/**
  * The first words on the screen of the chapter at [href], from the page that shows it among this
  * view's, as many as a bookmark keeps to be known by; empty if no page on the screen shows the
  * chapter or none of its text.
@@ -270,6 +299,54 @@ private val FIRST_LETTER =
         letters += count;
       }
       return -1;
+    })
+    """
+        .trimIndent()
+
+/**
+ * Counts the letters before the first text on the screen, of the page between [top] and [bottom]
+ * pixels down it, as [FIRST_LETTER] does, or -1 if none is; then all the letters of the chapter's
+ * body; then those before each of the elements [ids] name, as a link to a place in the chapter
+ * finds it, by its id or, for an anchor, its name, or -1 for one it doesn't have.
+ */
+private val PLACES_ON_SCREEN =
+    """
+    (function (top, bottom, ids) {
+      var ratio = window.devicePixelRatio;
+      var wanted = Object.create(null);
+      ids.forEach(function (id, i) { if (!(id in wanted)) wanted[id] = i; });
+      var places = ids.map(function () { return -1; });
+      var walker =
+          document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      var range = document.createRange();
+      var letters = 0;
+      var first = -1;
+      function reach(id) {
+        if (id && id in wanted && places[wanted[id]] < 0) places[wanted[id]] = letters;
+      }
+      for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          reach(node.id);
+          if (node.localName === "a") reach(node.getAttribute("name"));
+          continue;
+        }
+        var parent = node.parentNode.localName;
+        if (parent === "script" || parent === "style") continue;
+        var count = node.data.replace(/\s+/g, "").length;
+        if (count === 0) continue;
+        if (first < 0) {
+          range.selectNodeContents(node);
+          var boxes = range.getClientRects();
+          for (var i = 0; i < boxes.length && first < 0; i++) {
+            var box = boxes[i];
+            var middle = (box.top + box.bottom) / 2 * ratio;
+            if (box.width > 0 && box.right > 0 && box.left < window.innerWidth &&
+                middle > top && middle < bottom) first = letters;
+          }
+        }
+        letters += count;
+      }
+      return [first, letters].concat(places);
     })
     """
         .trimIndent()

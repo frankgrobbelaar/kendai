@@ -4,6 +4,7 @@ package io.github.frankgrobbelaar.kendai.ui
 
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.savedSoon
+import io.github.frankgrobbelaar.kendai.ui.reader.TextOnScreen
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -20,6 +21,33 @@ import org.robolectric.RobolectricTestRunner
 /** Where the reader is in a book, as the bars and the footer say it. */
 @RunWith(RobolectricTestRunner::class)
 class ReaderWhereaboutsTest : ReaderTests() {
+    @Test
+    fun `the chapter in the bars is the one the page says the screen has reached`() = readingTest {
+        val book =
+            Samples.epub(
+                File(folder.root, "Moby-Dick.epub"),
+                chapters =
+                    listOf(
+                        "<h1 id='one'>Loomings</h1><p>Call me Ishmael.</p>" +
+                            "<h1 id='two'>The Carpet-Bag</h1><p>I stuffed a shirt or two.</p>"
+                    ),
+                contents =
+                    listOf("text.xhtml#one" to "Loomings", "text.xhtml#two" to "The Carpet-Bag"),
+            )
+        val reader = reader(book)
+        reader.reading()
+        reader.onLocation(checkNotNull(reader.locatorAt(0.0)))
+        assertEquals("Loomings", reading(reader).whereabouts.chapter)
+
+        // The page counts the letters: the second heading starts 22 in, of 55.
+        reader.gauge.shown(
+            TextOnScreen(0, first = 30, letters = 55, mapOf("one" to 0, "two" to 22))
+        )
+
+        assertEquals("The Carpet-Bag", reading(reader).whereabouts.chapter)
+        assertEquals(1, reading(reader).whereabouts.contentsIndex)
+    }
+
     @Test
     fun `the time left in a chapter comes at the reader's own pace, learned as they read`() =
         readingTest {

@@ -173,8 +173,94 @@ fun contentsOf(toc: List<Link>, readingOrder: List<Link>, pages: Pages): List<Co
 }
 
 /**
+ * Where the screen is in its chapter's text, as the page showing it says, and where the places the
+ * book's contents point to inside the chapter (`#scene-2`) are: each as how many letters, counting
+ * anything but spaces, come before it in the chapter's body.
+ */
+@Immutable
+data class TextOnScreen(
+    /** Which of the book's resources the chapter is, in reading order. */
+    val resource: Int,
+    /** The letters before the first text on the screen. */
+    val first: Int,
+    /** The letters in the whole chapter. */
+    val letters: Int,
+    /** The letters before each place, by its id; a place the page doesn't have isn't here. */
+    val places: Map<String, Int>,
+)
+
+/**
+ * What a reflowed book's whereabouts go by besides its page ([of]): the reader's pace, learned as
+ * they turn pages ([on]) and kept by [keep] each time; and where the screen is in its chapter's
+ * text, as the page last said it ([shown]), after which [onShown] tells where the reader is again.
+ */
+class WhereaboutsGauge(
+    now: () -> Long,
+    private val keep: (Pace) -> Unit,
+    private val onShown: () -> Unit,
+) {
+    private var pace = Pace()
+    private val timer = PageTimer(now)
+    private var text: TextOnScreen? = null
+
+    /** Starts from the pace [kept] before, if there is one. */
+    fun startFrom(kept: Double?) {
+        kept?.let { pace = Pace(it) }
+    }
+
+    /** Times the reader's [page], after [move], unless the voice reading [aloud] turned to it. */
+    fun on(page: Int, move: Move, aloud: Boolean) {
+        if (aloud) return timer.lost()
+        val seconds = timer.on(page, move) ?: return
+        pace = pace.learned(seconds)
+        keep(pace)
+    }
+
+    /** The page being read is lost track of, as on a jump: the next one is timed afresh. */
+    fun lost() = timer.lost()
+
+    /** The page says where its screen is in its chapter's [text]. */
+    fun shown(text: TextOnScreen) {
+        this.text = text
+        onShown()
+    }
+
+    /** Where [location], on [page] of [pages], in [resource], is: [whereaboutsOf] [contents]. */
+    fun of(
+        location: Locator,
+        page: Int,
+        resource: Int,
+        contents: List<ContentsItem>,
+        pages: Pages,
+    ) =
+        whereaboutsOf(
+            page = page,
+            resource = resource,
+            progression = location.locations.totalProgression ?: 0.0,
+            contents = contents,
+            pages = pages,
+            pace = pace,
+            text = text,
+        )
+}
+
+/**
+ * The places the lines of [contents] point to inside their resources (`#scene-2`), by each
+ * resource's address: its place in the reading order, and the places' ids.
+ */
+fun placesInside(contents: List<ContentsItem>): Map<Url, Pair<Int, List<String>>> =
+    contents
+        .filter { it.href.fragment != null }
+        .groupBy { it.href.removeFragment() }
+        .mapValues { (_, lines) ->
+            lines.first().resource to lines.mapNotNull { it.href.fragment }.distinct()
+        }
+
+/**
  * Where page [page] of the book is, in [resource]: its chapter from [contents], and about how long
- * the rest of that resource takes to read, at [pace].
+ * the rest of that chapter takes to read at [pace], till the next chapter in [resource] or else its
+ * end. The lines that point inside [resource] (`#scene-2`) are placed by the [text] on the screen,
+ * if it's that resource's.
  */
 fun whereaboutsOf(
     page: Int,
@@ -183,9 +269,16 @@ fun whereaboutsOf(
     contents: List<ContentsItem>,
     pages: Pages,
     pace: Pace = Pace(),
+    text: TextOnScreen? = null,
 ): Whereabouts {
-    val chapter = chapterOf(resource, contents)
-    val left = (pages.endOf(resource) - page - 1).coerceAtLeast(0)
+    val shown = text?.takeIf { it.resource == resource && it.letters > 0 }
+    val chapter = chapterOf(resource, contents, shown)
+    // The screen's place in pages, as far through as its text is, and where the chapter ends.
+    val here = shown?.let { pages.pageAt(it, it.first) } ?: page.toDouble()
+    val end =
+        shown?.let { pages.nextChapterStart(it, contents, after = chapter, here) }
+            ?: pages.endOf(resource).toDouble()
+    val left = (end - here - 1).coerceAtLeast(0.0)
     return Whereabouts(
         page = page,
         pages = pages.total,
@@ -196,20 +289,66 @@ fun whereaboutsOf(
     )
 }
 
-/** The chapter somewhere in [resource] is in, from [contents], if they say. */
-fun chapterAt(resource: Int, contents: List<ContentsItem>): String? =
-    contents.getOrNull(chapterOf(resource, contents))?.title
+/** How far through the book [letter] of the [shown] text is, in pages counting from 1. */
+private fun Pages.pageAt(shown: TextOnScreen, letter: Int): Double {
+    val start = startOf(shown.resource)
+    return start + (endOf(shown.resource) - start) * letter.toDouble() / shown.letters
+}
 
 /**
- * Which line of [contents] somewhere in [resource] is in. Where a line with a fragment (`#scene-2`)
- * starts within its resource isn't known, so a resource's chapter is its last line that points at
- * its start, else its first line; a resource without lines of its own is still in the chapter
- * before it.
+ * Where the first line of [contents] after line [after] that starts past [here], in the [shown]
+ * text's resource, starts, in pages through the book; null if the page has none.
  */
-private fun chapterOf(resource: Int, contents: List<ContentsItem>): Int {
+private fun Pages.nextChapterStart(
+    shown: TextOnScreen,
+    contents: List<ContentsItem>,
+    after: Int,
+    here: Double,
+): Double? =
+    contents.subList(after + 1, contents.size).firstNotNullOfOrNull { line ->
+        val letter = line.placeIn(shown) ?: return@firstNotNullOfOrNull null
+        pageAt(shown, letter).takeIf { it > here }
+    }
+
+/**
+ * Where this line starts in the [shown] text, in letters: at its start, if it points at the start
+ * of the text's resource, or where the page has the place it points to. Null for a line in another
+ * resource, or a place the page doesn't have.
+ */
+private fun ContentsItem.placeIn(shown: TextOnScreen): Int? {
+    if (resource != shown.resource) return null
+    val id = href.fragment ?: return 0
+    return shown.places[id]
+}
+
+/** The chapter somewhere in [resource] is in, from [contents], if they say. */
+fun chapterAt(resource: Int, contents: List<ContentsItem>): String? =
+    contents.getOrNull(chapterOf(resource, contents, shown = null))?.title
+
+/**
+ * Which line of [contents] somewhere in [resource] is in. Once the page has placed a line that
+ * points inside the resource (`#scene-2`), by the [shown] text on the screen, it's the last line
+ * the screen has reached, the deepest of those that start together, or the chapter before if it's
+ * reached none. Till then, it's the resource's last line that points at its start, else its first
+ * line. A resource without lines of its own is still in the chapter before it.
+ */
+private fun chapterOf(resource: Int, contents: List<ContentsItem>, shown: TextOnScreen?): Int {
     val own = contents.indices.filter { contents[it].resource == resource }
-    if (own.isEmpty()) return contents.indexOfLast { it.resource < resource }
-    return own.lastOrNull { contents[it].href.fragment == null } ?: own.first()
+    val before = contents.indexOfLast { it.resource < resource }
+    val placed = shown?.let { own.associateWith { line -> contents[line].placeIn(it) } }.orEmpty()
+    val inside = placed.any { (line, letter) ->
+        letter != null && contents[line].href.fragment != null
+    }
+    return when {
+        own.isEmpty() -> before
+        shown == null || !inside ->
+            own.lastOrNull { contents[it].href.fragment == null } ?: own.first()
+        else ->
+            placed.entries
+                .filter { (_, letter) -> letter != null && letter <= shown.first }
+                .maxWithOrNull(compareBy({ it.value }, { it.key }))
+                ?.key ?: before
+    }
 }
 
 private const val PERCENT = 100

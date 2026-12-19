@@ -1520,6 +1520,18 @@ screen that holds several. It's kept in DataStore, one for every book. A page re
 skimmed and one that took over five minutes was put down, so neither counts; nor does a move back
 or a jump, the book laid out again, time out of sight, or a page the voice reading aloud turned.
 
+The bars name the chapter the page is in, from the book's contents: the file's last line that
+points at its start, else its first. Where a line pointing inside a file (`#scene-2`) starts is the
+page's to say, so once a page has turned, or scrolling has stopped, and it stays put a moment, the
+page in a file with such lines is asked (`ChapterOnScreen`). It counts the letters before the first
+text on the screen, as a bookmark's words are found, and those before each place the lines point
+to, by its id or an anchor's name, and all of the file's (`textOnScreen`), which the reader's view
+model keeps with the pace (`WhereaboutsGauge`). The chapter is then the
+last line the screen has reached, the deepest of those that start together, or the one before the
+file if it has reached none; and the time left runs to where the next line in the file starts, that
+far through the file's pages as its letters are, or else to the file's end. Until the page says, or
+if it has none of the places, the file is in its first chapter to its end.
+
 The guide reader is read beside a game, so it keeps its bar over the guide and Android's bars, as
 the design's guide boards show, with a strip at the foot saying how far through it is and that the
 screen is staying on. How far through counts from the line at the top, so the first screen is 0%,
