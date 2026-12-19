@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import android.graphics.RectF
 import io.github.frankgrobbelaar.kendai.books.PdfiumText
 import io.legere.pdfiumandroid.PdfTextPage
 import kotlin.math.abs
@@ -8,25 +9,93 @@ import kotlin.math.min
 
 /**
  * A page's lines of text, as PDFium has them in its [text], measured from the top left corner of
- * the page, which is [height] points tall. The converter reads a PDF's pages this way, and
- * read-aloud the pages it reads, so both find the same paragraphs ([PdfParagraphs]). It's called
- * while the page is open, in PDFium's turn.
+ * the page, which is [width] points wide and [height] tall, in the order they're read ([laidOut]).
+ * The converter reads a PDF's pages this way, and read-aloud the pages it reads, so both find the
+ * same paragraphs ([PdfParagraphs]). It's called while the page is open, in PDFium's turn.
  */
-internal fun pdfLinesOf(text: PdfTextPage, height: Float): List<PdfLine> {
+internal fun pdfLinesOf(text: PdfTextPage, width: Float, height: Float): List<PdfLine> {
     val count = text.textPageCountChars()
     if (count <= 0) return emptyList()
     val chars = PdfiumText.of(text, count)
-    return buildList {
+    val lines = buildList {
         LINE.forEachIn(chars.text) { line -> lineOf(text, chars, line.range, height)?.let(::add) }
+    }
+    return laidOut(lines, width)
+}
+
+/**
+ * A page's [lines] as they're read, on a page [width] points wide: those across it; or, on a page
+ * mostly written top to bottom, as Chinese and Japanese often are, its columns ([writtenDown]),
+ * turned a quarter to run across ([turned]), so they're read as a page's lines are. Letters running
+ * up or down a page written across, as a chart's labels or a margin's note do, aren't the text, nor
+ * is what runs across a page written down, as its page numbers do.
+ */
+internal fun laidOut(lines: List<DrawnLine>, width: Float): List<PdfLine> {
+    val (down, across) = lines.partition { it.upright }
+    val columns = down.filter { writtenDown(it.line.text) }.map { it.line }
+    val written = { all: List<PdfLine> -> all.sumOf { it.text.count { c -> !c.isWhitespace() } } }
+    return if (written(columns) > written(across.map { it.line })) turned(columns, width)
+    else across.map { it.line }
+}
+
+/**
+ * A page's [columns], written top to bottom and read right to left, turned a quarter to run across
+ * a page [width] points wide: a column's top is the line's left, and the further right the column
+ * is, the higher the line. A page set in tiers, columns over columns, has each tier's read in turn,
+ * the top one first, as if they were a page's columns side by side.
+ */
+private fun turned(columns: List<PdfLine>, width: Float): List<PdfLine> {
+    val tiers = mutableListOf<ClosedFloatingPointRange<Float>>()
+    for (column in columns.sortedBy { it.top }) {
+        val last = tiers.lastOrNull()
+        if (last != null && column.top < last.endInclusive) {
+            tiers[tiers.lastIndex] = last.start..max(last.endInclusive, column.bottom)
+        } else {
+            tiers += column.top..column.bottom
+        }
+    }
+    val tierOf = { column: PdfLine -> tiers.indexOfFirst { column.top in it } }
+    return columns.sortedWith(compareBy(tierOf).thenByDescending { it.right }).map {
+        it.copy(left = it.top, top = width - it.right, right = it.bottom, bottom = width - it.left)
     }
 }
 
 /**
- * The line PDFium has in [range] of [chars]: where its first row starts and its last ends, as its
- * rectangles go in reading order, and how far down they reach. Letters running up or down the page,
- * as a chart's labels or a paper's margin note do, aren't the text.
+ * Whether [text] is mostly in Chinese, Japanese or Korean letters and their marks, as a column of
+ * them written top to bottom is, rather than words turned on their side.
  */
-private fun lineOf(text: PdfTextPage, chars: PdfiumText, range: IntRange, height: Float): PdfLine? {
+private fun writtenDown(text: String): Boolean {
+    var down = 0
+    var other = 0
+    text.codePoints().forEach { letter ->
+        when {
+            Character.isWhitespace(letter) -> Unit
+            isWrittenDown(letter) -> down++
+            else -> other++
+        }
+    }
+    return down > other
+}
+
+/** Whether [letter] is one of Chinese, Japanese or Korean, or one of their marks. */
+private fun isWrittenDown(letter: Int): Boolean =
+    Character.UnicodeScript.of(letter) in DOWN_SCRIPTS ||
+        Character.UnicodeBlock.of(letter) in DOWN_BLOCKS
+
+/** A line PDFium has, and whether its letters run up or down the page rather than across it. */
+internal class DrawnLine(val line: PdfLine, val upright: Boolean)
+
+/**
+ * The line PDFium has in [range] of [chars]: where its first row starts and its last ends, as its
+ * rectangles go in reading order, and how far down they reach, and whether it runs up or down the
+ * page, as a column of Japanese does, and a chart's labels or a paper's margin note can.
+ */
+private fun lineOf(
+    text: PdfTextPage,
+    chars: PdfiumText,
+    range: IntRange,
+    height: Float,
+): DrawnLine? {
     val first = chars.indexAt(range.first)
     val last = chars.indexAt(range.last)
     val rects =
@@ -38,7 +107,6 @@ private fun lineOf(text: PdfTextPage, chars: PdfiumText, range: IntRange, height
     val bottom = height - rects.minOf { min(it.top, it.bottom) }
     val wide = rects.maxOf { max(it.left, it.right) } - rects.minOf { min(it.left, it.right) }
     val upright = bottom - top > wide * UPRIGHT && last - first >= SHORTEST_UPRIGHT
-    if (upright) return null
     val said =
         listOf(first, (first + last) / 2, last).map { text.getFontSize(it).toFloat() }.sorted()[1]
     // A PDF that sizes its letters by stretching them says they're a point high; how tall they're
@@ -47,18 +115,25 @@ private fun lineOf(text: PdfTextPage, chars: PdfiumText, range: IntRange, height
     val line =
         PdfLine(
             text = chars.text.substring(range),
-            left = rects.first().let { min(it.left, it.right) },
+            // A column's rectangles go down the page, and a line's across it.
+            left = if (upright) rects.minOf { min(it.left, it.right) } else rects.first().leftEdge,
             top = top,
-            right = rects.last().let { max(it.left, it.right) },
+            right = if (upright) rects.maxOf { max(it.left, it.right) } else rects.last().rightEdge,
             bottom = bottom,
             size = if (stretched) measuredSize(text, chars, range) ?: (bottom - top) else said,
             measured = stretched,
         )
     // A letter PDFium can't place, as a damaged PDF's can be, isn't anywhere on the page.
-    return line.takeIf {
+    return DrawnLine(line, upright).takeIf {
         listOf(top, bottom, line.left, line.right, line.size).all(Float::isFinite)
     }
 }
+
+private val RectF.leftEdge: Float
+    get() = min(left, right)
+
+private val RectF.rightEdge: Float
+    get() = max(left, right)
 
 /**
  * How big [range]'s letters are, by how tall one of them is drawn: an "h" or a capital is about
@@ -73,8 +148,30 @@ private fun measuredSize(text: PdfTextPage, chars: PdfiumText, range: IntRange):
             ?.takeIf { it >= SMALLEST_SIZE }
     }
 
-/** A run of a page's text between PDFium's line breaks, without spaces at its ends. */
-private val LINE = Regex("""\S(?:[^\r\n]*\S)?""")
+/**
+ * A run of a page's text between PDFium's line breaks, without spaces at its ends, the ideographic
+ * space a Chinese or Japanese paragraph starts with too, so where its first letter is shows it's
+ * indented.
+ */
+private val LINE = Regex("""[^\s\u3000](?:[^\r\n]*[^\s\u3000])?""")
+
+/** The scripts written top to bottom, and the blocks of their marks. */
+private val DOWN_SCRIPTS =
+    setOf(
+        Character.UnicodeScript.HAN,
+        Character.UnicodeScript.HIRAGANA,
+        Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL,
+        Character.UnicodeScript.BOPOMOFO,
+    )
+private val DOWN_BLOCKS =
+    setOf(
+        Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION,
+        Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS,
+        Character.UnicodeBlock.VERTICAL_FORMS,
+        Character.UnicodeBlock.CJK_COMPATIBILITY_FORMS,
+        Character.UnicodeBlock.KATAKANA,
+    )
 
 /** The smallest letters a PDF has, in points; anything smaller says nothing. */
 private const val SMALLEST_SIZE = 2f

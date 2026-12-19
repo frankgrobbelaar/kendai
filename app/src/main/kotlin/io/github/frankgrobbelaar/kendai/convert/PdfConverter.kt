@@ -109,8 +109,9 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
             document
                 .openPage(page)
                 ?.use { opened ->
+                    val width = opened.getPageWidthPoint().toFloat()
                     val height = opened.getPageHeightPoint().toFloat()
-                    opened.openTextPage().use { text -> pdfLinesOf(text, height) }
+                    opened.openTextPage().use { text -> pdfLinesOf(text, width, height) }
                 }
                 .orEmpty()
         }

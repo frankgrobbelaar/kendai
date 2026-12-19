@@ -492,10 +492,7 @@ Tablets and e-ink come in slices, each released on its own:
   a server's EPUBs, as for every conversion; and a try on a real Kindle, which has never been
   done.
 - **Converting PDFs, the hard parts:** tables, equations and a figure's labels come out as pieces
-  of text; text set vertically, as Japanese often is, isn't read, so a PDF of only that says it
-  has no text; a drop cap drawn as a picture loses its letter, and one that's a word of its own,
-  as "I" is, runs into the next word, as PDFs don't say there's a space. Polish, if real books
-  need it.
+  of text, and a drop cap drawn as a picture loses its letter. Polish, if real books need it.
 - **A comic's double pages**, a page at a time, are shown as one picture, as big as fits, which
   on an upright phone is small; two by two, each has a spread of its own. Splitting one into its
   halves would change what a page is for places, bookmarks and the page count, so it's the

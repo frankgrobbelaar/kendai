@@ -545,6 +545,46 @@ class PdfParagraphsTest {
     }
 
     @Test
+    fun `a drop cap that's a word of its own keeps a space after it, as the text's words say`() {
+        val page =
+            listOf(
+                line("I", 0, right = 84f, size = 30f),
+                line("was born in the year 1632, in the city of York, of", 0, indent = 24f),
+                line("a good family. I was told so, and I was glad of it,", 1, indent = 24f),
+                line("though it was not of that country.", 2, right = 300f),
+                line("A", 4, right = 84f, size = 30f),
+                line("nother year went by, and I was sent to sea.", 4, indent = 24f, right = 400f),
+            )
+
+        assertEquals(
+            listOf(
+                "I was born in the year 1632, in the city of York, of a good family. I was told so, " +
+                    "and I was glad of it, though it was not of that country.",
+                "Another year went by, and I was sent to sea.",
+            ),
+            texts(page),
+        )
+    }
+
+    @Test
+    fun `Chinese and Japanese lines join without spaces, and their own stops end sentences`() {
+        val page =
+            listOf(
+                line("「吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも", 0),
+                line("薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。」", 1, right = 400f),
+                line("吾輩はここで始めて人間というものを見た。", 2, indent = 10f, right = 300f),
+            )
+
+        assertEquals(
+            listOf(
+                "「吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも" + "薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。」",
+                "吾輩はここで始めて人間というものを見た。",
+            ),
+            texts(page),
+        )
+    }
+
+    @Test
     fun `a page without text is a picture if it shows anything`() {
         val pages = listOf(listOf(line("Words.", 0, right = 200f)), emptyList(), emptyList())
 

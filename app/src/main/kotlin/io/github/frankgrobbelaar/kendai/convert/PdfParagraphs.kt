@@ -68,6 +68,18 @@ internal class PdfParagraphs(
     private val bodyLines = kept.flatten().filter { sameSize(it.size, bodySize) }
 
     /**
+     * How often each word comes in the text's own lines, in lower case, to tell a drop cap that's a
+     * word of its own by ([standsAlone]), as a PDF doesn't say there's a space after it.
+     */
+    private val words: Map<String, Int> by lazy {
+        bodyLines
+            .asSequence()
+            .flatMap { line -> WORD.findAll(line.text.lowercase()).map { it.value } }
+            .groupingBy { it }
+            .eachCount()
+    }
+
+    /**
      * How tall a line of the text usually is, and how far down a paragraph's next line is, as lines
      * that don't end a sentence, and so run on, are from the next: in a book of short paragraphs,
      * as dialogue is, the steps between paragraphs are as common as those within them.
@@ -258,7 +270,7 @@ internal class PdfParagraphs(
         }
         val width = column.endInclusive - column.start
         val full = above.right >= column.endInclusive - width * SHORT
-        val runsOn = !endsSentence(above.text) && startsInLowerCase(below.text)
+        val runsOn = !endsSentence(above.text) && startsMidSentence(below.text)
         if (full && runsOn) return false
         val indented = below.left - above.left > height * INDENT
         val apart = stepBetween(above, below) > pitch + height * PARAGRAPH_STEP
@@ -304,7 +316,10 @@ internal class PdfParagraphs(
             val cap = out[i]
             val paragraph = (cap as? Lines)?.takeIf(::isDropCap)?.let { paragraphBeside(it, out) }
             if (cap is Lines && paragraph != null) {
-                out[paragraph] = (out[paragraph] as Lines).after(dropCapOf(cap))
+                val letter = dropCapOf(cap)
+                val after = out[paragraph] as Lines
+                val alone = standsAlone(letter, after.lines.first().text)
+                out[paragraph] = after.after(if (alone) "$letter " else letter)
                 out.removeAt(i)
             } else {
                 i++
@@ -342,7 +357,7 @@ internal class PdfParagraphs(
         return sameSize(above.size, below.size) &&
             below.left - block.left <= height * INDENT &&
             says(above) &&
-            (!endsSentence(above.text) || startsInLowerCase(below.text))
+            (!endsSentence(above.text) || startsMidSentence(below.text))
     }
 
     /**
@@ -359,6 +374,21 @@ internal class PdfParagraphs(
 
     /** What [block]'s first line says without spaces, as a drop cap's quote and letter. */
     private fun dropCapOf(block: Lines): String = block.lines.first().text.replace(" ", "")
+
+    /**
+     * Whether the drop cap [letter] is a word of its own before [rest], its paragraph's first line,
+     * as "I" is before "was born": the text has it as a word, and the word [rest]'s first would
+     * make with it it hasn't, though it has that first word elsewhere, as it hasn't "nother" for
+     * "A".
+     */
+    private fun standsAlone(letter: String, rest: String): Boolean {
+        val next = WORD.find(rest)?.takeIf { it.range.first == 0 }?.value?.lowercase()
+        val cap = letter.last().lowercase()
+        return next != null &&
+            words.getOrDefault(cap, 0) > 0 &&
+            words.getOrDefault(cap + next, 0) == 0 &&
+            words.getOrDefault(next, 0) > 1
+    }
 
     private fun isHeadingSize(size: Float): Boolean = size >= bodySize * HEADING_SIZE
 
@@ -395,6 +425,8 @@ internal class PdfParagraphs(
                 // as a name, keeps it.
                 broken -> if (start.isLowerCase()) text.setLength(text.length - 1)
                 end == DASH || start in CLOSERS || start in PAUSES -> Unit
+                // Chinese and Japanese, as Thai, have no spaces between their words.
+                unspaced(end) || unspaced(start) -> Unit
                 else -> text.append(' ')
             }
             text.append(line.text)
@@ -442,10 +474,22 @@ internal class PdfParagraphs(
 
         /**
          * Whether [text]'s first letter, past any bracket or quote, is a small one, as a sentence
-         * running on has.
+         * running on has, or one of a script without capitals, such as Chinese or Japanese, which
+         * says nothing either way.
          */
-        fun startsInLowerCase(text: String): Boolean =
-            text.firstOrNull { it.isLetter() }?.isLowerCase() == true
+        fun startsMidSentence(text: String): Boolean =
+            text.firstOrNull { it.isLetter() }?.let { it.isLowerCase() || !hasCase(it) } == true
+
+        /** Whether [letter] is a capital or a small letter, as Latin, Greek and Cyrillic have. */
+        fun hasCase(letter: Char): Boolean =
+            letter.isUpperCase() || letter.isLowerCase() || letter.isTitleCase()
+
+        /**
+         * Whether [letter] is written without spaces between words, as Chinese and Japanese are.
+         */
+        fun unspaced(letter: Char): Boolean =
+            Character.UnicodeScript.of(letter.code) in UNSPACED ||
+                Character.UnicodeBlock.of(letter) in UNSPACED_MARKS
 
         /** The value with the most [weighted] weight, the first of them if some tie. */
         fun <T> mostCommon(weighted: Sequence<Pair<T, Int>>): T? =
@@ -471,12 +515,34 @@ internal class PdfParagraphs(
                 '\uFB06' to "st",
             )
 
-        /** What can close a sentence after its stop, such as quotes and brackets. */
-        const val CLOSERS = "\"')]}\u2019\u201D\u00BB\u203A*"
+        /**
+         * What can close a sentence after its stop, such as quotes and brackets, Chinese and
+         * Japanese ones too.
+         */
+        const val CLOSERS = "\"')]}\u2019\u201D\u00BB\u203A*」』）】〉》〕"
 
         /** What can open a paragraph before its first letter, such as quotes. */
-        const val OPENERS = "\"'(\u2018\u201C\u00AB\u2039"
-        const val STOPS = ".!?:\u2026"
+        const val OPENERS = "\"'(\u2018\u201C\u00AB\u2039「『（【〈《〔"
+        const val STOPS = ".!?:\u2026。！？"
+
+        /** The scripts written without spaces between words, and the blocks of their marks. */
+        val UNSPACED =
+            setOf(
+                Character.UnicodeScript.HAN,
+                Character.UnicodeScript.HIRAGANA,
+                Character.UnicodeScript.KATAKANA,
+                Character.UnicodeScript.BOPOMOFO,
+                Character.UnicodeScript.THAI,
+                Character.UnicodeScript.LAO,
+                Character.UnicodeScript.KHMER,
+                Character.UnicodeScript.MYANMAR,
+            )
+        val UNSPACED_MARKS =
+            setOf(
+                Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION,
+                Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS,
+                Character.UnicodeBlock.KATAKANA,
+            )
         const val PAUSES = ",;"
         /**
          * A number in small Roman numerals, written as they're meant to be, so words made of their
@@ -496,6 +562,7 @@ internal class PdfParagraphs(
                     """(\s*((?i:of)|/)\s*\d{1,4})?[\])}>\-\u2013\u2014\s]*"""
             )
         val NUMBERS = Regex("""\d+""")
+        val WORD = Regex("""\p{L}+""")
         val ROMAN_ENDS = Regex("""^$ROMAN\b|\b$ROMAN$""")
 
         /** How many lines at a page's top or bottom may be running heads or feet. */

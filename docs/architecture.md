@@ -192,8 +192,11 @@ second `FetchedBooks`), until the user frees its room.
     wrapper (`DRMION`) saved with a Kindle book's name.
 - **A PDF** is converted only when asked, as a job, since its pages read best as they are; the EPUB
   has its text without its layout (`PdfConverter`). PDFium reads each page's text a line at a time,
-  with where its letters are and how big they say they are; letters running up or down the page, as
-  a chart's labels do, aren't the text. PdfiumAndroidKt doesn't take PDFium's lock for everything
+  with where its letters are and how big they say they are; letters running up or down a page
+  written across, as a chart's labels do, aren't the text. A page mostly written top to bottom, as
+  Chinese and Japanese often are, has its columns turned a quarter to run across, so they're read
+  as lines are, right to left, a tier at a time when the page is set in tiers (`laidOut`), and what
+  runs across it, as its page numbers do, isn't the text. PdfiumAndroidKt doesn't take PDFium's lock for everything
   that reads text, so the converter holds it while it reads a page, and kendai gives the lock out in
   the order it's asked for (`FairPdfiumLock`): PdfiumAndroidKt's own lets the converter take it
   straight back, page after page, so the reader and the library would wait until it was done. A size
@@ -205,8 +208,13 @@ second `FetchedBooks`), until the user frees its room.
     one), as close together as its lines usually are, and the one before ran on to the end; a
     paragraph carries on over a page or into the next column unless the next starts a new one (read
     aloud, it's split where its page ends). A page's columns are found from where its lines start
-    and end, on pages of up to 500 lines. Words broken at the end of a line are made whole, drop
-    caps go back to the start of their paragraphs, and headings are told by their size, three levels
+    and end, on pages of up to 500 lines. Words broken at the end of a line are made whole, and
+    Chinese, Japanese and Thai lines join without spaces, their own stops ending sentences and a
+    line starting in letters without capitals carrying one on. Drop caps go back to the start of
+    their paragraphs, with a space after one that's a word of its own, as "I" is, which a PDF
+    doesn't say: when the text has the letter as a word, hasn't the word it would make with the
+    paragraph's first, and has that first word elsewhere, as "was" but not "nother" for "A".
+    Headings are told by their size, three levels
     deep, a heading within a few percent of a bigger one's size being at its level. Running heads
     and feet go: a page number in smaller print, wherever it is, and a line among a page's top or
     bottom two, no bigger than the text, that's a page number or comes back on three pages or more,
@@ -234,8 +242,7 @@ second `FetchedBooks`), until the user frees its room.
     afterwards says the PDF it hadn't converted is locked, as a job can't ask, with no one there;
     converting it again asks. The password opens the PDF and its outline, as in the reader, and
     isn't logged.
-  - Tables, equations and a figure's labels come out as pieces of text, and text set vertically, as
-    Japanese often is, isn't read.
+  - Tables, equations and a figure's labels come out as pieces of text.
 - **Markdown** becomes HTML through commonmark as GitHub writes it, with its tables, struck words,
   bare links, task lists and footnotes, and **HTML** is parsed by jsoup as the HTML standard says,
   as a browser with scripts turned off would (`DocumentConverter`). XHTML is too, once the elements

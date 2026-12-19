@@ -179,7 +179,11 @@ private class OpenPageText(private val page: PdfPage, private val pages: Int) :
         get() = letters?.text.orEmpty()
 
     override val lines: List<PdfLine> by lazy {
-        pdfLinesOf(textPage, page.getPageHeightPoint().toFloat())
+        pdfLinesOf(
+            textPage,
+            page.getPageWidthPoint().toFloat(),
+            page.getPageHeightPoint().toFloat(),
+        )
     }
 
     override val drawnText: DrawnText? by lazy {

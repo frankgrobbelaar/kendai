@@ -55,6 +55,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Converting a PDF locked with a password asks for its password as you start, as the reader does
   to open it, and tries it before the conversion begins. The password is kept only while the job
   needs it, never saved, so a conversion carried on after kendai was closed says the PDF is locked.
+- A PDF written top to bottom, as Japanese and Chinese often are, converts: its columns are read
+  right to left, and its lines join without spaces, as those languages are written.
+- A drop cap that's a word of its own, such as "I", keeps its space in a converted PDF, so it no
+  longer runs into the next word.
 
 ## 0.39.1 - 2026-12-19
 
