@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -59,12 +61,15 @@ internal fun Cleaned.words(title: String, resources: Resources): List<String> = 
 /**
  * Says what cleaning up [title] did ([cleaned]), over the cleaned book as it opens, above the bar
  * under its page, as on the design's Clean up board 9.5. It goes after a while, longer if the
- * phone's accessibility settings ask for more time to read, and isn't said again as the reader
- * comes back.
+ * phone's accessibility settings ask for more time to read. It's shown once: not again, nor said
+ * again, as the screen turns or the reader comes back.
  */
 @Composable
 internal fun CleanedNotice(title: String, cleaned: Cleaned, modifier: Modifier = Modifier) {
-    var shown by rememberSaveable { mutableStateOf(true) }
+    // Kept as said once it's shown, so turning the screen or coming back doesn't show it again.
+    var said by rememberSaveable { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(!said) }
+    SideEffect { said = true }
     if (!shown) return
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(Unit) {

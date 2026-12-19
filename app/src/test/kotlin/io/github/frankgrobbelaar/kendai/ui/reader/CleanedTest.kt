@@ -1,6 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import android.app.Application
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
@@ -8,8 +11,10 @@ import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,6 +22,8 @@ import org.robolectric.RobolectricTestRunner
 /** The cleaned-up book saved, opening in the reader saying what cleaning it up did. */
 @RunWith(RobolectricTestRunner::class)
 class CleanedTest {
+    @get:Rule val compose = createComposeRule()
+
     private val resources = ApplicationProvider.getApplicationContext<Application>().resources
 
     /** Router manual, 18 MB, cleaned up with [fixes] and saved, [saved] bytes. */
@@ -64,5 +71,18 @@ class CleanedTest {
         assertNull(said(cleanedUp(Fixes.none.copy(straighten = true))))
         assertNull(said(cleanedUp(Fixes.none.copy(shrink = true), saved = 18_000_000)))
         assertNull(said(cleanedUp(Fixes.none).copy(cleanup = null)))
+    }
+
+    @Test
+    fun `the notice is shown once, not again as the screen turns or the reader comes back`() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            KendaiTheme { CleanedNotice("Router manual", Cleaned(searchable = true)) }
+        }
+        compose.onNodeWithContentDescription("Router manual is searchable now").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithContentDescription("Router manual is searchable now").assertDoesNotExist()
     }
 }
