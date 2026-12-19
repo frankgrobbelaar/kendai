@@ -4,11 +4,9 @@ import android.content.res.Resources
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -16,51 +14,76 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.jobs.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 
 /**
  * Has TalkBack say how each job that ends while kendai is on the screen ended, once and briefly:
  * "Converted Kokoro to EPUB", or "Converting Kokoro to EPUB stopped". It's a polite live region
  * that's always there, as TalkBack hears a region only as it changes, and Android 16 deprecated
  * announcing any other way: a dot that draws nothing, over the screens, as TalkBack leaves out a
- * node with no size or one under another. The words go after a few seconds, so TalkBack doesn't
- * come on them later. A job that ends while kendai is away is told of by its notification instead,
- * so what ended then isn't said as kendai comes back.
+ * node with no size or one under another. What it says, and when, is [JobEndingWords]'s.
  */
 @Composable
 internal fun JobEndings(jobs: Flow<List<Job>>, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var said by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(jobs, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // What the jobs were as kendai came into sight: they've ended since, if they end.
-            var before: List<Job>? = null
-            jobs.collect { now ->
-                val ended = before?.let { endedBetween(it, now) }.orEmpty()
-                if (ended.isNotEmpty()) said = ended.joinToString(". ") { endingOf(it, resources) }
-                before = now
-            }
-        }
-    }
-    LaunchedEffect(said) {
-        if (said != null) {
-            delay(SAID_FOR_MILLIS)
-            said = null
-        }
-    }
+    val scope = rememberCoroutineScope()
+    val words =
+        remember(jobs, resources, scope) { JobEndingWords(jobs, scope) { endingOf(it, resources) } }
+    val said by words.said.collectAsStateWithLifecycle()
     Box(
         modifier.size(1.dp).clearAndSetSemantics {
             liveRegion = LiveRegionMode.Polite
             said?.let { contentDescription = it }
         }
     )
+}
+
+/**
+ * What [JobEndings] says of the [jobs] that end, in the words [wordsOf] gives: for a few seconds,
+ * then nothing, so TalkBack doesn't come on them later. It follows the jobs only while [said] is
+ * collected, as it is while kendai is on the screen, and afresh each time, from what they are then:
+ * a job that ends while kendai is away is told of by its notification instead, and isn't said as
+ * kendai comes back.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class JobEndingWords(
+    jobs: Flow<List<Job>>,
+    scope: CoroutineScope,
+    wordsOf: (Job) -> String,
+) {
+    val said: StateFlow<String?> =
+        endedOf(jobs)
+            .transformLatest { ended ->
+                // Compose tells TalkBack of changes 100 ms at a time, so the words showing go for
+                // longer than that first: words the same as those are heard as new, too.
+                emit(null)
+                delay(BETWEEN_MILLIS)
+                emit(ended.joinToString(". ", transform = wordsOf))
+                delay(SAID_FOR_MILLIS)
+                emit(null)
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
+}
+
+/** The jobs that end as [jobs] changes, from the first list it gives. */
+private fun endedOf(jobs: Flow<List<Job>>): Flow<List<Job>> = flow {
+    var before: List<Job>? = null
+    jobs.collect { now ->
+        val ended = before?.let { endedBetween(it, now) }.orEmpty()
+        if (ended.isNotEmpty()) emit(ended)
+        before = now
+    }
 }
 
 /**
@@ -84,6 +107,9 @@ internal fun endingOf(job: Job, resources: Resources): String {
         title
     }
 }
+
+/** How long the words are put away before new ones are said. */
+private const val BETWEEN_MILLIS = 200L
 
 /** How long how a job ended stays for TalkBack to say, after which it goes. */
 private const val SAID_FOR_MILLIS = 5_000L
