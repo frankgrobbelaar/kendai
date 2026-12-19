@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.folders
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Ticking and unticking folders in the chooser, as the changes it saves. */
@@ -42,6 +43,33 @@ class ChooseFoldersUiStateTest {
         assertEquals(setOf(media), ticked.chosen)
         assertEquals(emptySet<String>(), ticked.puttingBack)
         assertFalse(ticked.ticked("$books/Comics"))
+    }
+
+    @Test
+    fun `unticking one of the library's folders takes it out, and ticking it again undoes that`() {
+        val saved = ChooseFoldersUiState(held = setOf(books), leftOut = setOf("$books/Comics"))
+
+        val unticked = saved.unticking(books)
+
+        assertEquals(setOf(books), unticked.takingOut)
+        assertFalse(unticked.ticked(books))
+        assertFalse(unticked.ticked("$books/Classics"))
+        assertEquals(null, unticked.whyOf(books))
+        assertTrue(unticked.changed)
+        assertEquals(saved, unticked.ticking(books))
+    }
+
+    @Test
+    fun `one of the library's folders in one chosen is left out of that too, when unticked`() {
+        val chosen = ChooseFoldersUiState(held = setOf(books)).ticking(media)
+
+        val unticked = chosen.unticking(books)
+
+        assertEquals(setOf(books), unticked.takingOut)
+        assertEquals(setOf(books), unticked.leavingOut)
+        assertFalse(unticked.ticked("$books/Classics"))
+        assertTrue(unticked.ticked("$media/Films"))
+        assertEquals(chosen, unticked.ticking(books))
     }
 
     @Test

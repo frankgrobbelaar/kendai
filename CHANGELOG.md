@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Servers: a folder already in the library can be unticked.
+
+- In Choose folders, unticking a server's folder that's already in the library now takes it out of
+  the library when you save, as Remove in Settings does. Before, its tick did nothing. Its tick
+  shows straight away, too, without waiting for its books to be counted.
+
 Accessibility: the last of the pass.
 
 - On the Sepia page, the reader's seal-red words and marks and its outlines are a shade darker, so

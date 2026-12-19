@@ -39,8 +39,9 @@ abstract class FoldersDao : DetailsDao() {
      * Makes the [changes] to the library's folders and those left out of them, as of [now], keeping
      * only those that make a difference ([FolderTree.tidied]). The files found where the library
      * doesn't look any more go, as they would with their folder; those in a folder of the library's
-     * that gives way to one it's in stay, found through that one, as a look would find them. The
-     * books whose files on servers all went, by their fingerprints.
+     * that gives way to one it's in stay, found through that one, as a look would find them. A
+     * folder taken out forgets the folders hidden in it, as [removeFolder] does. The books whose
+     * files on servers all went, by their fingerprints.
      */
     @Transaction
     open suspend fun arrange(changes: FolderChanges, now: Long): Set<String> {
@@ -51,6 +52,7 @@ abstract class FoldersDao : DetailsDao() {
             gone = gone.toList(),
             added = (after.folders - before.folders).map { FolderEntity(it, now) },
         )
+        forgetHidden(gone.flatMap { hiddenIn(it) }.filterNot(after::includes))
         forgetLeftOut((before.leftOut - after.leftOut).toList())
         leaveOut((after.leftOut - before.leftOut).map(::LeftOutFolderEntity))
         val (unheld, held) = copies().partition { before.holds(it.path) && !after.holds(it.path) }

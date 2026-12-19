@@ -10,6 +10,8 @@ data class FolderChanges(
     val leftOut: Set<String> = emptySet(),
     /** Folders left out to put back. */
     val putBack: Set<String> = emptySet(),
+    /** The library's folders to take out of it, each with everything in it. */
+    val takenOut: Set<String> = emptySet(),
 )
 
 /**
@@ -59,7 +61,7 @@ data class FolderTree(val folders: Set<String>, val leftOut: Set<String> = empty
     /** The tree with [changes] made, tidied. */
     fun with(changes: FolderChanges): FolderTree =
         FolderTree(
-                folders = folders + changes.added,
+                folders = folders - changes.takenOut + changes.added,
                 leftOut = leftOut - changes.putBack + changes.leftOut,
             )
             .tidied()

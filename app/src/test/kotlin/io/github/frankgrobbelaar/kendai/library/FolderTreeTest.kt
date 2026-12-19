@@ -59,6 +59,16 @@ class FolderTreeTest {
     }
 
     @Test
+    fun `changes take the library's folders out, with what's left out of them`() {
+        val changed = tree.with(FolderChanges(takenOut = setOf("server:nas/Books")))
+
+        // Older, inside Comics left out of Books, is one of the library's folders of its own.
+        assertEquals(setOf("server:nas/Books/Comics/Older"), changed.folders)
+        assertEquals(emptySet<String>(), changed.leftOut)
+        assertFalse(changed.includes("server:nas/Books/Classics"))
+    }
+
+    @Test
     fun `changes add folders, leave folders out and put them back, tidied`() {
         val changed =
             tree.with(

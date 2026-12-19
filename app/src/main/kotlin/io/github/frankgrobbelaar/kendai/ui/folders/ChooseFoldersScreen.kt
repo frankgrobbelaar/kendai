@@ -134,7 +134,11 @@ fun ChooseFoldersScreen(
         val count = state.chosen.size
         InkButton(
             text =
-                if (state.leavingOut.isEmpty() && state.puttingBack.isEmpty()) {
+                if (
+                    state.leavingOut.isEmpty() &&
+                        state.puttingBack.isEmpty() &&
+                        state.takingOut.isEmpty()
+                ) {
                     pluralStringResource(R.plurals.choose_add, count, count)
                 } else {
                     stringResource(R.string.choose_save)
@@ -230,8 +234,8 @@ private fun Choices(
 /**
  * A folder that can be chosen with its tick and, if it [opens], opened with a tap. One without
  * books has neither, unless a folder inside it is chosen or left out, to change. A folder in one
- * that's chosen is chosen with it, and unticked, left out of it; the library's own folders can't be
- * unticked here.
+ * that's chosen is chosen with it, and unticked, left out of it. One of the library's own has its
+ * tick even before its books are counted, and unticked, it's taken out of the library.
  */
 @Composable
 private fun Choice(
@@ -251,7 +255,6 @@ private fun Choice(
         }
     val open = stringResource(R.string.choose_open, name)
     val ticked = state.ticked(choice.location)
-    val fixed = state.fixed(choice.location)
     FolderRow(
         name = name,
         detail = detail,
@@ -265,7 +268,8 @@ private fun Choice(
             },
     ) {
         val decided = state.decidedInside(choice.location)
-        if (holding is Holding.Books && (holding.count.books > 0 || decided)) {
+        val books = holding is Holding.Books && holding.count.books > 0
+        if (books || decided || choice.location in state.held) {
             val choose = stringResource(R.string.choose_tick, name)
             // TalkBack says why a tick is as it is, where the tick alone doesn't.
             val why = state.whyOf(choice.location)?.let { said(it) }
@@ -273,7 +277,6 @@ private fun Choice(
                 Modifier.minimumInteractiveComponentSize()
                     .toggleable(
                         value = ticked,
-                        enabled = !fixed,
                         role = Role.Checkbox,
                         onValueChange = { actions.onToggle(choice.location) },
                     )

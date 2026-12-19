@@ -1323,9 +1323,13 @@ second `FetchedBooks`), until the user frees its room.
   count aren't asked about. One that can't be looked in says so rather than that it has no books,
   and a folder that can't be listed says why (`ListingFailure`): the server didn't answer, the
   folder's gone or locked, the share it's on is gone, or the server turned kendai away as it's set
-  up, which Settings can show. Those the library holds already are ticked and can't be unticked
-  there, as Settings takes them out, and TalkBack says why. Any other folder, at any depth, can be
-  ticked or unticked (`ChooseFoldersUiState.ticking`, `unticking`). Ticking one chooses it with
+  up, which Settings can show. Those the library holds already are ticked, and TalkBack says why;
+  their ticks show before their books are counted, so they can be unticked at once on a big
+  server. Unticking one takes it out of the library as it's saved, as Remove in Settings does, its
+  books, what's left out of it and what's hidden in it going with it, and ticking it again before
+  then undoes that; one inside a folder chosen is left out of that too. Until 0.38.1 they couldn't
+  be unticked there, which the owner found didn't work (2026-12-19). Any folder, at any depth, can
+  be ticked or unticked (`ChooseFoldersUiState.ticking`, `unticking`). Ticking one chooses it with
   everything in it but what's left out inside it, and ticking one left out puts it back with what's
   left out inside it; ticking one unticked just now undoes that, leaving what's inside it as it was.
   Unticking one inside a folder chosen, or
@@ -1342,7 +1346,8 @@ second `FetchedBooks`), until the user frees its room.
   unticking it, or the folder open, changes them, keeping the count it had meanwhile; counting waits
   for the library's folders to be known. A folder with no books to count but something chosen or
   left out inside opens, so it can be changed. The button adds the folders chosen, "Add 3 folders",
-  or says Save changes once any are left out or put back. What's chosen, left out and put back is
+  or says Save changes once any are left out, put back or taken out. What's chosen, left out, put
+  back and taken out is
   kept in the `SavedStateHandle`, so it survives kendai being closed behind the user's back. Saving
   (`Library.arrange`) drops at once the files found where the library doesn't look any more, as
   taking out their folder would, keeping the books' reading data, and nothing on the server is

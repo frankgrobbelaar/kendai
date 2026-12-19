@@ -4,7 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isOn
@@ -125,7 +125,7 @@ class ChooseFoldersScreenTest {
         compose
             .onNodeWithContentDescription("Choose Books")
             .assertIsOn()
-            .assertIsNotEnabled()
+            .assertIsEnabled()
             .assert(said("Already in the library"))
         compose.onNodeWithContentDescription("Choose Books in Media").performClick()
         compose.onNodeWithText("Add 1 folder").performClick()
@@ -139,6 +139,27 @@ class ChooseFoldersScreenTest {
             listOf("server:nas/Media"),
             runBlocking { app.container.library.folders.first() },
         )
+    }
+
+    @Test
+    fun `a folder already in the library is unticked to take it out as the change is saved`() {
+        runBlocking { app.container.library.addFolders(listOf("server:nas/Media/Books")) }
+        show()
+        compose.waitForText("1 folder")
+        compose.onNodeWithText("Media").performClick()
+        val held = hasContentDescription("Choose Books") and isOn()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(held).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithContentDescription("Choose Books").performClick().assertIsOff()
+        compose.onNodeWithText("Save changes").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.waitForIdle()
+            added
+        }
+        assertEquals(emptyList<String>(), runBlocking { app.container.library.folders.first() })
     }
 
     @Test

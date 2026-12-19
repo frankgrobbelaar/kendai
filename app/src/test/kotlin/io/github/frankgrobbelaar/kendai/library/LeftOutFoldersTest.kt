@@ -295,4 +295,24 @@ class LeftOutFoldersTest {
             states.hiddenFolders.first().map { it.path },
         )
     }
+
+    @Test
+    fun `a folder taken out in the chooser goes with its books and what's left out or hidden in it`() =
+        runTest {
+            book("/Books/Moby-Dick.epub", "Moby-Dick")
+            book("/Films/Typee.epub", "Typee")
+            val library = library()
+            val states = BookStates(database.states())
+            library.addFolders(listOf("server:nas/Books", "server:nas/Films"))
+            library.arrange(FolderChanges(leftOut = setOf("server:nas/Books/Comics")))
+            library.lookSoon(setOf("nas")).await()
+            states.hideFolder("server:nas/Books/Classics")
+
+            library.arrange(FolderChanges(takenOut = setOf("server:nas/Books")))
+
+            assertEquals(setOf("Typee"), library.titles())
+            assertEquals(listOf("server:nas/Films"), library.folders.first())
+            assertEquals(emptyList<String>(), library.leftOut.first())
+            assertEquals(emptyList<String>(), states.hiddenFolders.first().map { it.path })
+        }
 }

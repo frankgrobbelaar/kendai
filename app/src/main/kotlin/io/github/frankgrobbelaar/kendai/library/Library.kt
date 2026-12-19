@@ -312,15 +312,15 @@ class Library(
 
     /**
      * Makes the [changes] a server's folder chooser asks for, then looks through the servers
-     * they're on: books found only in a folder left out leave the library at once, as they would
-     * with their folder ([freeKept]), and those in one put back come back as the look finds them. A
-     * look under way may still find books where it doesn't look any more, so the look that follows
-     * clears them out.
+     * they're on: books found only in a folder left out or taken out leave the library at once, as
+     * they would with their folder ([freeKept]), and those in one put back come back as the look
+     * finds them. A look under way may still find books where it doesn't look any more, so the look
+     * that follows clears them out.
      */
     suspend fun arrange(changes: FolderChanges) {
         val leaving = withContext(io) { dao.arrange(changes, clock()) }
         forgetUnheld()
-        val folders = changes.added + changes.leftOut + changes.putBack
+        val folders = changes.added + changes.leftOut + changes.putBack + changes.takenOut
         lookSoon(folders.mapNotNullTo(mutableSetOf(), ::serverIdOf))
         freeKept(leaving)
     }

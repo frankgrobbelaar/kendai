@@ -103,7 +103,9 @@ Organise, once the server fixes have gone back to tansu. The order from there:
    reach saying why on its tab, over its books kept offline, in 0.16.0. In 0.34.0, as the owner
    asked, any folder on a server, at any depth, can be ticked or unticked in the chooser: one
    unticked inside a folder chosen or held is left out, and the library's looks don't go into it,
-   and Settings › Library folders lists those left out, each with Put back.
+   and Settings › Library folders lists those left out, each with Put back. The library's own
+   folders could only be taken out in Settings until the owner found unticking them didn't work
+   (2026-12-19); since then unticking one in the chooser takes it out as it's saved.
 5. **Copying the server fixes over to tansu**, whose SMB and SFTP code kendai's came from: work done
    in tansu's own repository.
 6. **Clean up**, the rest of iteration 14, in the slices below.

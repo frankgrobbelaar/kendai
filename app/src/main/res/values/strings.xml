@@ -630,7 +630,7 @@
     <string name="form_choose_folders">Choose folders</string>
     <string name="form_choose_folders_described">Choose folders on %1$s</string>
     <string name="choose_server_title">Choose folders on %1$s</string>
-    <string name="choose_server_intro">Tick the folders whose books should join the library. Untick a folder inside one to leave it out.</string>
+    <string name="choose_server_intro">Tick the folders whose books should join the library. Untick a folder to take its books out.</string>
     <string name="choose_server_note">Kendai shows only books and the folders that hold them. Folders can be added or removed any time in Settings.</string>
     <string name="choose_server_listing">Looking through the folder…</string>
     <string name="choose_server_failed_title">Couldn\'t open this folder</string>
