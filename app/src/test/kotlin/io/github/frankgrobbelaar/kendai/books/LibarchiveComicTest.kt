@@ -22,7 +22,7 @@ class LibarchiveComicTest {
         Archive((count downTo 1).map { "Nemo/page$it.jpg" to ByteArray(each) { _ -> it.toByte() } })
 
     private fun Archive.comic(listed: (Float) -> Unit = {}) =
-        LibarchiveComic.of("Nemo.cbr", size, folder.newFolder(), listed, { true }, ::open)
+        LibarchiveComic.of("Nemo.cbr", size, folder.newFolder(), listed, { true }) { open() }
 
     @Test
     fun `a comic stored out of order is read through once, however its pages are turned`() =
@@ -36,6 +36,29 @@ class LibarchiveComicTest {
 
             // Once to list it, and once to read it.
             assertEquals(2, archive.opened)
+            comic.close()
+        }
+
+    @Test
+    fun `out of order, the pictures kept are those nearest the page, in the room there is`() =
+        runTest {
+            val archive = backwards(30)
+            val cache = folder.newFolder()
+            val comic =
+                LibarchiveComic.of("Nemo.cbr", archive.size, cache, {}, { true }, mostKept = 50) {
+                    archive.open()
+                }
+
+            comic.bytes(0)
+            // Fifty bytes: the page, and the four after it, read on the way to it.
+            assertEquals(listOf("0", "1", "2", "3", "4"), cache.list()?.sorted())
+            for (page in 1..4) comic.bytes(page)
+            assertEquals(2, archive.opened)
+
+            // One that wasn't kept is read from the start again.
+            assertArrayEquals(ByteArray(10) { 6 }, comic.bytes(5))
+            assertEquals(3, archive.opened)
+            assertEquals(listOf("3", "4", "5", "6", "7"), cache.list()?.sorted())
             comic.close()
         }
 

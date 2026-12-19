@@ -12,6 +12,7 @@ import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -134,9 +135,10 @@ internal class ZipComicArchive(file: File) : ComicArchive {
  * back, and in a solid archive reaching a picture means unpacking every one before it. So the
  * archive stays open where it got to, the pictures near the one asked for are kept in [cache] on
  * the way past, and only going back to one that isn't kept starts again from the beginning. In an
- * archive whose pictures aren't stored in their pages' order, the pages near one can be anywhere in
- * it, so every picture is kept on the way past, and none is let go of while the comic's open: it's
- * read through once, however its pages are turned.
+ * archive whose pictures aren't stored in their pages' order, as when they're numbered without
+ * zeros in front (page1, page10, page100, page11…), the pages near one can be anywhere in it, so
+ * every picture passed is kept, until they take [mostKept] bytes, when those farthest from the one
+ * asked for go first: a comic smaller than that is read through once, however its pages are turned.
  */
 internal class LibarchiveComic
 private constructor(
@@ -147,6 +149,8 @@ private constructor(
     /** Where each picture is in the archive, counting its entries from 0. */
     private val positions: IntArray,
     override val comicInfo: ByteArray?,
+    /** The most bytes of pictures kept out of order. */
+    private val mostKept: Long,
     /** Opens the archive at its start. */
     private val reading: () -> ArchiveEntries,
 ) : ComicArchive {
@@ -165,6 +169,10 @@ private constructor(
     /** Pictures that couldn't be kept on the way past; they're read when they're asked for. */
     private val unkept = mutableSetOf<Int>()
 
+    /** The bytes of each picture kept, by its index, and of them all. */
+    private val keptSizes = mutableMapOf<Int, Long>()
+    private var keptBytes = 0L
+
     override suspend fun bytes(index: Int): ByteArray? = turns.withLock {
         if (closed) {
             null
@@ -172,8 +180,7 @@ private constructor(
             withContext(Dispatchers.IO) {
                 val kept = keptFile(index)
                 if (!kept.exists()) readOnTo(index)
-                // Out of order, any picture kept could be the next asked for.
-                if (inOrder) forgetFarFrom(index)
+                forgetFarFrom(index)
                 kept.readBytes()
             }
         }
@@ -192,7 +199,7 @@ private constructor(
                 if (picture == index) {
                     keep(open, picture)
                 } else if (picture in near && picture !in unkept && !keptFile(picture).exists()) {
-                    keepNear(open, picture)
+                    keepNear(open, picture, index)
                 }
             }
         } catch (e: IOException) {
@@ -209,30 +216,57 @@ private constructor(
             if (!part.renameTo(keptFile(picture))) {
                 throw IOException("Couldn't keep picture $picture")
             }
+            val bytes = keptFile(picture).length()
+            keptSizes.put(picture, bytes)?.let { keptBytes -= it }
+            keptBytes += bytes
         } finally {
             part.delete()
         }
     }
 
     /**
-     * Keeps [picture], which is only near the one asked for. One that's too big or damaged is left
-     * behind, so it doesn't stop the one asked for; it fails when it's asked for itself.
+     * Keeps [picture], which is only near [index], the one asked for, if it's worth keeping. One
+     * that's too big or damaged is left behind, so it doesn't stop the one asked for; it fails when
+     * it's asked for itself.
      */
-    private fun keepNear(open: ArchiveEntries, picture: Int) {
-        if (open.size !in 1..MAX_PICTURE_BYTES) return
+    private fun keepNear(open: ArchiveEntries, picture: Int, index: Int) {
+        if (open.size !in 1..MAX_PICTURE_BYTES || !worthKeeping(picture, open.size, index)) return
         try {
             keep(open, picture)
         } catch (_: IOException) {
             unkept += picture
         }
+        forgetFarFrom(index)
     }
 
-    /** Deletes the kept pictures far from [index], so a long comic doesn't fill the phone. */
+    /**
+     * Whether [picture], of [size] bytes, passed on the way to [index], is worth keeping: in order,
+     * any near it is; out of order, one there's room for, or one nearer [index] than one kept,
+     * which goes to make room.
+     */
+    private fun worthKeeping(picture: Int, size: Long, index: Int): Boolean =
+        inOrder ||
+            keptBytes + size <= mostKept ||
+            keptSizes.keys.any { it != index && abs(it - index) > abs(picture - index) }
+
+    /**
+     * Deletes the kept pictures far from [index], so a long comic doesn't fill the phone: in order,
+     * those more than [NEAR] away; out of order, the farthest, while they take more than [mostKept]
+     * bytes.
+     */
     private fun forgetFarFrom(index: Int) {
-        cache.listFiles()?.forEach { kept ->
-            val picture = kept.name.toIntOrNull()
-            if (picture != null && picture !in index - NEAR..index + NEAR) kept.delete()
+        if (inOrder) {
+            keptSizes.keys.filter { it !in index - NEAR..index + NEAR }.forEach(::forget)
+            return
         }
+        while (keptBytes > mostKept) {
+            forget(keptSizes.keys.filter { it != index }.maxByOrNull { abs(it - index) } ?: return)
+        }
+    }
+
+    private fun forget(picture: Int) {
+        keptFile(picture).delete()
+        keptSizes.remove(picture)?.let { keptBytes -= it }
     }
 
     private fun restart(): ArchiveEntries {
@@ -279,6 +313,9 @@ private constructor(
         /** How many pictures either side of the one asked for are kept. */
         private const val NEAR = 8
 
+        /** The most bytes of pictures kept from an archive stored out of order: 100 MB. */
+        private const val MOST_KEPT_BYTES = 100L * 1024 * 1024
+
         /** The most times listing an archive says how far it's got: once a percent. */
         private const val SAID = 100
 
@@ -297,7 +334,7 @@ private constructor(
 
         /**
          * As [open], for the archive called [name], [size] bytes long, that [reading] opens at its
-         * start.
+         * start, keeping no more than [mostKept] bytes of its pictures if they're out of order.
          */
         internal fun of(
             name: String,
@@ -305,6 +342,7 @@ private constructor(
             cache: File,
             listed: (Float) -> Unit,
             wanted: () -> Boolean,
+            mostKept: Long = MOST_KEPT_BYTES,
             reading: () -> ArchiveEntries,
         ): LibarchiveComic {
             if (!cache.mkdirs() && !cache.isDirectory) throw IOException("Can't make $cache")
@@ -338,6 +376,7 @@ private constructor(
                 pictures = pictures,
                 positions = IntArray(pictures.size) { positionOf.getValue(pictures[it]) },
                 comicInfo = comicInfo,
+                mostKept = mostKept,
                 reading = reading,
             )
         }

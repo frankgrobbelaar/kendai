@@ -472,16 +472,19 @@ second `FetchedBooks`), until the user frees its room.
   which reads front to back: the archive stays open where it got to, the pictures within 8 of the
   one asked for are kept on the way past in `cache/pages/<run>-<n>`, and only going back to one that
   isn't kept starts again from the beginning, so a solid archive isn't unpacked for every page. In
-  an archive whose pictures aren't stored in their pages' order, where the pages near one can be
-  anywhere, every picture is kept on the way past and none let go of while the comic's open, so it's
-  read through once however its pages are turned, for the room its pictures take while it's open. A
-  picture on the way that can't be kept, too big or damaged, is left until it's asked for, so it
-  doesn't stop the one that was. Opening lists the archive first, saying how far it's got by where
-  libarchive's reads of the file have got to (`ArchiveEntries.position`), from the second entry on,
-  as a 7z's list of its entries is at its end, and the reader shows it as a book getting ready does;
-  leaving the reader stops the listing. Each comic's folder goes when it closes, and what a run that
-  was stopped left goes when kendai next starts. Commons Compress was the first plan; it can't read
-  RAR, and libarchive reads every format with one reader.
+  an archive whose pictures aren't stored in their pages' order, as when they're numbered without
+  zeros in front (page1, page10, page100, page11…), the pages near one can be anywhere, so every
+  picture on the way past is kept, until they take 100 MB, when those farthest from the one asked
+  for go first: a smaller comic is read through once however its pages are turned, and a bigger one
+  from its start again only for a page that's gone. Convert to CBZ and Clean up read the pages the
+  same way, in order, so they may read a bigger one through two or three times, more if its pages
+  are stored back to front. A picture on the way that can't be kept, too big or damaged, is left
+  until it's asked for, so it doesn't stop the one that was. Opening lists the archive first, saying
+  how far it's got by where libarchive's reads of the file have got to (`ArchiveEntries.position`),
+  from the second entry on, as a 7z's list of its entries is at its end, and the reader shows it as
+  a book getting ready does; leaving the reader stops the listing. Each comic's folder goes when it
+  closes, and what a run that was stopped left goes when kendai next starts. Commons Compress was
+  the first plan; it can't read RAR, and libarchive reads every format with one reader.
 - **Native code** (PDFium and libarchive) is only reached for a file whose first bytes say it's a
   PDF or an archive, which also keeps it away from the unit tests' stand-in files. libarchive can't
   be handed an exception through its callbacks, so a read that fails any way, not only as I/O, is
