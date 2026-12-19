@@ -1067,6 +1067,8 @@
     <!-- Beside Convert to MOBI and Convert to AZW3: which Kindles each suits. -->
     <string name="action_convert_mobi_detail">For any Kindle</string>
     <string name="action_convert_azw3_detail">Kindles since 2012, keeps its look</string>
+    <!-- "1 EPUB book · For any Kindle": how many of the chosen books convert, when not all do. -->
+    <string name="action_convert_some">%1$s · %2$s</string>
     <plurals name="action_convert_detail">
         <item quantity="one">%1$d %2$s book</item>
         <item quantity="other">%1$d %2$s books</item>

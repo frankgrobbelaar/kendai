@@ -502,8 +502,11 @@ Tablets and e-ink come in slices, each released on its own:
 - **EPUB to MOBI, the rest:** CSS that MOBI 6 can't show, such as small caps, colours and
   `display`, and selectors beyond element names, classes and ids, such as `p + p` and
   `:first-child`; a table in another's cell, which runs on; a picture's size and a drawing's
-  (SVG) own markup, of which only an `image` inside is kept; fonts; a server's EPUBs, as for every
-  conversion; and a try on a real Kindle, which has never been done.
+  (SVG) own markup, of which only an `image` inside is kept; fonts; the TBS trailing entries that
+  real books with an NCX have (their extra-data flags are 3), which the wiki doesn't describe, so
+  kendai's text records have only the multibyte entry (flags 1), though they have an NCX, which a
+  Kindle may not take well; a server's EPUBs, as for every conversion; and a try on a real Kindle,
+  which has never been done.
 - **EPUB to AZW3, the rest:** the guide index that says where the book starts and where its
   contents page is; the TBS trailing entries real books have, which the wiki doesn't describe; a
   fixed-layout book's layout; WOFF fonts, which a Kindle doesn't show, as TrueType; audio and video;

@@ -107,8 +107,8 @@ internal class Kf8Flows(private val epub: EpubSource, private val resources: Mob
         return svg.outerHtml().toByteArray()
     }
 
-    private fun isSvg(bytes: ByteArray): Boolean =
-        String(bytes, 0, minOf(bytes.size, SNIFFED), Charsets.UTF_8).contains("<svg")
+    /** Whether [bytes] hold an `<svg>`, after however long a comment or DOCTYPE. */
+    private fun isSvg(bytes: ByteArray): Boolean = String(bytes, Charsets.UTF_8).contains("<svg")
 
     private fun read(path: String): ByteArray? =
         try {
@@ -121,7 +121,6 @@ internal class Kf8Flows(private val epub: EpubSource, private val resources: Mob
     private companion object {
         const val CSS = "text/css"
         const val SVG = "image/svg+xml"
-        const val SNIFFED = 1024
         val EXTERNAL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         val IMPORT = Regex("""@import\s+(?:url\(\s*(['"]?)([^'")]*)\1\s*\)|(['"])([^'"]*)\3)""")
         val URL = Regex("""url\(\s*(['"]?)([^'")]*)\1\s*\)""")

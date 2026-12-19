@@ -286,6 +286,24 @@ class EpubToMobiTest {
     }
 
     @Test
+    fun `a title too long for its label is cut between characters, not inside one`() {
+        val long = "x".repeat(999) + "\uD83D\uDE00"
+        val epub =
+            EpubSamples.write(
+                file("Long.epub"),
+                chapters = listOf(Page("one.xhtml", "<p>One.</p>")),
+                contents = "<li><a href='one.xhtml'>$long</a></li>",
+            )
+
+        val index =
+            KindleFile.open(mobiOf(epub)).use { kindle ->
+                KindleIndex.read(kindle, checkNotNull(kindle.first.ncx), kindle.first.encoding)
+            }
+
+        assertEquals("x".repeat(999), index.string(index.entries.single().value(LABEL)))
+    }
+
+    @Test
     fun `a book with no navigation gets contents from its headings`() {
         val book = readBack(EpubSamples.write(file("Bare.epub"), tale))
 

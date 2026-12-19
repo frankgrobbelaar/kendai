@@ -2785,7 +2785,9 @@ UTF-8.
     and end-of-file records; the header's first record after the book's text, and its NCX, are the
     index's first. Each text record ends with the multibyte entry the extra-data flags (1) ask for: the
     bytes of the character that carries over into the next record, up to three, and their number,
-    so a character split between records reads right. The MOBI header's locale is the Windows
+    so a character split between records reads right. Real books with an NCX also have the
+    trailing entry the wiki calls TBS, and flags 3; it isn't described, so it isn't written, and
+    how a Kindle takes an NCX without it is untried. The MOBI header's locale is the Windows
     number of the book's language for the common ones (English is 9), else 0. EXTH holds the authors (100), publisher
     (101), description (103), ISBN (104), date (106), cover and thumbnail offsets (201, 202), title
     (503), language (524) and, for a book that turns right to left, its direction (527). More than

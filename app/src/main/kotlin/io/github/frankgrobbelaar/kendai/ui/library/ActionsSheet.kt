@@ -115,7 +115,7 @@ fun ActionsSheet(
                     Action(
                         icon = KendaiIcons.Convert,
                         label = stringResource(R.string.action_convert, conversion.into.label),
-                        detail = detailOf(conversion),
+                        detail = detailOf(conversion, books.size),
                         onClick = { onConvert(conversion.into) },
                     )
                 }
@@ -580,17 +580,27 @@ private fun keepingDetail(offline: OfflineChoice): String {
 
 /**
  * "1 FB2 book", or how many books when they're in different formats; for a Kindle's format, which
- * Kindles it suits, which says more.
+ * Kindles it suits, after how many books convert if not all the [chosen] ones do.
  */
 @Composable
-private fun detailOf(conversion: Conversion): String {
+private fun detailOf(conversion: Conversion, chosen: Int): String {
     val count = conversion.books.size
     val from = conversion.from
-    return when {
-        conversion.into == BookFormat.Mobi -> stringResource(R.string.action_convert_mobi_detail)
-        conversion.into == BookFormat.Azw3 -> stringResource(R.string.action_convert_azw3_detail)
-        from != null ->
+    val books =
+        if (from != null) {
             pluralStringResource(R.plurals.action_convert_detail, count, count, from.label)
-        else -> pluralStringResource(R.plurals.count_books, count, count)
+        } else {
+            pluralStringResource(R.plurals.count_books, count, count)
+        }
+    val kindles =
+        when (conversion.into) {
+            BookFormat.Mobi -> R.string.action_convert_mobi_detail
+            BookFormat.Azw3 -> R.string.action_convert_azw3_detail
+            else -> null
+        }
+    return when {
+        kindles == null -> books
+        count == chosen -> stringResource(kindles)
+        else -> stringResource(R.string.action_convert_some, books, stringResource(kindles))
     }
 }

@@ -42,7 +42,7 @@ internal object ContentsIndex {
                 mutableMapOf(
                     START to listOf(line.starts),
                     LENGTH to listOf((tree.endOf(i, lines, end) - line.starts).coerceAtLeast(0)),
-                    LABEL to listOf(strings.offsetOf(line.title.take(MAX_TITLE))),
+                    LABEL to listOf(strings.offsetOf(labelOf(line.title))),
                     DEPTH to listOf(tree.depths[i]),
                 )
             tree.parents[i]?.let { values[PARENT] = listOf(number[it]) }
@@ -99,6 +99,13 @@ internal object ContentsIndex {
 
     /** Long enough for any heading, short enough that a label always fits in its record. */
     private const val MAX_TITLE = 1000
+
+    /** [title], cut at [MAX_TITLE] characters if it's longer, but not between a pair's halves. */
+    private fun labelOf(title: String): String {
+        if (title.length <= MAX_TITLE) return title
+        val end = if (title[MAX_TITLE - 1].isHighSurrogate()) MAX_TITLE - 1 else MAX_TITLE
+        return title.substring(0, end)
+    }
 
     private val BASE =
         listOf(

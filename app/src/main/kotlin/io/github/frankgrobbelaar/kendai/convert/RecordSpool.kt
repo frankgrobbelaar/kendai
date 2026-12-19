@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.convert
 
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 
 /**
@@ -10,7 +11,16 @@ import java.io.RandomAccessFile
  * them all in memory until the end. Whatever was in [file] before goes.
  */
 internal class RecordSpool(file: File) : Closeable {
-    private val data = RandomAccessFile(file, "rw").apply { setLength(0) }
+    private val data =
+        RandomAccessFile(file, "rw").apply {
+            try {
+                setLength(0)
+            } catch (e: IOException) {
+                // Nothing else holds it to close it.
+                close()
+                throw e
+            }
+        }
 
     /** Where each record starts in the file, and where the last ends. */
     private val starts = mutableListOf(0L)
