@@ -30,7 +30,10 @@ internal fun mergedBook(book: String, files: List<BookFile>): BookFile {
         version = SYNC_VERSION,
         book = book,
         places = files.flatMap { it.places }.newestOfEach { it.device }.filter { it.at >= since },
-        bookmarks = files.flatMap { it.bookmarks }.newestOfEach { it.id }.filter { it.at >= since },
+        bookmarks =
+            withoutTwins(
+                files.flatMap { it.bookmarks }.newestOfEach { it.id }.filter { it.at >= since }
+            ),
         highlights =
             files.flatMap { it.highlights }.newestOfEach { it.id }.filter { it.at >= since },
         status = files.mapNotNull { it.status }.newest()?.takeIf { it.at >= since },
@@ -39,6 +42,26 @@ internal fun mergedBook(book: String, files: List<BookFile>): BookFile {
         edits = files.mapNotNull { it.edits }.newest(),
         cleared = cleared,
     )
+}
+
+/**
+ * [bookmarks] with one at each place: the same place bookmarked on two devices before they synced
+ * keeps the bookmark made first, the other taken away a moment after it last changed, so that's
+ * newer wherever the two meet, and every device does the same. One that doesn't say its place, as
+ * none kendai makes does, is left as it is.
+ */
+internal fun withoutTwins(bookmarks: List<SyncedBookmark>): List<SyncedBookmark> {
+    val twins =
+        bookmarks
+            .filter { !it.removed && it.locator.isNotEmpty() }
+            .groupBy { it.locator }
+            .values
+            .flatMap { same -> same.sortedWith(compareBy({ it.madeAt }, { it.id })).drop(1) }
+            .mapTo(HashSet()) { it.id }
+    return bookmarks.map {
+        if (it.id in twins) SyncedBookmark(it.id, momentAfter(it.at), it.device, removed = true)
+        else it
+    }
 }
 
 /**

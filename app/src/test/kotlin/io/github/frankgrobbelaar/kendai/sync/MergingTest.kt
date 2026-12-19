@@ -140,8 +140,38 @@ class MergingTest {
         assertEquals(merged, mergedDevices(listOf(other, one)))
     }
 
+    @Test
+    fun `the same place bookmarked on two devices is one bookmark, the one made first`() {
+        val page = """{"page":5}"""
+        val phone = book(bookmarks = listOf(mark("b", 4, "phone").copy(locator = page, madeAt = 2)))
+        val tablet =
+            book(
+                bookmarks =
+                    listOf(
+                        mark("a", 3, "tablet").copy(locator = page, madeAt = 3),
+                        mark("c", 5, "tablet").copy(locator = page, madeAt = 5),
+                        mark("d", 6, "tablet"),
+                    )
+            )
+
+        val merged = mergedBook(BOOK, listOf(phone, tablet))
+
+        assertEquals(
+            listOf(
+                SyncedBookmark("a", 4, "tablet", removed = true),
+                mark("b", 4, "phone").copy(locator = page, madeAt = 2),
+                SyncedBookmark("c", 6, "tablet", removed = true),
+                mark("d", 6, "tablet"),
+            ),
+            merged.bookmarks,
+        )
+        // Taken together again, as the next sync does, it's as it was.
+        assertEquals(merged, mergedBook(BOOK, listOf(merged, tablet, phone)))
+    }
+
+    /** A bookmark of its own place. */
     private fun mark(id: String, at: Long, device: String) =
-        SyncedBookmark(id, at, device, locator = "{}", excerpt = id)
+        SyncedBookmark(id, at, device, locator = """{"mark":"$id"}""", excerpt = id)
 
     private companion object {
         const val BOOK = "0000000000000000000000000000000a"

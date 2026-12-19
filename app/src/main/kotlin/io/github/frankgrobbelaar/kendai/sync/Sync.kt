@@ -89,6 +89,12 @@ sealed interface SyncProblem {
     data class TooBig(val books: Int) : Found
 
     /**
+     * Groups holding more books than a sync file holds ([LARGEST]): what changes in them here stays
+     * here, though what changes elsewhere still comes.
+     */
+    data object GroupsTooBig : Found
+
+    /**
      * Changes here dated past 2100 ([LATEST_STAMP]), as only a clock set past it makes: no device
      * could read them, so they stay here.
      */
@@ -313,6 +319,7 @@ private val SyncReport.problem: SyncProblem.Found?
             newer > 0 -> SyncProblem.Newer(newer)
             tooLate -> SyncProblem.TooLate
             tooBig > 0 -> SyncProblem.TooBig(tooBig)
+            groupsTooBig -> SyncProblem.GroupsTooBig
             unreadable > 0 -> SyncProblem.Unreadable(unreadable)
             else -> null
         }

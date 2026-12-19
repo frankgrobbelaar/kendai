@@ -1683,7 +1683,8 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   version, whose files it leaves alone, saying so, as it does a file it can't read or one over 16 MB
   (`LARGEST`), a book's with some 16,000 highlights. Kendai never writes a bigger one: a book whose
   file would be keeps what changes in it here, and says so, while its last file stays in the folder
-  and what changes elsewhere still comes. Files are read and written a little at a time, never held
+  and what changes elsewhere still comes; so do the groups, said as the groups rather than counted
+  as a book (`SyncProblem.GroupsTooBig`). Files are read and written a little at a time, never held
   whole, nor read into a tree of all of it, though what they say is held as it's merged, and each
   change to a book sends its whole file again. A file the server won't let kendai read, or that
   fails part-way through, as a lock or a disk error makes it, or that it won't let kendai take away
@@ -1696,7 +1697,9 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   Clearing a book's reading data takes away each place, bookmark, highlight and status changed
   before it, on every device; deleting a group takes away its books changed before. A group moved
   into one inside it, on two devices before either synced, makes a loop: the group of it moved
-  last goes to the top, as if moved just after.
+  last goes to the top, as if moved just after. The same place bookmarked on two devices before
+  either synced is one bookmark: the one made first stays, and the other is taken away a moment
+  after it last changed, on every device (`withoutTwins`).
 - **Clocks:** each change is stamped after the one it replaces, and anything new in a book after its
   reading data was cleared, a millisecond after if this device's clock is behind them (`stampAfter`,
   in `Stamps.kt`), so a change made to what a device has from another wins, whatever either clock

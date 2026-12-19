@@ -140,6 +140,18 @@ class SyncFailuresTest {
     }
 
     @Test
+    fun `groups too big to sync are said to be, rather than counted as a book`() = runTest {
+        val phone = device("phone")
+        // A megabyte of name on each of 17 groups: more than a file holds.
+        repeat(17) { phone.groups.make("x".repeat(MB) + it, parent = null) }
+
+        phone.syncs()
+
+        assertEquals(SyncProblem.GroupsTooBig, phone.sync.state.first().problem)
+        assertEquals(emptyList<String>(), synced.filesThere().filter { it.startsWith(GROUPS) })
+    }
+
+    @Test
     fun `a book too big to sync stays as it is there, and it's said each sync`() = runTest {
         val phone = device("phone")
         val tablet = device("tablet")

@@ -583,6 +583,7 @@ private fun foundText(problem: SyncProblem.Found): String =
             pluralStringResource(R.plurals.sync_newer, problem.files, problem.files)
         is SyncProblem.TooBig ->
             pluralStringResource(R.plurals.sync_too_big, problem.books, problem.books)
+        SyncProblem.GroupsTooBig -> stringResource(R.string.sync_groups_too_big)
         is SyncProblem.Unreadable ->
             pluralStringResource(R.plurals.sync_unreadable, problem.files, problem.files)
         SyncProblem.TooLate -> stringResource(R.string.sync_too_late)

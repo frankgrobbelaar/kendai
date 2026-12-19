@@ -752,6 +752,7 @@
         <item quantity="one">%d book has too many highlights and bookmarks to sync, so what changes in it here stays here.</item>
         <item quantity="other">%d books have too many highlights and bookmarks to sync, so what changes in them here stays here.</item>
     </plurals>
+    <string name="sync_groups_too_big">Your groups hold too many books to sync, so what changes in them here stays here.</string>
     <plurals name="sync_unreadable">
         <item quantity="one">%d file in the kendai folder couldn\'t be read or replaced, so it\'s left alone.</item>
         <item quantity="other">%d files in the kendai folder couldn\'t be read or replaced, so they\'re left alone.</item>

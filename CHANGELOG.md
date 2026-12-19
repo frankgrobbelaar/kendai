@@ -48,6 +48,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - PDFs over 16 MB on a server have their covers, titles and authors in the library once kendai has
   looked through the server, rather than once they're opened: kendai reads only the parts of them
   it needs for those.
+- Sync: the same place bookmarked on two devices before they synced is one bookmark after it.
+  Groups holding too many books to sync are said to, rather than counted as a book too big.
 
 ## 0.39.1 - 2026-12-19
 

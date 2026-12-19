@@ -324,13 +324,12 @@ Tablets and e-ink come in slices, each released on its own:
   Details edited on two devices before they first
   synced, all stamped as never changed, sync as one edit, the device whose id comes later winning
   whole; a field-by-field union could keep both. A device reinstalled syncs under a new id, the
-  places of its old one staying in the files for good. The same page bookmarked on two devices is
-  two bookmarks. Files left alone,
+  places of its old one staying in the files for good. Files left alone,
   unreadable or from a newer kendai, are read again at every sync, with the rest of their book's,
   and one that isn't JSON kendai can read is read twice, the second time for its version; a note
   kept of them could spare that. A book too big to sync, or dated past 2100, is noted with its file
   there only while it has one, so one that went so with two there has both read again at every sync.
-  Settings › Sync counts a groups file too big as a book. Continue reading and Sort by Last read
+  Continue reading and Sort by Last read
   order books by their places' and marks' stamps, so one a clock far ahead stamped stays first until
   real time passes it, whatever's read after; treating a stamp past now as now wouldn't help, as
   that still sorts above all read before now: what would is when each was read by this device's
