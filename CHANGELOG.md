@@ -5,11 +5,13 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.38.0 - 2026-12-19
+
 Converting: EPUB to MOBI, for Kindles.
 
-- Convert to MOBI, in the actions for an EPUB on the device, makes a MOBI to copy to a Kindle
-  by cable. It runs as a job, and you save it next to the book or in its
-  place, as you do for any conversion.
+- Convert to MOBI, in the actions for an EPUB on the device, makes a MOBI to copy to a Kindle by
+  cable. It runs as a job, and you save it next to the book or in its place, as you do for any
+  conversion.
 - A book keeps its title, author, language, publisher, description, ISBN, date and cover, its
   chapters in order, its pictures, and the links inside it. Its headings, bold, italic, underline,
   lists and quotes carry over; its fonts and colours don't.
