@@ -68,11 +68,13 @@ Performance: a big library is quicker to search and sort.
   the library has less to redraw while it looks.
 - Move or copy opens quicker in a big library, as it reads only the books you chose.
 
-Fixes: names numbered in other scripts' digits.
+Fixes: names numbered in other scripts' digits, and words with marks that show nothing.
 
 - A comic's pages, and folders and groups, numbered in other scripts' digits, as fullwidth "２" or
   Arabic-Indic "٢", are put in order by their value, with those numbered in 0 to 9. Before, a mix
   of them could close kendai as it opened a comic or a folder.
+- Search finds a title, series or author by a word that has a soft hyphen in it, or another mark
+  that shows nothing, typed as it looks.
 
 ## 0.38.1 - 2026-12-19
 

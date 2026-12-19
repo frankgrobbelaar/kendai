@@ -159,6 +159,20 @@ class SearchTest {
     }
 
     @Test
+    fun `marks that show nothing inside a word don't count`() {
+        val books =
+            listOf(
+                book("Hyphen\u00adation"),
+                book("Zero\u200bwidth"),
+                book("\ufeffWord\u2060joined"),
+            )
+
+        assertEquals(listOf("Hyphen\u00adation"), find("hyphenation", books))
+        assertEquals(listOf("Zero\u200bwidth"), find("zerowidth", books))
+        assertEquals(listOf("\ufeffWord\u2060joined"), find("wordjoined", books))
+    }
+
+    @Test
     fun `kana keep their marks, which aren't accents`() {
         val books = listOf(book("ガイド"), book("カイト"))
 
@@ -254,7 +268,6 @@ class SearchTest {
                 "𝔄𝔟𝔠",
                 "Aegean\uD800\uDD00separator",
                 "non-breaking\u00a0and\u3000ideographic\u2009thin spaces",
-                "zero\u200bwidth and soft\u00adhyphen",
                 "...",
                 "--a--",
             )

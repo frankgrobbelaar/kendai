@@ -1222,7 +1222,8 @@ second `FetchedBooks`), until the user frees its room.
   the words typed are: in Unicode's compatibility decomposition, so "№" is "No", then in small
   letters, those Unicode writes whole spelled out as a keyboard without them types them ("ø" as
   "o", "ł" as "l", "ß" as "ss", "æ" as "ae"), a final "ς" as "σ", without its combining accents
-  (U+0300 to U+036F, so kana keep their marks) or apostrophes, typed or printed, its other
+  (U+0300 to U+036F, so kana keep their marks), apostrophes, typed or printed, or marks that show
+  nothing (a soft hyphen, a zero-width space, a word joiner or a byte order mark), its other
   punctuation as spaces and its spaces tidied, every kind of space one, so "soseki" finds
   "Sōseki", "lodz" "Łódź", "ender's" "Ender’s" and "doyle, arthur" Arthur Conan Doyle. It's made
   in one pass over each name, decomposing only one that isn't already, as a regular expression for

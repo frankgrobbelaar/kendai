@@ -226,10 +226,11 @@ internal class SearchIndex(
 
 /**
  * What [text] is searched as: its letters as plain as Unicode writes them, "№" as "No", in small
- * letters, those it writes whole spelled out ([SPELLED_OUT]), a final "ς" as "σ", without accents
- * or apostrophes, other punctuation as spaces, and its spaces tidied. So "Sōseki" is found by
- * "soseki", "ÉMILE" by "émile", "Łódź" by "lodz", "Straße" by "strasse", "Ender’s" by "ender's" and
- * "Doyle, Arthur" by "doyle arthur". Kana keep their marks, which make other sounds rather than
+ * letters, those it writes whole spelled out ([SPELLED_OUT]), a final "ς" as "σ", without accents,
+ * apostrophes or marks that show nothing ([INVISIBLE]), other punctuation as spaces, and its spaces
+ * tidied. So "Sōseki" is found by "soseki", "ÉMILE" by "émile", "Łódź" by "lodz", "Straße" by
+ * "strasse", "Ender’s" by "ender's", "Doyle, Arthur" by "doyle arthur" and a "hyphenation" with a
+ * soft hyphen in it by "hyphenation". Kana keep their marks, which make other sounds rather than
  * accents.
  *
  * It's made in one pass over the text, as the search's index makes one of every title, series and
@@ -247,7 +248,7 @@ internal fun searchKeyOf(text: String): String {
         val c = small.codePointAt(at)
         at += Character.charCount(c)
         when {
-            c in ACCENTS || c in APOSTROPHES -> Unit
+            c in ACCENTS || c in APOSTROPHES || c in INVISIBLE -> Unit
             // One space between words, and none before the first.
             partsWords(c) -> if (key.isNotEmpty() && key.last() != ' ') key.append(' ')
             else -> spelledOut(c)?.let(key::append) ?: key.appendCodePoint(c)
@@ -301,3 +302,9 @@ private val ACCENTS = 0x300..0x36f
 
 /** Apostrophes as keyboards type them and as books print them, which part no words. */
 private val APOSTROPHES = intArrayOf('\''.code, '\u2018'.code, '\u2019'.code, '\u02bc'.code)
+
+/**
+ * Marks that show nothing, which books put inside words, and which nobody types: the soft hyphen,
+ * where a word may break, the zero-width space, the word joiner and the zero-width no-break space.
+ */
+private val INVISIBLE = intArrayOf(0x00ad, 0x200b, 0x2060, 0xfeff)
