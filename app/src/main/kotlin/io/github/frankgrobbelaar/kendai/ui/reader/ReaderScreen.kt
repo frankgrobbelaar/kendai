@@ -206,8 +206,8 @@ class ReadAloudActions(
 
 /**
  * The reader for [book]. One on a server is fetched first, and read from its copy; if it can't be,
- * the server can be edited ([onEditServer]). A guide on the device kendai can't read, as UTF-16,
- * can be converted to UTF-8 ([onConvertGuide]). A book just cleaned up says what that did, over it.
+ * the server can be edited ([onEditServer]). A guide kendai can't read, as UTF-16, can be converted
+ * to UTF-8 ([onConvertGuide]). A book just cleaned up says what that did, over it.
  */
 @Composable
 fun ReaderRoute(
@@ -224,6 +224,7 @@ fun ReaderRoute(
                 onBack = onBack,
                 onEditServer = onEditServer,
                 modifier = Modifier.fillMaxSize(),
+                onConvert = onConvertGuide,
             )
         } else {
             BookRoute(

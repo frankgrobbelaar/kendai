@@ -54,6 +54,12 @@ enum class ConvertFailure {
      * It was made to take its book's place, but couldn't be saved there, in a way nobody foresaw.
      */
     NotSaved,
+
+    /**
+     * The book is on a server that couldn't be reached as it was fetched, or that wouldn't let
+     * kendai have it.
+     */
+    NotFetched,
 }
 
 /** A conversion that failed, saying [why]. */

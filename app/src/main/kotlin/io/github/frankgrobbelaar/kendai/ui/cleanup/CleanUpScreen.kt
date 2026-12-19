@@ -67,7 +67,8 @@ internal fun CleanUpRoute(
     book: CleanUpBook,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: CleanUpViewModel = viewModel(factory = CleanUpViewModel.factory(book)),
+    copy: String? = null,
+    viewModel: CleanUpViewModel = viewModel(factory = CleanUpViewModel.factory(book, copy)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val closing by rememberUpdatedState(onClose)

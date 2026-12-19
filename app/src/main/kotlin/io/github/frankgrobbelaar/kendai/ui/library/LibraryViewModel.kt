@@ -1527,7 +1527,7 @@ class LibraryViewModel(
     /** Converts the chosen books that can become [into], as a job, and stops choosing. */
     fun convert(into: BookFormat) {
         val books = state.value.conversions.find { it.into == into }?.books ?: return
-        val asked = books.map { JobBook(it.path, it.title, it.fingerprint) }
+        val asked = books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }
         clearSelection()
         viewModelScope.launch { jobs.convert(asked, into) }
     }
@@ -1731,18 +1731,16 @@ internal fun LibraryUiState.choosing(
 ): LibraryUiState {
     if (selection.isEmpty()) return this
     val chosen = books.filter { keyOf(it) in selection }
-    // A book on a server isn't converted where it is: that's left for later.
     val conversions =
         chosen
-            .filter { serverIdOf(it.path) == null }
             .flatMap { book -> targetsOf(book.format).map { it to book } }
             .groupBy({ it.first }, { it.second })
             .map { (into, books) ->
                 Conversion(into, books, books.map { it.format }.distinct().singleOrNull())
             }
     // Clean up mends one PDF or comic at a time, Fix the details writes one book's details, and
-    // Convert to UTF-8 writes one guide again, on the device: a server's are left for later.
-    val one = chosen.singleOrNull()?.takeIf { serverIdOf(it.path) == null }
+    // Convert to UTF-8 writes one guide again: on the device, or a server's, fetched first.
+    val one = chosen.singleOrNull()
     return copy(
         selected = chosen.mapTo(mutableSetOf()) { it.path },
         chosen = chosen,

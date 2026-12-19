@@ -827,6 +827,7 @@
     <string name="job_cleaned_up">Cleaned up %s</string>
     <string name="job_page_of">Page %1$d of %2$d</string>
     <string name="job_recognising_page">Recognising text · page %1$d of %2$d</string>
+    <string name="job_fetching">Getting it from its server</string>
     <string name="job_keeping">Downloading %s</string>
     <string name="job_kept">Kept offline: %s</string>
     <!-- "64 MB from NAS": how much a download fetches, and from which server. -->
@@ -904,6 +905,7 @@
     <string name="job_failed_no_recogniser">Text recognition couldn\'t start</string>
     <string name="job_failed_no_language">The language to recognise its text in isn\'t downloaded any more</string>
     <string name="job_failed_not_saved">It couldn\'t be saved in the book\'s place</string>
+    <string name="job_failed_not_fetched">Couldn\'t get it from its server</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>
@@ -971,6 +973,7 @@
     <string name="save_failed_no_space">There\'s no room left there.</string>
     <string name="save_failed_gone">This has been saved already.</string>
     <string name="save_failed_changed">A book changed after it was converted, so it wasn\'t replaced. Save it as a new file, or convert it again.</string>
+    <string name="save_failed_out_of_reach">Can\'t reach the server. Check it\'s on, and that Tailscale is on if you\'re away, then save again.</string>
     <string name="save_name_field">File name</string>
 
     <!-- Choosing books, and what to do with them. -->

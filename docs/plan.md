@@ -384,11 +384,6 @@ Tablets and e-ink come in slices, each released on its own:
   loses the jobs that use it; and the books kept offline from a server's old share wait in memory
   for a look at its new one, so if Android ends kendai first, those the new share doesn't have stay
   on the device, out of sight. Keeping that wait in the database would need a migration.
-- **Converting and cleaning up a server's books.** Iteration 8 hides converting for books on a
-  server, and Clean up is offered only for books on the device too: a server's book would need
-  fetching first, and the save sheet can't save next to it or in its place. Jobs read from and write
-  to servers now, as Move or copy's do, so they can build on that; saving a server's book cleaned
-  up to the device could come sooner.
 - **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
   Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
   moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are

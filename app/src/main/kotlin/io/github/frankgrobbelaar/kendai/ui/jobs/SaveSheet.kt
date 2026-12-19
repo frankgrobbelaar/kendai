@@ -184,7 +184,7 @@ private fun NewFiles(
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text = whereWords(state.folder),
+                text = whereWords(state.folder, state.server),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -307,14 +307,20 @@ private fun Keeps(count: Int, cleanedUp: Boolean) {
     }
 }
 
-/** "In **Device › Download**", or next to the originals when there's no [folder]. */
+/**
+ * "In **Device › Download**", or "In **NAS › Books**" for a [folder] on the [server] of that name,
+ * or next to the originals when there's no [folder].
+ */
 @Composable
-private fun whereWords(folder: String?) =
+private fun whereWords(folder: String?, server: String) =
     if (folder == null) {
         buildAnnotatedString { append(stringResource(R.string.save_next_to_originals)) }
     } else {
         val device = stringResource(R.string.library_device)
-        val label = remember(folder, device) { labelOf(folder, deviceStorageRoot(), device) }
+        val label =
+            remember(folder, device, server) {
+                labelOf(folder, deviceStorageRoot(), device, server)
+            }
         val inWord = stringResource(R.string.save_in)
         buildAnnotatedString {
             append("$inWord ")
@@ -331,4 +337,5 @@ private val SaveFailure.words: Int
             SaveFailure.NameTaken -> R.string.save_failed_taken
             SaveFailure.BadName -> R.string.save_failed_bad_name
             SaveFailure.Changed -> R.string.save_failed_changed
+            SaveFailure.OutOfReach -> R.string.save_failed_out_of_reach
         }

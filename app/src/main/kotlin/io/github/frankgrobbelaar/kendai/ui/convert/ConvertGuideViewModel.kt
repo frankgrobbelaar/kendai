@@ -72,13 +72,15 @@ data class ConvertGuideUiState(
 /**
  * Convert to UTF-8: the encodings a guide could have been written in, guessed from where its bytes
  * beyond ASCII start, a preview of it there as the one chosen reads it, and the job that writes it
- * again in UTF-8. What's chosen outlives Android closing kendai.
+ * again in UTF-8. The guide is read from its [file] on the phone: its own, or a server's guide's
+ * copy. What's chosen outlives Android closing kendai.
  */
 class ConvertGuideViewModel(
     private val book: ConvertGuide,
     private val jobs: Jobs,
     private val saved: SavedStateHandle,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val file: File = File(book.path),
 ) : ViewModel() {
     private val _state = MutableStateFlow(ConvertGuideUiState(book.title))
     val state: StateFlow<ConvertGuideUiState> = _state.asStateFlow()
@@ -92,7 +94,6 @@ class ConvertGuideViewModel(
     }
 
     private suspend fun open() {
-        val file = File(book.path)
         // The encoding chosen before Android closed kendai, if it did.
         val kept = saved.get<String>(CHOSEN)
         val opened =
@@ -139,13 +140,15 @@ class ConvertGuideViewModel(
     companion object {
         private const val CHOSEN = "chosen"
 
-        fun factory(book: ConvertGuide) = viewModelFactory {
+        /** For [book], read from its [copy] on the phone if it's a server's. */
+        fun factory(book: ConvertGuide, copy: String? = null) = viewModelFactory {
             initializer {
                 val application = this[APPLICATION_KEY] as KendaiApplication
                 ConvertGuideViewModel(
                     book = book,
                     jobs = application.container.jobs,
                     saved = createSavedStateHandle(),
+                    file = File(copy ?: book.path),
                 )
             }
         }

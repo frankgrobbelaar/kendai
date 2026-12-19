@@ -9,30 +9,34 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.KendaiApplication
+import io.github.frankgrobbelaar.kendai.files.baseOf
+import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.files.serverPathOf
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.jobs.SaveFailure
 import io.github.frankgrobbelaar.kendai.jobs.SaveOutcome
+import io.github.frankgrobbelaar.kendai.jobs.SavedBook
 import io.github.frankgrobbelaar.kendai.jobs.Saving
-import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.cleanedBy
 import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
@@ -60,8 +64,9 @@ data class JobsUiState(
 
 /**
  * Saving the [books] [job] converted, [bytes] in all: as new files, the one book [name]d, in
- * [folder], or next to the originals when that's null; or in place of the originals, when it's to
- * [replace] them. While it's [busy] saving, the sheet shows the books as they were when it began.
+ * [folder], on the device or the server called [server], or next to the originals when that's null;
+ * or in place of the originals, when it's to [replace] them. While it's [busy] saving, the sheet
+ * shows the books as they were when it began.
  */
 @Immutable
 data class SaveSheetState(
@@ -71,14 +76,18 @@ data class SaveSheetState(
     val replace: Boolean = false,
     val name: String = "",
     val folder: String? = null,
+    val server: String = "",
     val busy: Boolean = false,
     val failure: SaveFailure? = null,
 )
 
+/**
+ * The jobs, and the sheet saving one, naming the servers as [serverNames] has them, by their ids.
+ */
 class JobsViewModel(
     private val jobs: Jobs,
     private val saved: SavedStateHandle,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val serverNames: Flow<Map<String, String>> = flowOf(emptyMap()),
 ) : ViewModel() {
     // What the sheet says outlives kendai being closed behind Android's folder picker.
     private val sheet = MutableStateFlow(saved.get<String>(SHEET)?.let(::sheetOf))
@@ -87,12 +96,12 @@ class JobsViewModel(
     private val toRead = MutableStateFlow<ReadBook?>(null)
 
     val state: StateFlow<JobsUiState> =
-        combine(jobs.all, sheet, toRead) { all, sheet, read ->
+        combine(jobs.all, sheet, toRead, serverNames) { all, sheet, read, names ->
                 // The sheet goes once its job is saved, or gone some other way.
                 val job = sheet?.let {
                     all.find { it.id == sheet.id && it.status == Job.Status.Ready }
                 }
-                JobsUiState(sectionsOf(all), job?.let { sheet.stateFor(it) }, read)
+                JobsUiState(sectionsOf(all), job?.let { sheet.stateFor(it, names) }, read)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), JobsUiState())
 
@@ -130,10 +139,9 @@ class JobsViewModel(
                     else -> ""
                 }
             val name = one?.let {
-                "${File(it.path).nameWithoutExtension}$after.${into.extensions.first()}"
+                "${baseOf(nameIn(it.path))}$after.${into.extensions.first()}"
             }
-            sheet.value =
-                Sheet(id, name = name.orEmpty(), folder = one?.let { File(it.path).parent })
+            sheet.value = Sheet(id, name = name.orEmpty(), folder = one?.let { folderOf(it.path) })
         }
     }
 
@@ -195,7 +203,7 @@ class JobsViewModel(
             else Saving.NewFiles(folder = asked.folder, name = asked.name.ifBlank { null })
         viewModelScope.launch {
             val outcome = jobs.save(asked.id, saving)
-            val read = (outcome as? SaveOutcome.Saved)?.let { readAfter(asked.id, it.files) }
+            val read = (outcome as? SaveOutcome.Saved)?.let { readAfter(asked.id, it.books) }
             // The sheet may have been closed meanwhile, or opened for another job.
             val before = sheet.getAndUpdate { open ->
                 if (open == null || open.id != asked.id) {
@@ -212,20 +220,15 @@ class JobsViewModel(
     }
 
     /**
-     * The book the job with [id] saved as [files], to open in the reader, if it's a cleaned-up one
-     * the board opens: null for any other, or if its file can't be read just now.
+     * The book the job with [id] [saved], to open in the reader, if it's a cleaned-up one the board
+     * opens: null for any other.
      */
-    private suspend fun readAfter(id: Long, files: List<String>): ReadBook? {
+    private fun readAfter(id: Long, saved: List<SavedBook>): ReadBook? {
         val job = jobs.all.value.find { it.id == id } ?: return null
         val cleaned = cleanedBy(job) ?: return null
         val title = job.books.singleOrNull()?.title ?: return null
-        val path = files.singleOrNull() ?: return null
-        return try {
-            ReadBook(withContext(io) { Fingerprint.of(File(path)) }, path, title, cleaned)
-        } catch (_: IOException) {
-            // Moved or deleted already: it's in Jobs, saved, all the same.
-            null
-        }
+        val book = saved.singleOrNull() ?: return null
+        return ReadBook(book.fingerprint, book.path, title, cleaned)
     }
 
     /** What the sheet says so far, for the job with [id]. */
@@ -239,7 +242,8 @@ class JobsViewModel(
         @Transient val started: Started? = null,
         @Transient val failure: SaveFailure? = null,
     ) {
-        fun stateFor(job: Job) =
+        /** What the sheet shows for [job], naming the servers as [names] has them. */
+        fun stateFor(job: Job, names: Map<String, String>) =
             SaveSheetState(
                 job = job,
                 books = started?.books ?: job.books.filter { it.path in job.made },
@@ -247,6 +251,7 @@ class JobsViewModel(
                 replace = replace,
                 name = name,
                 folder = folder,
+                server = folder?.let(::serverIdOf)?.let(names::get).orEmpty(),
                 // Saving still, if the sheet was closed and opened again meanwhile.
                 busy = started != null || job.saving,
                 failure = failure,
@@ -272,7 +277,12 @@ class JobsViewModel(
                 val application =
                     checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
                         as KendaiApplication
-                JobsViewModel(application.container.jobs, createSavedStateHandle())
+                val container = application.container
+                JobsViewModel(
+                    container.jobs,
+                    createSavedStateHandle(),
+                    container.servers.all.map { servers -> servers.associate { it.id to it.name } },
+                )
             }
         }
     }
@@ -298,9 +308,23 @@ internal fun sectionsOf(jobs: List<Job>): Map<JobSection, List<Job>> {
         .toMap()
 }
 
-/** [folder] as a person reads it: "Device › Books › Classics", or its path off the device. */
-internal fun labelOf(folder: String, root: String, device: String): String =
+/** The folder the book at [path] is in, on the device or a server. */
+private fun folderOf(path: String): String? =
+    if (serverIdOf(path) != null) parentOf(path) else File(path).parent
+
+/** The name of the file at [path], on the device or a server. */
+private fun nameIn(path: String): String =
+    if (serverIdOf(path) != null) nameOf(path) else File(path).name
+
+/**
+ * [folder] as a person reads it: "Device › Books › Classics", "NAS › Books" on the [server] of that
+ * name, or its path off the device.
+ */
+internal fun labelOf(folder: String, root: String, device: String, server: String = ""): String =
     when {
+        serverIdOf(folder) != null ->
+            (listOf(server) + serverPathOf(folder).split('/').filter { it.isNotEmpty() })
+                .joinToString(" › ")
         folder == root -> device
         folder.startsWith("$root/") ->
             (listOf(device) + folder.removePrefix("$root/").split('/')).joinToString(" › ")

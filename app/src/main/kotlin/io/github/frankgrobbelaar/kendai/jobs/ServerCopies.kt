@@ -1,0 +1,93 @@
+package io.github.frankgrobbelaar.kendai.jobs
+
+import android.util.Log
+import io.github.frankgrobbelaar.kendai.books.FetchFailure
+import io.github.frankgrobbelaar.kendai.books.FetchedBooks
+import io.github.frankgrobbelaar.kendai.books.failureOf
+import io.github.frankgrobbelaar.kendai.convert.ConvertException
+import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import java.io.File
+import java.io.IOException
+
+/**
+ * Servers' books on the phone, for jobs: one to convert or clean up is done from its copy kept
+ * [offline], or [fetched] to be read, or else fetched into that cache first, and one saved on a
+ * server is kept on the phone too, so it opens without being fetched back. [onChanged] is told of a
+ * server one of whose books changed since the library looked.
+ */
+internal class ServerCopies(
+    private val offline: FetchedBooks,
+    private val fetched: FetchedBooks,
+    private val onChanged: (serverId: String) -> Unit,
+) {
+    /**
+     * Does [block] with [book]'s file on the phone: its own, or a server's book's copy, fetched
+     * through [partial] if it must be, telling [fetching] how much of it has come. A pause or
+     * cancel stops a fetch at once, even on a link that's gone bad, and it starts again from its
+     * start when the job carries on. The copy stays open meanwhile, so the cache can't drop it. One
+     * that isn't the book the library knew is done as it is now. A book that can't be fetched fails
+     * with a [ConvertException], saying why.
+     */
+    suspend fun <T> onDevice(
+        book: JobBook,
+        partial: File,
+        fetching: (Float) -> Unit,
+        block: suspend (File) -> T,
+    ): T {
+        val serverId = serverIdOf(book.path) ?: return block(File(book.path))
+        val copy =
+            try {
+                offline.kept(book.fingerprint)
+                    ?: fetched.kept(book.fingerprint)
+                    ?: fetched.download(
+                        book.path,
+                        partial,
+                        from = 0,
+                        fingerprint = book.fingerprint,
+                        size = book.size,
+                        modified = book.modified,
+                        progress = { done, size ->
+                            fetching(if (size == 0L) 1f else done.toFloat() / size)
+                        },
+                    )
+            } catch (e: FileSystemException) {
+                throw ConvertException(failureOf(e).asConvertFailure, e)
+            } catch (e: IOException) {
+                throw ConvertException(failureOf(e).asConvertFailure, e)
+            }
+        if (copy.fingerprint != book.fingerprint) onChanged(serverId)
+        return copy.use { block(it.file) }
+    }
+
+    /**
+     * Keeps [made], [book] converted or cleaned up and just saved on a server [at] a location
+     * there, on the phone too: offline, if the book was kept so, or else with the books fetched to
+     * be read. Either way, or once saved on the device, [made] goes.
+     */
+    suspend fun keep(made: File, at: String, book: JobBook) {
+        if (serverIdOf(at) != null) {
+            val into = if (book.fingerprint in offline.fingerprints.value) offline else fetched
+            try {
+                into.keepSaved(made, at)
+            } catch (e: IOException) {
+                Log.w(TAG, "A book saved on a server couldn't be kept on the phone too", e)
+            }
+        }
+        made.delete()
+    }
+
+    private companion object {
+        const val TAG = "Jobs"
+    }
+}
+
+/** Why a server's book couldn't be converted or cleaned up, as it couldn't be fetched for this. */
+private val FetchFailure.asConvertFailure: ConvertFailure
+    get() =
+        when (this) {
+            FetchFailure.Gone -> ConvertFailure.Missing
+            FetchFailure.NoRoom -> ConvertFailure.NoSpace
+            else -> ConvertFailure.NotFetched
+        }

@@ -130,13 +130,15 @@ class BookOpener(
                     ConvertFailure.Locked -> OpenFailure.Locked
                     ConvertFailure.Password -> OpenFailure.Password
                     // PDFs open as pages, not converted, only Clean up leaves pages out, shrinks
-                    // and recognises text, and only a job saves, so these don't come up.
+                    // and recognises text, only a job saves, and a book opened is on the phone,
+                    // so these don't come up.
                     ConvertFailure.NoText,
                     ConvertFailure.Blank,
                     ConvertFailure.NotSmaller,
                     ConvertFailure.NoLanguage,
                     ConvertFailure.NoRecogniser,
-                    ConvertFailure.NotSaved -> OpenFailure.Damaged
+                    ConvertFailure.NotSaved,
+                    ConvertFailure.NotFetched -> OpenFailure.Damaged
                 }
             )
         } catch (_: IOException) {

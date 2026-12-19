@@ -33,19 +33,19 @@ class ServerBooksTest {
     }
 
     @Test
-    fun `a server's books aren't offered for converting`() {
+    fun `a server's books are offered for converting with the device's`() {
         val onDevice = book("/storage/emulated/0/Books/Moby-Dick.epub")
         val onServer = book("server:nas/Books/Moby-Dick.epub")
         val state = LibraryUiState(recent = listOf(onDevice, onServer))
 
         val chosen = state.choosing(setOf(onDevice.path, onServer.path)) { listOf(BookFormat.Azw3) }
 
-        assertEquals(listOf(onDevice), chosen.conversions.single().books)
+        assertEquals(listOf(onDevice, onServer), chosen.conversions.single().books)
         assertEquals(2, chosen.chosen.size)
     }
 
     @Test
-    fun `Clean up is offered for one PDF or comic on the device, not a server's`() {
+    fun `Clean up is offered for one PDF or comic, on the device or a server`() {
         val scan = book("/storage/emulated/0/Scans/Manual.pdf").copy(format = BookFormat.Pdf)
         val comic = book("server:nas/Comics/Nemo.cbz").copy(format = BookFormat.Cbz)
         val rar = book("/storage/emulated/0/Comics/Nemo.cbr").copy(format = BookFormat.Cbr)
@@ -54,13 +54,13 @@ class ServerBooksTest {
 
         assertEquals(scan, state.choosing(setOf(scan.path)) { emptyList() }.cleanUp)
         assertEquals(rar, state.choosing(setOf(rar.path)) { emptyList() }.cleanUp)
-        assertNull(state.choosing(setOf(comic.path)) { emptyList() }.cleanUp)
+        assertEquals(comic, state.choosing(setOf(comic.path)) { emptyList() }.cleanUp)
         assertNull(state.choosing(setOf(novel.path)) { emptyList() }.cleanUp)
         assertNull(state.choosing(setOf(scan.path, rar.path)) { emptyList() }.cleanUp)
     }
 
     @Test
-    fun `Fix the details is offered for one EPUB, FB2, PDF or CBZ on the device`() {
+    fun `Fix the details is offered for one EPUB, FB2, PDF or CBZ`() {
         val scan = book("/storage/emulated/0/Scans/Manual.pdf").copy(format = BookFormat.Pdf)
         val comic = book("/storage/emulated/0/Comics/Nemo.cbz").copy(format = BookFormat.Cbz)
         val novel = book("/storage/emulated/0/Books/Moby-Dick.epub")
@@ -70,17 +70,17 @@ class ServerBooksTest {
         val served = book("server:nas/Books/Moby-Dick.epub")
         val state = LibraryUiState(recent = listOf(scan, comic, novel, story, rar, kindle, served))
 
-        for (fixed in listOf(scan, comic, novel, story)) {
+        for (fixed in listOf(scan, comic, novel, story, served)) {
             assertEquals(fixed, state.choosing(setOf(fixed.path)) { emptyList() }.fixDetails)
         }
-        for (unfixed in listOf(rar, kindle, served)) {
+        for (unfixed in listOf(rar, kindle)) {
             assertNull(state.choosing(setOf(unfixed.path)) { emptyList() }.fixDetails)
         }
         assertNull(state.choosing(setOf(scan.path, novel.path)) { emptyList() }.fixDetails)
     }
 
     @Test
-    fun `Convert to UTF-8 is offered for one guide on the device`() {
+    fun `Convert to UTF-8 is offered for one guide, on the device or a server`() {
         val guide = book("/storage/emulated/0/Guides/Walkthrough.txt").copy(format = BookFormat.Txt)
         val other = book("/storage/emulated/0/Guides/Maps.txt").copy(format = BookFormat.Txt)
         val served = book("server:nas/Guides/Walkthrough.txt").copy(format = BookFormat.Txt)
@@ -88,7 +88,7 @@ class ServerBooksTest {
         val state = LibraryUiState(recent = listOf(guide, other, served, novel))
 
         assertEquals(guide, state.choosing(setOf(guide.path)) { emptyList() }.convertGuide)
-        assertNull(state.choosing(setOf(served.path)) { emptyList() }.convertGuide)
+        assertEquals(served, state.choosing(setOf(served.path)) { emptyList() }.convertGuide)
         assertNull(state.choosing(setOf(novel.path)) { emptyList() }.convertGuide)
         assertNull(state.choosing(setOf(guide.path, other.path)) { emptyList() }.convertGuide)
     }

@@ -28,6 +28,7 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
 
     private var shown = -1
     private var shownReading: Reading? = null
+    private var shownFetched = -1
 
     /**
      * How far it is [fraction] of the way through the book at [index], [reading] the text on one of
@@ -39,7 +40,22 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
         if (percent == shown && reading == shownReading) return null
         shown = percent
         shownReading = reading
+        shownFetched = -1
         return Progress(index, whole, secondsLeft(whole), reading)
+    }
+
+    /**
+     * How far it is with the server's book at [index] [fraction] of the way on its way to the
+     * phone, before it's converted or cleaned up, unless that's no news: the job stays where the
+     * book starts, as how long the book then takes isn't known, and says how far the book has come.
+     */
+    fun fetching(index: Int, fraction: Float): Progress? {
+        val percent = (fraction.coerceIn(0f, 1f) * PERCENT).toInt()
+        if (percent == shownFetched) return null
+        shownFetched = percent
+        // So the book's own first step shows, however near where it starts.
+        shown = -1
+        return Progress(index, starts[index], fetched = fraction.coerceIn(0f, 1f))
     }
 
     /** How far it is once the book at [index] is done with. */

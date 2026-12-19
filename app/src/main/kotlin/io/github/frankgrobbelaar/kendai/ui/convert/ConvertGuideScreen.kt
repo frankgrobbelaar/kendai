@@ -47,7 +47,9 @@ internal fun ConvertGuideRoute(
     book: ConvertGuide,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ConvertGuideViewModel = viewModel(factory = ConvertGuideViewModel.factory(book)),
+    copy: String? = null,
+    viewModel: ConvertGuideViewModel =
+        viewModel(factory = ConvertGuideViewModel.factory(book, copy)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val closing by rememberUpdatedState(onClose)

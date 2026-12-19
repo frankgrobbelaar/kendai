@@ -346,6 +346,8 @@ class JobsViewModelTest {
         assertEquals("Device", labelOf(root, root, "Device"))
         assertEquals("Device › Books › Classics", labelOf("$root/Books/Classics", root, "Device"))
         assertEquals("mnt › sd › Books", labelOf("/mnt/sd/Books", root, "Device"))
+        assertEquals("NAS › Books", labelOf("server:nas/Books", root, "Device", "NAS"))
+        assertEquals("NAS", labelOf("server:nas", root, "Device", "NAS"))
     }
 
     @Test
@@ -401,6 +403,14 @@ class JobsViewModelTest {
         val waiting = ready.copy(status = Job.Status.Queued)
         assertEquals("Starts next", JobWords.detail(waiting, resources))
         assertEquals("Waiting its turn", JobWords.detail(waiting, resources, next = false))
+        // A server's book on its way to be converted.
+        val fetching = running.copy(progress = Progress(book = 1, fraction = 0.33f, fetched = 0.5f))
+        assertEquals(
+            "Book 2 of 3 · Getting it from its server · 50%",
+            JobWords.detail(fetching, resources),
+        )
+        val unreached = stopped.copy(failures = mapOf(kokoro.path to ConvertFailure.NotFetched))
+        assertEquals("Couldn't get it from its server", JobWords.detail(unreached, resources))
     }
 
     @Test

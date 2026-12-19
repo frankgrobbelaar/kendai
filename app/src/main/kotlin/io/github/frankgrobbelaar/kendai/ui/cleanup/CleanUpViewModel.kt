@@ -46,6 +46,7 @@ import io.github.frankgrobbelaar.kendai.ui.details.DetailsFields
 import io.github.frankgrobbelaar.kendai.ui.details.DetailsFormState
 import io.github.frankgrobbelaar.kendai.ui.details.PickedCover
 import io.github.frankgrobbelaar.kendai.ui.details.PictureProblem
+import io.github.frankgrobbelaar.kendai.ui.library.placeOf
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -346,8 +347,9 @@ internal class CleanUpActions(
  * [languages] installed, but those the last job [leftOut], which [keepLeftOut] keeps for the next,
  * or, with none, Clean up offers the one [suggested] to download. Its details are read from its
  * file, and a picture picked to be its cover is kept by [keepPicture] until the job has it. What's
- * chosen and typed outlives Android closing kendai behind it. The book's file is read on [io], and
- * its pages are looked at and fixed on [compute].
+ * chosen and typed outlives Android closing kendai behind it. The book's [file] on the phone, its
+ * own or a server's book's copy, is read on [io], and its pages are looked at and fixed on
+ * [compute]; where it is, its folder or its server, is said as [placeNamed] names it.
  */
 internal class CleanUpViewModel(
     private val book: CleanUpBook,
@@ -364,8 +366,9 @@ internal class CleanUpViewModel(
         Languages.suggestedFor(Locale.getDefault(), languages.offered),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    private val file: File = File(book.path),
+    private val placeNamed: suspend (String) -> String = { File(it).parentFile?.name.orEmpty() },
 ) : ViewModel() {
-    private val file = File(book.path)
     private val format = BookFormat.of(book.path)
     private val _state =
         MutableStateFlow(
@@ -450,7 +453,8 @@ internal class CleanUpViewModel(
         val rightToLeft = chosenRightToLeft() ?: pages.rightToLeft
         val text = (pages as? PdfPages)?.hasText() == true
         val protected = (pages as? PdfPages)?.protectedFromChanges() == true
-        val (size, folder) = withContext(io) { file.length() to file.parentFile?.name }
+        val size = withContext(io) { file.length() }
+        val folder = placeNamed(book.path)
         val restored = restore(pages.count)
         // Once the languages kept are found, as a scan's text is recognised if there's one.
         languages.states.filterNotNull().first()
@@ -459,7 +463,7 @@ internal class CleanUpViewModel(
             val opened =
                 it.copy(
                     size = size,
-                    folder = folder.orEmpty(),
+                    folder = folder,
                     count = pages.count,
                     hasText = text,
                     protectedFromChanges = protected,
@@ -578,8 +582,9 @@ internal class CleanUpViewModel(
 
     /** Opens an EPUB or an FB2, whose details are all there is to change: its size and folder. */
     private suspend fun openDetailsOnly() {
-        val (size, folder) = withContext(io) { file.length() to file.parentFile?.name }
-        _state.update { it.copy(size = size, folder = folder.orEmpty()) }
+        val size = withContext(io) { file.length() }
+        val folder = placeNamed(book.path)
+        _state.update { it.copy(size = size, folder = folder) }
     }
 
     /**
@@ -1046,7 +1051,8 @@ internal class CleanUpViewModel(
                 else -> Fixes.forScans.copy(recognise = reads)
             }
 
-        fun factory(book: CleanUpBook) = viewModelFactory {
+        /** For [book], read from its [copy] on the phone if it's a server's. */
+        fun factory(book: CleanUpBook, copy: String? = null) = viewModelFactory {
             initializer {
                 val application = this[APPLICATION_KEY] as KendaiApplication
                 val container = application.container
@@ -1081,6 +1087,9 @@ internal class CleanUpViewModel(
                     saved = createSavedStateHandle(),
                     leftOut = container.settings.languagesLeftOut,
                     keepLeftOut = container.settings::setLanguagesLeftOut,
+                    file = File(copy ?: book.path),
+                    // As the library says where a book is.
+                    placeNamed = { placeOf(it, container.servers.all.first()) },
                 )
             }
         }

@@ -46,6 +46,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.frankgrobbelaar.kendai.appContainer
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpBook
 import io.github.frankgrobbelaar.kendai.ui.cleanup.CleanUpRoute
@@ -70,6 +71,7 @@ import io.github.frankgrobbelaar.kendai.ui.move.MoveBooks
 import io.github.frankgrobbelaar.kendai.ui.move.MoveBooksRoute
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderRoute
+import io.github.frankgrobbelaar.kendai.ui.reader.WithServerCopy
 import io.github.frankgrobbelaar.kendai.ui.servers.AddServerScreen
 import io.github.frankgrobbelaar.kendai.ui.servers.ServerFormRoute
 import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersRoute
@@ -449,7 +451,17 @@ private fun EntryProviderScope<NavKey>.bookScreens(
         )
     }
     entry<CleanUpBook>(keyIn) { book ->
-        CleanUpRoute(book = book, onClose = { history.leave(book) })
+        val onClose = { history.leave(book) }
+        if (serverIdOf(book.path) == null) {
+            CleanUpRoute(book = book, onClose = onClose)
+        } else {
+            val read = ReadBook(book.fingerprint, book.path, book.title)
+            WithServerCopy(read, onClose, crossings.onEditServer) { copy ->
+                // A server's book changed since the library looked is cleaned up as it is now.
+                val now = book.copy(fingerprint = copy.fingerprint)
+                CleanUpRoute(book = now, onClose = onClose, copy = copy.path)
+            }
+        }
     }
     entry<BookDetailsPage>(keyIn) { page ->
         BookDetailsRoute(
@@ -470,7 +482,16 @@ private fun EntryProviderScope<NavKey>.bookScreens(
         MoveBooksRoute(key = books, onClose = { history.leave(books) })
     }
     entry<ConvertGuide>(keyIn) { guide ->
-        ConvertGuideRoute(book = guide, onClose = { history.leave(guide) })
+        val onClose = { history.leave(guide) }
+        if (serverIdOf(guide.path) == null) {
+            ConvertGuideRoute(book = guide, onClose = onClose)
+        } else {
+            val read = ReadBook(guide.fingerprint, guide.path, guide.title)
+            WithServerCopy(read, onClose, crossings.onEditServer) { copy ->
+                val now = guide.copy(fingerprint = copy.fingerprint)
+                ConvertGuideRoute(book = now, onClose = onClose, copy = copy.path)
+            }
+        }
     }
 }
 

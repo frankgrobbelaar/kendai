@@ -144,8 +144,8 @@ class JobsTest {
      */
     private fun TestScope.jobs(
         scope: CoroutineScope = scopeOf(this),
-        shelf: Shelf = Shelf { book, file, move, _ ->
-            shelved += book to file
+        shelf: Shelf = Shelf { book, saved, move, _ ->
+            shelved += book to File(saved.path)
             moves += move
         },
         cleaner: Cleaner = this@JobsTest.cleaner,
@@ -249,7 +249,7 @@ class JobsTest {
             advanceUntilIdle()
 
             val saved = File(books, "Scan.pdf")
-            assertEquals(SaveOutcome.Saved(listOf(saved.path)), outcome)
+            assertEquals(listOf(saved.path), outcome.savedAs)
             assertEquals("Cleaned up Scan.pdf", saved.readText())
             assertEquals(listOf(saved), shelved.map { it.second })
             assertTrue(moves.single() is PageMoves)
@@ -447,7 +447,7 @@ class JobsTest {
         advanceUntilIdle()
 
         val files = listOf(File(books, "Kokoro (1).epub"), File(books, "Botchan.epub"))
-        assertEquals(SaveOutcome.Saved(files.map { it.path }), outcome)
+        assertEquals(files.map { it.path }, outcome.savedAs)
         assertEquals("EPUB of Kokoro.fb2", files[0].readText())
         assertEquals("an older EPUB", File(books, "Kokoro.epub").readText())
         assertTrue(File(books, "Kokoro.fb2").isFile)
@@ -482,7 +482,7 @@ class JobsTest {
         assertEquals(Job.Status.Ready, jobs.job(id).status)
 
         val outcome = jobs.save(id, Saving.NewFiles(name = "Kokoro, the novel.epub"))
-        assertEquals(SaveOutcome.Saved(listOf(File(books, "Kokoro, the novel.epub").path)), outcome)
+        assertEquals(listOf(File(books, "Kokoro, the novel.epub").path), outcome.savedAs)
     }
 
     @Test
@@ -495,7 +495,7 @@ class JobsTest {
         val outcome = jobs.save(id, Saving.Replace)
         advanceUntilIdle()
 
-        assertEquals(SaveOutcome.Saved(listOf(File(books, "Kokoro.epub").path)), outcome)
+        assertEquals(listOf(File(books, "Kokoro.epub").path), outcome.savedAs)
         assertFalse(File(books, "Kokoro.fb2").exists())
         assertEquals(kokoro.fingerprint, shelved.single().first.fingerprint)
         assertEquals(listOf(id), gone)
@@ -553,7 +553,7 @@ class JobsTest {
         val outcome = jobs.save(id, Saving.NewFiles())
 
         val files = listOf(File(books, "Kokoro.epub"), File(books, "Botchan.epub"))
-        assertEquals(SaveOutcome.Saved(files.map { it.path }), outcome)
+        assertEquals(files.map { it.path }, outcome.savedAs)
         assertEquals(Job.Status.Saved, jobs.job(id).status)
         assertFalse(jobs.job(id).saving)
     }
@@ -793,3 +793,7 @@ class JobsTest {
         const val MB = 1024 * 1024
     }
 }
+
+/** Where saving put the books, or else what went wrong. */
+private val SaveOutcome.savedAs: Any
+    get() = (this as? SaveOutcome.Saved)?.files ?: this

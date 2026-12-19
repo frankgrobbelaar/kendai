@@ -234,7 +234,11 @@ object JobWords {
                 add(resources.getString(R.string.job_book_of, progress.book + 1, job.books.size))
             }
             val reading = progress.reading
-            if (reading != null) {
+            val fetched = progress.fetched
+            if (fetched != null) {
+                add(resources.getString(R.string.job_fetching))
+                add(resources.getString(R.string.job_percent, (fetched * PERCENT).toInt()))
+            } else if (reading != null) {
                 add(resources.getString(R.string.job_recognising_page, reading.page, reading.pages))
             } else if (cleanup != null) {
                 add(pageOn(cleanup, progress.fraction, resources))
@@ -325,6 +329,7 @@ object JobWords {
             ConvertFailure.NoLanguage -> R.string.job_failed_no_language
             ConvertFailure.NoRecogniser -> R.string.job_failed_no_recogniser
             ConvertFailure.NotSaved -> R.string.job_failed_not_saved
+            ConvertFailure.NotFetched -> R.string.job_failed_not_fetched
         }
 
     private const val PERCENT = 100

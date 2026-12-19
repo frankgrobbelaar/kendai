@@ -32,6 +32,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Settings › Library has a default sort and view, set in the same sheet as a list's: every list
   of books starts out as it says, until it's given its own, but Continue reading's and Recently
   added's pages, as Home shows them, and a series', in the series' order.
+- Books on a server can be converted, cleaned up, have their details fixed and guides converted to
+  UTF-8, as books on the phone can. Kendai gets the book from its server first, saying how far it's
+  got, or uses its copy kept offline, and saves the new book next to it on the server, in its place,
+  or on the phone. A server that stops answering as a book is saved leaves nothing half-written, and
+  Save tries again; a book that changed on the server meanwhile isn't replaced.
 
 ## 0.39.1 - 2026-12-19
 

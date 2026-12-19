@@ -384,6 +384,17 @@ class FetchedBooks(
     }
 
     /**
+     * Keeps [file], a book just saved on a server at [location], as that book's copy, moved here,
+     * so it opens without being fetched back. One that can't be moved here is left where it is.
+     */
+    suspend fun keepSaved(file: File, location: String) {
+        withContext(io) {
+            makeRoom(file.length())
+            keep(file, fitted(nameOf(location))).close()
+        }
+    }
+
+    /**
      * The cache's copy of the book with [fingerprint], opened, if it has one and the server's file
      * at [location] is still the one the library last found, of [size] bytes changed at [modified]:
      * one changed since is copied from the server as it is now. While the server's out of reach,

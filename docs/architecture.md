@@ -508,7 +508,7 @@ second `FetchedBooks`), until the user frees its room.
   as older guides are. Bytes are counted as Android's decoder reads them (`Utf8Count`): a letter
   spelled the long way, half of a UTF-16 pair, or one past Unicode's last, shows a "�" for each of
   its bytes, and each counts as a byte that can't be UTF-8. UTF-16 says kendai can't read it yet,
-  and offers Convert to UTF-8 for a guide on the device (see Clean up), and nul bytes near the
+  and offers Convert to UTF-8 for it (see Clean up), and nul bytes near the
   start say it isn't text. Tabs become spaces to the next of every eighth
   column, and control characters go. The index (`GuideIndex`) also holds the guide's working width,
   the width its widest lines reach but for a stray few (the third widest line's, or in a long guide
@@ -1498,9 +1498,10 @@ which leaves a copy that's open, as a reader opened as kendai started may have; 
 500, and for one book Open
 with… and Show in folder, which the folder view doesn't offer, but in its search, as it shows the
 book's folder already (`OutsideActions`, see The library); converting;
-and for one book on the device, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2,
-PDF or CBZ, and Convert to UTF-8, for a guide, each a screen that opens over the library
-(`OneBookAction`).
+and for one book, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or CBZ,
+and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`). A
+server's book, converted, cleaned up or written again, is fetched first (see Jobs), and the screen
+says so as it comes, as the reader does, in kendai's own look (`WithServerCopy`).
 Under Files too, for up to 500, each book by its files (`LibraryUiState.chosenFiles`, see Jobs):
 Rename, which asks once (`RenameBooksDialog`), a name typed for one book given to each of its
 files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no
@@ -1799,7 +1800,16 @@ moving and copying books' files run as jobs.
   written in (`Job.encoding`), which the journal keeps, so `Jobs` has the converter write it again
   (`Converter.recode`) rather than convert it. Its title says "to UTF-8", and the save sheet names
   it as its original, with "(UTF-8)" after it.
-- **Cleaning up** is a job for one book on the device (`Job.cleanup`: the fixes, the pages in their
+- **A server's book** is converted or cleaned up from its copy on the phone (`ServerCopies`): the
+  one kept offline, or the one fetched to be read, or else it's fetched into the cache of books
+  fetched to be read now, as a download to keep is (`FetchedBooks.download`), so Pause and Cancel
+  take effect at once; it starts again from its start when the job carries on. While it comes, the job stays where
+  the book starts and says how much of it has come ("Getting it from its server · 45%",
+  `Progress.fetched`). The copy stays open while the job reads it, so the cache can't drop it. One
+  changed on its server since the library looked is done as it is now, and the library looks again.
+  A book that can't be fetched fails, saying why: gone, no room on the phone, or its server out of
+  reach or turning kendai away ("Couldn't get it from its server", `ConvertFailure.NotFetched`).
+- **Cleaning up** is a job for one book (`Job.cleanup`: the fixes, the pages in their
   order, each with its turns, and the details changed), written by `BookCleaner` into the job's
   folder as one file in the book's own format, or a CBZ for any comic. The pages it made, each from
   one of the original's, go into the journal with it, so the book's places can follow them when it's
@@ -1903,6 +1913,22 @@ moving and copying books' files run as jobs.
   its converted copy goes, takes its original's place with it, and the library looks again; a
   library that can't take note, as when the device is full, doesn't undo the save. A job being
   saved can't be cancelled or discarded, and saves run one at a time.
+- **Saving on a server**, next to a server's book or in its place, goes through `Locations`: the
+  names in its folder are listed to pick a free one, in any case, and the book is copied to the
+  hidden `.kendai-saving.part` there, checked to be as big as the book and to have its fingerprint,
+  and renamed, taking a number if the name was taken meanwhile, unless the user typed it. A part an
+  earlier save left is deleted first, and one a failure leaves is deleted after it, if the server
+  answers. An original replaced is deleted only then, one already gone counting as deleted, and if
+  it can't be, the new file goes again. As a server can't rename over a file, a book replacing one in
+  its own format is saved under a numbered name first, "Scan (1).pdf", and takes the original's
+  name once that's deleted: never under a hidden name alone, and if the name can't be taken back,
+  it stays numbered. An original is checked unchanged by its fingerprint, read on the server; one
+  that can't be read to tell isn't replaced. A server out of reach, or dropping, fails the save,
+  saying so, with nothing half-written left behind, and saving again starts again. The book saved
+  stays on the phone, offline if its original was kept so, or else with the books fetched to be
+  read (`ServerCopies.keep`, `FetchedBooks.keepSaved`), so it opens without being fetched back, and
+  the library looks through its server. The save sheet names a
+  server's folder as "NAS › Books".
 
 ## Read-aloud
 
@@ -2610,7 +2636,7 @@ asks for a language, and fixing details.
   kendai, though a picture let go of with the cache meanwhile is to be picked again. The foot of the
   screen stays above the keyboard. A CBR, CB7 or CBT has no details here: converted to a CBZ, it
   has.
-- **Fix the details**, in the library's actions for one EPUB, FB2, PDF or CBZ on the device, opens
+- **Fix the details**, in the library's actions for one EPUB, FB2, PDF or CBZ, opens
   Clean up for the details alone (`CleanUpBook.detailsOnly`), as an EPUB or an FB2, which has no
   pages to fix, always is: no fixes, no preview, and a button that writes them, once something's
   changed; a CBZ keeps its cover step. A PDF's or a CBZ's job has no fixes and every page in its
@@ -2948,7 +2974,7 @@ UTF-8.
     text; kendai's have neither.
 
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
-  CBT comics on the device, reads a comic as the reader does (`ComicArchives`), libarchive's pages
+  CBT comics, reads a comic as the reader does (`ComicArchives`), libarchive's pages
   on the way kept beside the CBZ in the job's folder, and zips each page's picture as it is, in the
   reader's order, named by its number, as Clean up names them (`CbzWriter`), then every other file
   in the archive (`isComicExtra`) byte for byte at its own path, such as its ComicInfo.xml, page
@@ -2959,8 +2985,8 @@ UTF-8.
   reads a ZIP's, so Fix the details copies it as it copies any CBZ (`ZipRewrite`). The pages kept
   on the way from a run the app's closing or a power cut stopped are deleted before it starts. A
   comic with no pages is damaged.
-- **Guides to UTF-8** (`TextRecoder`): Convert to UTF-8, in the library's actions for a text guide
-  on the device, and on the guide reader's message for one in UTF-16, opens a screen of its own
+- **Guides to UTF-8** (`TextRecoder`): Convert to UTF-8, in the library's actions for a text guide,
+  and on the guide reader's message for one in UTF-16, opens a screen of its own
   (`ui/convert/`), which says it's opening the guide if that takes a moment. It reads 64 KB of the
   guide from its first byte beyond ASCII, and a few kilobytes before it, or its start if it has
   none, and lists the encodings it could be written in (`TextEncoding`), likeliest first

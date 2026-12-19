@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,7 +53,8 @@ import kotlinx.coroutines.delay
 
 /**
  * A book on a server, [book]: fetched, or found kept from before, then read from its copy as a book
- * on the device is. While it's on its way, and if it can't be fetched, the screen says so.
+ * on the device is. While it's on its way, and if it can't be fetched, the screen says so. A guide
+ * the reader can't read can be converted to UTF-8 ([onConvert]), if it's offered.
  */
 @Composable
 internal fun ServerBookRoute(
@@ -60,12 +62,18 @@ internal fun ServerBookRoute(
     onBack: () -> Unit,
     onEditServer: (Server) -> Unit,
     modifier: Modifier = Modifier,
+    onConvert: (() -> Unit)? = null,
     viewModel: ServerBookViewModel = viewModel(factory = ServerBookViewModel.factory(book)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val shown = state) {
         is ServerBookUiState.Ready ->
-            BookRoute(book = shown.book, onBack = onBack, modifier = modifier)
+            BookRoute(
+                book = shown.book,
+                onBack = onBack,
+                modifier = modifier,
+                onConvert = onConvert,
+            )
         else ->
             ServerBookScreen(
                 state = shown,
@@ -75,6 +83,30 @@ internal fun ServerBookRoute(
                 onEditServer = onEditServer,
                 modifier = modifier,
             )
+    }
+}
+
+/**
+ * What [content] shows of a book on a server, [book], from its copy on the phone, fetched, or found
+ * kept from before, as Clean up and Convert to UTF-8 have it: while it's on its way, and if it
+ * can't be fetched, the screen says so, in kendai's own look, as the screen that takes over has.
+ */
+@Composable
+internal fun WithServerCopy(
+    book: ReadBook,
+    onBack: () -> Unit,
+    onEditServer: (Server) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ServerBookViewModel = viewModel(factory = ServerBookViewModel.factory(book)),
+    content: @Composable (copy: ReadBook) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    when (val shown = state) {
+        is ServerBookUiState.Ready -> content(shown.book)
+        else ->
+            Column(modifier.fillMaxSize()) {
+                OnItsWayOrNot(shown, onBack, viewModel::retry, onEditServer)
+            }
     }
 }
 
@@ -99,24 +131,35 @@ internal fun ServerBookScreen(
         }
     ReaderTheme(colors) {
         Column(modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-            when (state) {
-                is ServerBookUiState.Fetching -> {
-                    KendaiTopBar(title = state.title, onBack = onBack)
-                    OnItsWay(state, onCancel = onBack, modifier = Modifier.weight(1f))
-                    // Called off from its notification, it goes back, as its own Cancel does,
-                    // showing how far it got until it's gone.
-                    if (state.calledOff) {
-                        val back by rememberUpdatedState(onBack)
-                        LaunchedEffect(Unit) { back() }
-                    }
-                }
-                is ServerBookUiState.Failed -> {
-                    KendaiTopBar(title = state.title, onBack = onBack)
-                    NotFetched(state, onRetry, onEditServer, modifier = Modifier.weight(1f))
-                }
-                is ServerBookUiState.Ready -> Unit
+            OnItsWayOrNot(state, onBack, onRetry, onEditServer)
+        }
+    }
+}
+
+/** The book's title and the way back, over how far it's got on its way, or why it can't come. */
+@Composable
+private fun ColumnScope.OnItsWayOrNot(
+    state: ServerBookUiState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onEditServer: (Server) -> Unit,
+) {
+    when (state) {
+        is ServerBookUiState.Fetching -> {
+            KendaiTopBar(title = state.title, onBack = onBack)
+            OnItsWay(state, onCancel = onBack, modifier = Modifier.weight(1f))
+            // Called off from its notification, it goes back, as its own Cancel does, showing how
+            // far it got until it's gone.
+            if (state.calledOff) {
+                val back by rememberUpdatedState(onBack)
+                LaunchedEffect(Unit) { back() }
             }
         }
+        is ServerBookUiState.Failed -> {
+            KendaiTopBar(title = state.title, onBack = onBack)
+            NotFetched(state, onRetry, onEditServer, modifier = Modifier.weight(1f))
+        }
+        is ServerBookUiState.Ready -> Unit
     }
 }
 

@@ -1,6 +1,16 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
 import io.github.frankgrobbelaar.kendai.convert.noSpace
+import io.github.frankgrobbelaar.kendai.files.ConnectionLost
+import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.baseOf
+import io.github.frankgrobbelaar.kendai.files.extensionOf
+import io.github.frankgrobbelaar.kendai.files.freeName
+import io.github.frankgrobbelaar.kendai.files.join
+import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.files.parentOf
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.File
@@ -40,24 +50,48 @@ enum class SaveFailure {
 
     /** A book changed after it was converted, so it isn't replaced with its old words. */
     Changed,
+
+    /** The server it goes on didn't answer, or stopped answering. */
+    OutOfReach,
 }
 
 /** Saving converted books went well, or why it didn't. */
 sealed interface SaveOutcome {
-    data class Saved(val files: List<String>) : SaveOutcome
+    /** The [books] saved. */
+    data class Saved(val books: List<SavedBook>) : SaveOutcome {
+        /** Where each book was saved. */
+        val files: List<String>
+            get() = books.map { it.path }
+    }
 
     data class Failed(val why: SaveFailure) : SaveOutcome
 }
 
+/**
+ * A book saved at [path], a file on the device or a location on a server, known by its
+ * [fingerprint].
+ */
+data class SavedBook(val path: String, val fingerprint: String)
+
 /** Where each book will be saved, or why it can't be. */
 internal sealed interface Planned {
-    data class Ready(val places: List<File>) : Planned
+    data class Ready(val places: List<String>) : Planned
 
     data class Failed(val why: SaveFailure) : Planned
 }
 
-/** Where converted books are saved, and saving them there. */
-internal object SavedFiles {
+/** Where a book was saved, or why it couldn't be. */
+internal sealed interface Written {
+    data class At(val place: String) : Written
+
+    data class Failed(val why: SaveFailure) : Written
+}
+
+/**
+ * Where converted books are saved, and saving them there: on the device, or on a server through
+ * [files], as a server's book is saved next to it or in its place.
+ */
+internal class SavedFiles(private val files: FileSystem) {
     /**
      * Where each of [books], converted or cleaned up [into] a format, goes for [saving]: a name
      * asked for must be free, and the others take their originals' names with the new extension,
@@ -66,42 +100,86 @@ internal object SavedFiles {
      * cleaned-up PDF is, keeps its name. A job saving [byItself], as it was asked to, replaces only
      * originals still there: one deleted or moved meanwhile isn't brought back.
      */
-    fun plan(
+    suspend fun plan(
         books: List<JobBook>,
         into: BookFormat,
         saving: Saving,
         byItself: Boolean = false,
-    ): Planned {
-        if (saving == Saving.Replace && !books.all { replaceable(it, byItself) }) {
-            return Planned.Failed(SaveFailure.Changed)
+    ): Planned =
+        try {
+            if (saving == Saving.Replace) {
+                books
+                    .firstNotNullOfOrNull { replaceFailure(it, byItself) }
+                    ?.let {
+                        return Planned.Failed(it)
+                    }
+            }
+            Planned.Ready(placesOf(books, into, saving))
+        } catch (e: SaveException) {
+            Planned.Failed(e.why)
         }
+
+    /** Where each of [books] goes, as [plan] says, failing with a [SaveException] if one can't. */
+    private suspend fun placesOf(
+        books: List<JobBook>,
+        into: BookFormat,
+        saving: Saving,
+    ): List<String> {
         val extension = into.extensions.first()
         val asked = (saving as? Saving.NewFiles)?.name?.takeIf { books.size == 1 }
         val chosen = mutableSetOf<String>()
-        val places = books.map { book ->
-            val original = File(book.path)
-            val folder = (saving as? Saving.NewFiles)?.folder?.let(::File) ?: original.parentFile
-            if (folder == null || !folder.isDirectory || !folder.canWrite()) {
-                return Planned.Failed(SaveFailure.NotAllowed)
-            }
+        val folders = mutableMapOf<String, Folder>()
+        return books.map { book ->
+            val path = (saving as? Saving.NewFiles)?.folder ?: folderOf(book.path)
+            val folder = folders.getOrPut(path) { folderAt(path) }
+            val sameFormat = extensionOf(nameIn(book.path)).equals(extension, ignoreCase = true)
             val place =
-                if (saving == Saving.Replace && original.extension.equals(extension, true)) {
-                    original
-                } else if (asked != null) {
-                    val name = withExtension(asked.trim(), extension)
-                    if (!fits(name)) return Planned.Failed(SaveFailure.BadName)
-                    File(folder, name).also {
-                        if (it.exists()) return Planned.Failed(SaveFailure.NameTaken)
-                    }
-                } else {
-                    free(folder, original.nameWithoutExtension, extension, chosen)
+                when {
+                    saving == Saving.Replace && sameFormat -> book.path
+                    asked != null -> folder.asked(withExtension(asked.trim(), extension))
+                    else -> folder.free(baseOf(nameIn(book.path)), extension, chosen)
                 }
             // A name made from a long one can come out too long.
-            if (!fits(place.name)) return Planned.Failed(SaveFailure.BadName)
-            chosen += place.path.lowercase()
+            if (!fits(nameIn(place))) throw SaveException(SaveFailure.BadName)
+            chosen += place.lowercase()
             place
         }
-        return Planned.Ready(places)
+    }
+
+    /**
+     * The folder at [path], to save books in: one on the device that can be written to, or one on a
+     * server, with the names in it.
+     */
+    private suspend fun folderAt(path: String): Folder {
+        if (serverIdOf(path) != null) {
+            val names = onServer { files.list(path) }.mapTo(HashSet()) { it.name.lowercase() }
+            return ServerFolder(path, names)
+        }
+        val folder = File(path)
+        if (!folder.isDirectory || !folder.canWrite()) throw SaveException(SaveFailure.NotAllowed)
+        return DeviceFolder(folder)
+    }
+
+    /**
+     * Saves [made] as [place], in place of what it's [replacing], if anything: where it was saved,
+     * or why it couldn't be, leaving things as they were. On a server, where a name can be taken
+     * between planning and saving, the name may then take a number, unless the user [asked] for it.
+     */
+    suspend fun write(
+        made: File,
+        place: String,
+        replacing: String?,
+        asked: Boolean = false,
+    ): Written {
+        if (serverIdOf(place) != null) {
+            return try {
+                Written.At(writeOnServer(made, place, replacing, numbered = !asked))
+            } catch (e: SaveException) {
+                Written.Failed(e.why)
+            }
+        }
+        val why = writeOnDevice(made, File(place), replacing?.let(::File))
+        return if (why == null) Written.At(place) else Written.Failed(why)
     }
 
     /**
@@ -109,7 +187,7 @@ internal object SavedFiles {
      * then removes what it's [replacing], or, when that's [place] itself, takes its place in one
      * move. Null if that went well, or why it didn't, leaving things as they were.
      */
-    fun write(made: File, place: File, replacing: File?): SaveFailure? =
+    private fun writeOnDevice(made: File, place: File, replacing: File?): SaveFailure? =
         if (replacing?.absoluteFile == place.absoluteFile) copy(made, place, over = true)
         else copy(made, place, over = false) ?: replacing?.let { removeOriginal(it, saved = place) }
 
@@ -156,11 +234,140 @@ internal object SavedFiles {
     }
 
     /**
-     * Whether [book]'s original can be replaced: it hasn't changed since, and, for a job saving
-     * [byItself], it's still there.
+     * Saves [made] on a server as [place]: copied under a hidden name, checked to be whole there,
+     * and given its name, or if that's been taken meanwhile and it can be [numbered], the first
+     * numbered one free. Then what it's [replacing] is removed, and if it can't be, the new file
+     * goes again. A book taking the place of one in its own format is saved under a numbered name
+     * first, as a server can't rename over a file, and takes the original's name once that's gone:
+     * so the book is never under a hidden name alone, and if the name can't be taken back, it stays
+     * numbered. Where it was saved.
      */
-    fun replaceable(book: JobBook, byItself: Boolean): Boolean =
-        !changed(book) && (!byItself || File(book.path).exists())
+    private suspend fun writeOnServer(
+        made: File,
+        place: String,
+        replacing: String?,
+        numbered: Boolean,
+    ): String {
+        val folder = parentOf(place)
+        val part = join(folder, PART)
+        val saved =
+            try {
+                onServer {
+                    clear(part)
+                    upload(made, part)
+                    placed(folder, nameOf(place), numbered || replacing == place)
+                }
+            } finally {
+                clearQuietly(part)
+            }
+        if (replacing == null) return saved
+        try {
+            onServer {
+                try {
+                    files.delete(replacing)
+                } catch (_: FileSystemException.NotFound) {
+                    // Gone already: the new file is in its place all the same.
+                }
+            }
+        } catch (e: SaveException) {
+            clearQuietly(saved)
+            throw e
+        }
+        if (replacing != place) return saved
+        return try {
+            onServer { if (files.rename(saved, place)) place else saved }
+        } catch (_: SaveException) {
+            // Saved all the same, under its number.
+            saved
+        }
+    }
+
+    /** Copies [made] to [part] on its server, and checks it's there whole: as big, and the same. */
+    private suspend fun upload(made: File, part: String) {
+        files.create(part).use { sink ->
+            made.inputStream().use { input ->
+                val buffer = ByteArray(PIECE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    sink.write(buffer, 0, read)
+                }
+            }
+            sink.finish()
+        }
+        val whole =
+            files.find(part)?.size == made.length() &&
+                files.open(part).use { Fingerprint.of(it) } == Fingerprint.of(made)
+        if (!whole) throw SaveException(SaveFailure.NoSpace)
+    }
+
+    /**
+     * Gives the hidden [part] in [folder] its [name], or, if it's [numbered], the first numbered
+     * one free, should that be taken: where it now is.
+     */
+    private suspend fun placed(folder: String, name: String, numbered: Boolean): String {
+        val part = join(folder, PART)
+        // A name asked for is tried as it is: the server says if it's taken, as renaming never
+        // replaces a file.
+        var taken: Set<String> =
+            if (numbered) files.list(folder).mapTo(HashSet()) { it.name.lowercase() } else setOf()
+        repeat(if (numbered) TRIES else 1) {
+            val target = join(folder, freeName(name, taken))
+            try {
+                check(files.rename(part, target)) { "A part is in the folder its file is for" }
+                return target
+            } catch (e: FileSystemException.Unwritable) {
+                if (e.why != FileSystemException.Unwritable.Why.NameTaken) throw e
+                // Made meanwhile, or there all along on a server that told it apart by case.
+                taken = taken + nameOf(target).lowercase()
+            }
+        }
+        throw SaveException(SaveFailure.NameTaken)
+    }
+
+    /** Deletes [part], left by a save that was stopped, if it's there. */
+    private suspend fun clear(part: String) {
+        try {
+            files.delete(part)
+        } catch (_: FileSystemException.NotFound) {
+            // Nothing left.
+        }
+    }
+
+    /** Deletes [path], unless its server can't now: the next save there clears a part. */
+    private suspend fun clearQuietly(path: String) {
+        try {
+            files.delete(path)
+        } catch (_: FileSystemException) {
+            // Gone already, or left for later.
+        } catch (_: IOException) {
+            // Left for later.
+        }
+    }
+
+    /**
+     * Why [book]'s original can't be replaced, if it can't be: it's changed since, or can't be read
+     * to tell, or, for a job saving [byItself], it's gone; or its server can't be reached to tell.
+     */
+    suspend fun replaceFailure(book: JobBook, byItself: Boolean): SaveFailure? {
+        if (serverIdOf(book.path) == null) {
+            val original = File(book.path)
+            val replaceable = !changed(book) && (!byItself || original.exists())
+            return if (replaceable) null else SaveFailure.Changed
+        }
+        return try {
+            onServer {
+                when {
+                    files.find(book.path) == null -> if (byItself) SaveFailure.Changed else null
+                    files.open(book.path).use { Fingerprint.of(it) } != book.fingerprint ->
+                        SaveFailure.Changed
+                    else -> null
+                }
+            }
+        } catch (e: SaveException) {
+            if (e.why == SaveFailure.OutOfReach) e.why else SaveFailure.Changed
+        }
+    }
 
     /** Whether [book]'s original has changed since it was converted, or can't be read to tell. */
     private fun changed(book: JobBook): Boolean {
@@ -173,27 +380,110 @@ internal object SavedFiles {
         }
     }
 
-    private fun withExtension(name: String, extension: String): String =
-        if (name.endsWith(".$extension", ignoreCase = true)) name else "$name.$extension"
+    /** A folder books are saved in, and the names taken there. */
+    private sealed interface Folder {
+        /** Whether something there has [name], whatever its case. */
+        fun taken(name: String): Boolean
 
-    /** Whether [name] can be a file's: not empty, not hidden, and without a folder in it. */
-    private fun fits(name: String): Boolean =
-        name.isNotBlank() &&
-            !name.startsWith(".") &&
-            '/' !in name &&
-            '\u0000' !in name &&
-            name.toByteArray().size <= LONGEST_NAME
+        /** Where a book called [name] goes in it. */
+        fun place(name: String): String
 
-    /** "Kokoro.epub", or "Kokoro (1).epub" and so on if that's taken, here or by [chosen]. */
-    private fun free(folder: File, base: String, extension: String, chosen: Set<String>): File =
-        generateSequence(0) { it + 1 }
-            .map { n ->
-                val name = if (n == 0) "$base.$extension" else "$base ($n).$extension"
-                File(folder, name)
+        /** Where a book the user asked to call [name] goes in it: a name that fits, and is free. */
+        fun asked(name: String): String {
+            if (!fits(name)) throw SaveException(SaveFailure.BadName)
+            if (taken(name)) throw SaveException(SaveFailure.NameTaken)
+            return place(name)
+        }
+
+        /**
+         * "Kokoro.epub" in it, or "Kokoro (1).epub" and so on if that's taken, there or by
+         * [chosen], places in lower case.
+         */
+        fun free(base: String, extension: String, chosen: Set<String>): String =
+            generateSequence(0) { it + 1 }
+                .map { n -> place(if (n == 0) "$base.$extension" else "$base ($n).$extension") }
+                .first { !taken(nameIn(it)) && it.lowercase() !in chosen }
+    }
+
+    private class DeviceFolder(private val folder: File) : Folder {
+        override fun taken(name: String) = File(folder, name).exists()
+
+        override fun place(name: String): String = File(folder, name).path
+    }
+
+    private class ServerFolder(private val path: String, private val names: Set<String>) : Folder {
+        override fun taken(name: String) = name.lowercase() in names
+
+        override fun place(name: String) = join(path, name)
+    }
+
+    private companion object {
+        /** The longest name, in bytes, that Android's file systems take. */
+        const val LONGEST_NAME = 255
+        const val PART = ".kendai-saving.part"
+
+        /** How much is written to a server at a time. */
+        const val PIECE = 256 * 1024
+
+        /** How many names are tried before giving up on finding one free. */
+        const val TRIES = 100
+
+        /** The folder the book at [path] is in. */
+        fun folderOf(path: String): String =
+            if (serverIdOf(path) != null) parentOf(path) else File(path).parent.orEmpty()
+
+        /** The name of the file at [path], on the device or a server. */
+        fun nameIn(path: String): String =
+            if (serverIdOf(path) != null) nameOf(path) else File(path).name
+
+        fun withExtension(name: String, extension: String): String =
+            if (name.endsWith(".$extension", ignoreCase = true)) name else "$name.$extension"
+
+        /** Whether [name] can be a file's: not empty, not hidden, and without a folder in it. */
+        fun fits(name: String): Boolean =
+            name.isNotBlank() &&
+                !name.startsWith(".") &&
+                '/' !in name &&
+                '\u0000' !in name &&
+                name.toByteArray().size <= LONGEST_NAME
+
+        /**
+         * Does [block] on a server, failing with a [SaveException] that says why if the server
+         * does: one out of reach, or turning kendai away, a name taken, no room, or a folder that's
+         * gone.
+         */
+        suspend fun <T> onServer(block: suspend () -> T): T =
+            try {
+                block()
+            } catch (e: FileSystemException) {
+                throw SaveException(saveFailureOf(e), e)
+            } catch (e: ConnectionLost) {
+                throw SaveException(SaveFailure.OutOfReach, e)
+            } catch (e: IOException) {
+                throw SaveException(
+                    if (e.noSpace) SaveFailure.NoSpace else SaveFailure.NotAllowed,
+                    e,
+                )
             }
-            .first { !it.exists() && it.path.lowercase() !in chosen }
 
-    /** The longest name, in bytes, that Android's file systems take. */
-    private const val LONGEST_NAME = 255
-    private const val PART = ".kendai-saving.part"
+        /**
+         * What [e], saving a book on a server, says went wrong: a folder that's gone, or a server
+         * turning kendai away, can't be saved in.
+         */
+        fun saveFailureOf(e: FileSystemException): SaveFailure =
+            when (e) {
+                is FileSystemException.Unreachable -> SaveFailure.OutOfReach
+                is FileSystemException.Unwritable ->
+                    when (e.why) {
+                        FileSystemException.Unwritable.Why.NameTaken -> SaveFailure.NameTaken
+                        FileSystemException.Unwritable.Why.NoSpace -> SaveFailure.NoSpace
+                        else -> SaveFailure.NotAllowed
+                    }
+                else -> SaveFailure.NotAllowed
+            }
+    }
 }
+
+/** A save that can't go on, saying [why]. */
+private class SaveException(val why: SaveFailure, cause: Throwable? = null) :
+    Exception(why.name, cause)

@@ -60,6 +60,17 @@ class ProgressClockTest {
         assertEquals(1f, clock.done(1).fraction, 0f)
     }
 
+    @Test
+    fun `a server's book on its way says how far it's come, its job waiting where it starts`() {
+        val books = listOf(JobBook("a", "A", "1"), JobBook("server:nas/b", "B", "2"))
+        val clock = ProgressClock(Job(1, BookFormat.Epub, books), clock = { 0L })
+
+        assertEquals(Progress(1, 0.5f, fetched = 0.25f), clock.fetching(1, 0.25f))
+        assertNull(clock.fetching(1, 0.251f))
+        // The book's own first step shows, though it's where the book starts.
+        assertEquals(Progress(1, 0.5f, null), clock.at(1, 0f))
+    }
+
     private companion object {
         const val EPSILON = 0.0001f
     }

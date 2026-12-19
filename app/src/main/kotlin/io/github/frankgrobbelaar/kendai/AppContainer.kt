@@ -31,7 +31,6 @@ import io.github.frankgrobbelaar.kendai.files.SmbFileSystem
 import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
-import io.github.frankgrobbelaar.kendai.jobs.FileChanger
 import io.github.frankgrobbelaar.kendai.jobs.FileShelf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.JobService
@@ -40,7 +39,6 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Edits
-import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Groups
 import io.github.frankgrobbelaar.kendai.library.Library
@@ -74,7 +72,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Kendai's long-lived parts, made once for the process and handed to what needs them. */
 class AppContainer(
@@ -181,9 +178,8 @@ fun deviceContainer(application: Application): AppContainer {
     val openPdfs = OpenPdfs()
     val openBooks = OpenBooks()
     val einkScreen = EinkScreen.detect()
-    val fetched = fetchedBooks(application, locations, scope)
-    val offline = offlineBooks(application, locations, fetched, scope)
-    val library = libraryFor(database, locations, covers, lasting, root, openPdfs, offline)
+    val onPhone = booksOnPhone(application, locations, scope)
+    val library = libraryFor(database, locations, covers, lasting, root, openPdfs, onPhone.offline)
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
     return AppContainer(
@@ -206,13 +202,13 @@ fun deviceContainer(application: Application): AppContainer {
         languages = languages,
         webViews = OfflineWebViews(),
         jobs =
-            jobsFor(application, lasting, kept, library, offline, languages, openBooks, locations),
+            jobsFor(application, lasting, kept, library, onPhone, languages, openBooks, locations),
         readAloud = ReadAloud(application, settings, scope),
         openPdfs = openPdfs,
         openBooks = openBooks,
         locations = locations,
-        fetched = fetched,
-        offline = offline,
+        fetched = onPhone.fetched,
+        offline = onPhone.offline,
         servers = servers,
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
@@ -364,16 +360,26 @@ private fun keptIn(database: LibraryDatabase, covers: Covers) =
         Edits(database.edits(), covers),
     )
 
+/** The books on servers on the phone: those kept [offline], and those [fetched] to be read. */
+private class BooksOnPhone(val offline: FetchedBooks, val fetched: FetchedBooks)
+
+/** The books on servers on the phone, reached through [files], found again in [scope]. */
+private fun booksOnPhone(application: Application, files: FileSystem, scope: CoroutineScope) =
+    fetchedBooks(application, files, scope).let { fetched ->
+        BooksOnPhone(offlineBooks(application, files, fetched, scope), fetched)
+    }
+
 /**
- * Converting books and keeping books [offline], one job at a time, in the foreground service while
- * there's one to do, reading a scan's text in the [languages] downloaded.
+ * Converting books and keeping books offline, one job at a time, in the foreground service while
+ * there's one to do, reading a scan's text in the [languages] downloaded. A server's book is
+ * converted or cleaned up from its copy [onPhone], and saved through [locations].
  */
 private fun jobsFor(
     application: Application,
     scope: CoroutineScope,
     kept: Kept,
     library: Library,
-    offline: FetchedBooks,
+    onPhone: BooksOnPhone,
     languages: Languages,
     openBooks: OpenBooks,
     locations: FileSystem,
@@ -384,26 +390,28 @@ private fun jobsFor(
         converter = BookConverter(),
         // A saved book takes its original's place, bookmarks, highlights, groups, status, star and
         // edited details with it, less those written into it, and the library finds it, as the
-        // book it was, found when that was.
-        shelf = { book, file, move, written ->
-            val fingerprint = withContext(Dispatchers.IO) { Fingerprint.of(file) }
+        // book it was, found when that was, looking through its server for one saved on one.
+        shelf = { book, saved, move, written ->
+            val fingerprint = saved.fingerprint
             library.carryOver(from = book.fingerprint, to = fingerprint)
             kept.places.carryOver(
                 book.fingerprint,
                 to = fingerprint,
                 move = move,
-                samePages = samePages(BookFormat.of(book.path), BookFormat.of(file.name)),
+                samePages = samePages(BookFormat.of(book.path), BookFormat.of(saved.path)),
             )
             kept.marks.carryOver(from = book.fingerprint, to = fingerprint, move = move)
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
-            kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = file.path)
-            val format = BookFormat.of(file.name)
+            kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = saved.path)
+            val format = BookFormat.of(saved.path)
             kept.edits.carryOver(from = book.fingerprint, to = fingerprint) { edit ->
                 if (written == null || format == null) edit else written.leftOf(edit, format)
             }
-            library.lookSoon()
+            library.lookSoon(setOfNotNull(serverIdOf(saved.path)))
         },
-        offline = offline,
+        offline = onPhone.offline,
+        fetched = onPhone.fetched,
+        files = locations,
         // Pages as big as the memory Android gives kendai allows, as an e-ink reader's is small,
         // their text read with the languages downloaded.
         cleaner =
@@ -417,8 +425,7 @@ private fun jobsFor(
         onGone = { JobService.clearEnding(application, it) },
         onChanged = { library.lookSoon(setOf(it)) },
         openBooks = openBooks,
-        changer = FileChanger(locations),
-        filed = FiledChanges(library, offline),
+        filed = FiledChanges(library, onPhone.offline),
     )
 
 /**
