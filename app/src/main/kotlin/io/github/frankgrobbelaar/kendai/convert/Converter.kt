@@ -84,7 +84,7 @@ interface Converter {
 
 /**
  * Kendai's own converters, since Calibre's are GPL: FB2, Kindle books, PDFs, Markdown and HTML into
- * EPUB, comics in RAR, 7z and tar archives into CBZ, and guides into UTF-8.
+ * EPUB, EPUBs into MOBI, comics in RAR, 7z and tar archives into CBZ, and guides into UTF-8.
  */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetOf(format: BookFormat): BookFormat? =
@@ -99,6 +99,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             BookFormat.Cbr,
             BookFormat.Cb7,
             BookFormat.Cbt -> BookFormat.Cbz
+            BookFormat.Epub -> BookFormat.Mobi
             else -> null
         }
 
@@ -120,6 +121,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
                     pack(DocumentConverter.readMarkdown(source, reading), to, report)
                 BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
                 BookFormat.Pdf -> PdfConverter.write(source, to, report)
+                BookFormat.Epub -> EpubToMobi.write(source, to, report)
                 BookFormat.Cbr,
                 BookFormat.Cb7,
                 BookFormat.Cbt -> ComicConverter.write(source, to, report)

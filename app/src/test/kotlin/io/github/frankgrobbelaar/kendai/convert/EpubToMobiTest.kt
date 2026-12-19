@@ -1,0 +1,422 @@
+package io.github.frankgrobbelaar.kendai.convert
+
+import android.graphics.Color
+import io.github.frankgrobbelaar.kendai.convert.EpubSamples.Page
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.KindleFile
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.jsoup.Jsoup
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * EPUBs turned into MOBIs and read back through kendai's own way of reading them: there's no
+ * Kindle, nor any other reader, to check them against.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EpubToMobiTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun file(name: String) = File(folder.root, name)
+
+    private fun mobiOf(epub: File): File =
+        file("${epub.nameWithoutExtension}.mobi").also { EpubToMobi.write(epub, it) {} }
+
+    /** The MOBI made from [epub], read as an EPUB again, its pictures read before it's closed. */
+    private fun readBack(epub: File): WebBook =
+        KindleFile.open(mobiOf(epub)).use { kindle ->
+            val book = MobiConverter(kindle, kindle.first, "Fallback").read()
+            val resources = book.resources.map { Resource(it.name, it.mediaType, it.read()) }
+            WebBook(
+                book.details,
+                book.chapters,
+                resources,
+                book.contents,
+                resources.find { it.name == book.cover?.name },
+                book.coverPage,
+            )
+        }
+
+    private fun textOf(chapter: Chapter) = Jsoup.parse(chapter.body).text()
+
+    private fun WebBook.text(): String = chapters.joinToString(" ") { textOf(it) }
+
+    private fun WebBook.pictureOf(chapter: Chapter): List<ByteArray> =
+        Jsoup.parse(chapter.body).select("img[src]").map { img ->
+            resources.single { it.name == img.attr("src") }.read()
+        }
+
+    private val tale =
+        listOf(
+            Page("one.xhtml", "<h1>Chapter One</h1><p>It was a <b>dark</b> night.</p>"),
+            Page("two.xhtml", "<h1 id='top'>Chapter Two</h1><p>Morning came.</p>"),
+        )
+
+    @Test
+    fun `an EPUB's details, chapters and contents come back through the reader`() {
+        val epub =
+            EpubSamples.write(
+                file("Tale.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<h1>Chapter One</h1><p>It was a <b>dark</b>, <i>stormy</i> and " +
+                                "<u>cold</u> night.<br/>Rain fell.</p><ul><li>First</li><li>Second</li></ul>" +
+                                "<blockquote><p>Quoted words.</p></blockquote>",
+                        ),
+                        Page(
+                            "two.xhtml",
+                            "<h1 id='top'>Chapter Two</h1><p>Morning came. " +
+                                "<a href='one.xhtml#start'>Back</a></p>",
+                        ),
+                    ),
+                contents =
+                    "<li><a href='one.xhtml'>The Night</a></li>" +
+                        "<li><a href='two.xhtml#top'>The Morning</a></li>",
+                metadata =
+                    "<dc:publisher>Analytical Press</dc:publisher><dc:date>1843-10-01</dc:date>" +
+                        "<dc:description>Notes on a tale.</dc:description>" +
+                        "<dc:identifier opf:scheme='ISBN'>978-0-14-044913-6</dc:identifier>",
+            )
+
+        val book = readBack(epub)
+
+        assertEquals("A Tale", book.details.title)
+        assertEquals(listOf("Ada Lovelace"), book.details.authors)
+        assertEquals("en", book.details.language)
+        assertEquals("Analytical Press", book.details.publisher)
+        assertEquals("1843-10-01", book.details.date)
+        assertEquals("Notes on a tale.", book.details.description)
+        assertEquals("urn:isbn:9780140449136", book.details.identifier)
+        // The contents page, then each chapter, whole and in order.
+        assertEquals(listOf("The Night", "The Morning"), book.contents.map { it.title })
+        val (contents, one, two) = book.chapters
+        assertEquals("Contents The Night The Morning", textOf(contents))
+        assertEquals(
+            "Chapter One It was a dark, stormy and cold night. Rain fell. First Second Quoted words.",
+            textOf(one),
+        )
+        assertEquals("Chapter Two Morning came. Back", textOf(two))
+        assertTrue(one.body, one.body.contains("<b>dark</b>") && one.body.contains("<i>stormy</i>"))
+        assertTrue(one.body, one.body.contains("<u>cold</u> night.<br />Rain fell."))
+        assertTrue(one.body, one.body.contains("<li>First</li>"))
+        assertTrue(one.body, one.body.contains("<blockquote><p>Quoted words.</p></blockquote>"))
+        assertEquals(3, book.chapters.size)
+    }
+
+    /** The chapter a link's `href` lands in, with the heading it lands just before. */
+    private fun landing(book: WebBook, href: String): Pair<Int, String> {
+        val chapter = book.chapters.indexOfFirst { href.startsWith(it.name) }
+        val target = href.substringAfter('#')
+        val body = Jsoup.parse(book.chapters[chapter].body)
+        val anchor = body.getElementById(target) ?: error("No anchor $target in $href")
+        return chapter to (anchor.nextElementSibling()?.text() ?: anchor.text())
+    }
+
+    @Test
+    fun `links and the contents land where they pointed`() {
+        val epub =
+            EpubSamples.write(
+                file("Linked.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<h1>One</h1><p id='note'>A note.</p>" +
+                                "<p><a href='two.xhtml#deep'>to the deep</a>, " +
+                                "<a href='two.xhtml'>to two</a>, <a href='#note'>to the note</a>, " +
+                                "<a href='https://example.com/x?a=1&amp;b=2'>outside</a>, " +
+                                "<a href='missing.xhtml'>nowhere</a>.</p>",
+                        ),
+                        Page(
+                            "two.xhtml",
+                            "<h1>Two</h1><p>Before.</p><h2 id='deep'>The Deep</h2><p>Down.</p>",
+                        ),
+                    ),
+                contents =
+                    "<li><a href='one.xhtml'>One</a><ol><li><a href='one.xhtml#note'>Note</a></li></ol></li>" +
+                        "<li><a href='two.xhtml#deep'>Deep</a></li>",
+            )
+
+        val book = readBack(epub)
+
+        val one = Jsoup.parse(book.chapters[1].body)
+        val links = one.select("a[href]").associate { it.text() to it.attr("href") }
+        assertEquals("The Deep", landing(book, links.getValue("to the deep")).second)
+        assertEquals("Two", landing(book, links.getValue("to two")).second)
+        assertEquals(1 to "A note.", landing(book, links.getValue("to the note")))
+        assertEquals("https://example.com/x?a=1&b=2", links.getValue("outside"))
+        assertFalse(links.toString(), "nowhere" in links)
+        assertTrue(one.text().contains("nowhere."))
+        // The contents say the same, each line landing at its own place.
+        assertEquals(listOf("One", "Note", "Deep"), book.contents.map { it.title })
+        assertEquals(
+            listOf(1 to "One", 1 to "A note.", 2 to "The Deep"),
+            book.contents.map { landing(book, it.href) }.map { it.first to it.second },
+        )
+    }
+
+    @Test
+    fun `a book with no navigation gets contents from its headings`() {
+        val book = readBack(EpubSamples.write(file("Bare.epub"), tale))
+
+        assertEquals(listOf("Chapter One", "Chapter Two"), book.contents.map { it.title })
+    }
+
+    @Test
+    fun `the cover and its thumbnail lead the pictures, and a book can have none`() {
+        val cover = EpubSamples.jpeg(Color.RED)
+        val plate = EpubSamples.jpeg(Color.BLUE)
+        val epub =
+            EpubSamples.write(
+                file("Covered.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<p>Look: <img src='images/plate.jpg' alt='A plate'/></p>",
+                        )
+                    ),
+                pictures = mapOf("cover.jpg" to cover, "plate.jpg" to plate),
+                cover = "cover.jpg",
+            )
+
+        val book = readBack(epub)
+
+        assertArrayEquals(cover, book.cover?.read())
+        val one = book.chapters.single()
+        assertArrayEquals(plate, book.pictureOf(one).single())
+        assertTrue(one.body, one.body.contains("""alt="A plate""""))
+        assertEquals(2, book.resources.size)
+        assertTrue(book.coverPage)
+
+        val bare = readBack(EpubSamples.write(file("Bare.epub"), tale))
+        assertNull(bare.cover)
+        assertTrue(bare.resources.isEmpty())
+    }
+
+    @Test
+    fun `a picture is shown once however often it's used, and PNGs become JPEGs`() {
+        val epub =
+            EpubSamples.write(
+                file("Pictures.epub"),
+                chapters =
+                    listOf(
+                        Page(
+                            "one.xhtml",
+                            "<p><img src='images/a.png'/> <img src='images/a.png'/></p>",
+                        ),
+                        Page(
+                            "two.xhtml",
+                            "<p><img src='images/a.png'/><img src='images/gone.png'/></p>",
+                        ),
+                    ),
+                pictures = mapOf("a.png" to EpubSamples.png(Color.GREEN)),
+            )
+
+        val book = readBack(epub)
+
+        assertEquals(1, book.resources.size)
+        val picture = book.resources.single()
+        assertEquals("image/jpeg", picture.mediaType)
+        assertEquals(2, Jsoup.parse(book.chapters[0].body).select("img").size)
+        assertEquals(1, Jsoup.parse(book.chapters[1].body).select("img").size)
+    }
+
+    @Test
+    fun `200 pictures keep their order and their bytes`() {
+        val pictures =
+            (0 until 200).associate {
+                "p$it.jpg" to EpubSamples.jpeg(Color.rgb(it, 255 - it, it * 7 % 256))
+            }
+        val body = pictures.keys.joinToString("") { "<p><img src='images/$it'/></p>" }
+        val epub = EpubSamples.write(file("Many.epub"), listOf(Page("one.xhtml", body)), pictures)
+
+        val book = readBack(epub)
+
+        val shown = book.pictureOf(book.chapters.single())
+        assertEquals(200, shown.size)
+        pictures.values.forEachIndexed { i, bytes ->
+            assertArrayEquals("picture $i", bytes, shown[i])
+        }
+    }
+
+    @Test
+    fun `a picture over the size limit is drawn again smaller, as a JPEG`() {
+        val big = EpubSamples.noise(900)
+        assertTrue(big.size > MobiPictures.LIMIT)
+        val epub =
+            EpubSamples.write(
+                file("Big.epub"),
+                listOf(Page("one.xhtml", "<p><img src='images/big.jpg'/></p>")),
+                mapOf("big.jpg" to big),
+            )
+
+        val book = readBack(epub)
+
+        val shown = book.pictureOf(book.chapters.single()).single()
+        assertTrue("${shown.size} bytes", shown.size <= MobiPictures.LIMIT)
+        assertEquals("image/jpeg", pictureTypeOf(shown))
+    }
+
+    @Test
+    fun `an empty chapter leaves the others as they were`() {
+        val epub =
+            EpubSamples.write(
+                file("Empty.epub"),
+                listOf(
+                    Page("one.xhtml", "<h1>One</h1><p>First.</p>"),
+                    Page("blank.xhtml", "<p> </p><div></div>"),
+                    Page("three.xhtml", "<h1>Three</h1><p>Third.</p><p></p>"),
+                ),
+                contents =
+                    "<li><a href='blank.xhtml'>Blank</a></li><li><a href='three.xhtml'>Three</a></li>",
+            )
+
+        val book = readBack(epub)
+
+        assertEquals("Contents Blank Three One First. Three Third.", book.text())
+        // The line for the blank chapter lands where the next chapter starts.
+        assertEquals(listOf("Blank", "Three"), book.contents.map { it.title })
+        assertEquals(
+            listOf(2 to "Three", 2 to "Three"),
+            book.contents.map { landing(book, it.href) },
+        )
+    }
+
+    @Test
+    fun `right to left text comes back as it went in, and the book says it turns that way`() {
+        val text = "שלום עולם، مرحبا بالعالم"
+        val epub =
+            EpubSamples.write(
+                file("Rtl.epub"),
+                listOf(Page("one.xhtml", "<p dir='rtl'>$text</p>")),
+                spine = "page-progression-direction='rtl'",
+            )
+
+        val book = readBack(epub)
+
+        assertEquals(text, textOf(book.chapters.last()))
+        assertTrue(book.details.rightToLeft)
+        assertFalse(readBack(EpubSamples.write(file("Ltr.epub"), tale)).details.rightToLeft)
+    }
+
+    @Test
+    fun `a chapter of many records keeps every word, and characters split between records`() {
+        val paragraph = "漢字とかなの文章、そして“quotes” and café. ".repeat(4)
+        val body = (1..2500).joinToString("") { "<p>$it $paragraph</p>" }
+        val epub = EpubSamples.write(file("Long.epub"), listOf(Page("one.xhtml", body)))
+
+        val mobi = mobiOf(epub)
+
+        val book = KindleFile.open(mobi).use { MobiConverter(it, it.first, "Fallback").read() }
+        val expected = (1..2500).joinToString(" ") { "$it ${paragraph.trim()}" }
+        assertEquals(
+            expected,
+            book.chapters.joinToString(" ") { textOf(it) }.removePrefix("Contents ").trim(),
+        )
+        KindleFile.open(mobi).use { assertTrue(it.first.textRecords > 100) }
+    }
+
+    /** The `encryption.xml` of a book whose files are encrypted by [algorithm]. */
+    private fun encryption(algorithm: String): ByteArray =
+        """<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container"
+            xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData>
+            <enc:EncryptionMethod Algorithm="$algorithm"/></enc:EncryptedData></encryption>"""
+            .toByteArray()
+
+    @Test
+    fun `a book locked with DRM or damaged fails as the other converters' do, leaving nothing`() {
+        val locked =
+            EpubSamples.write(
+                file("Locked.epub"),
+                tale,
+                files =
+                    mapOf(ENCRYPTION to encryption("http://www.w3.org/2001/04/xmlenc#aes128-cbc")),
+            )
+        val obfuscated =
+            EpubSamples.write(
+                file("Fonts.epub"),
+                tale,
+                files = mapOf(ENCRYPTION to encryption("http://www.idpf.org/2008/embedding")),
+            )
+        val notZip = file("Odd.epub").apply { writeText("Not an EPUB, though it says it is.") }
+        val noSpine = EpubSamples.write(file("Hollow.epub"), emptyList())
+
+        fun failure(source: File): ConvertFailure {
+            val to = file("${source.name}.mobi")
+            val e =
+                assertThrows(ConvertException::class.java) {
+                    runBlocking { BookConverter().convert(source, BookFormat.Mobi, to) }
+                }
+            assertFalse(to.exists())
+            return e.why
+        }
+
+        assertEquals(ConvertFailure.Locked, failure(locked))
+        assertEquals(ConvertFailure.Damaged, failure(notZip))
+        assertEquals(ConvertFailure.Damaged, failure(noSpine))
+        // Obfuscated fonts hide nothing, so the book converts.
+        assertNotNull(readBack(obfuscated))
+    }
+
+    @Test
+    fun `a book with more records than a MOBI can number is too big`() {
+        val picture = EpubSamples.jpeg(Color.RED, 8)
+        val pictures = (0 until 70_000).associate { "p$it.jpg" to picture }
+        val body = pictures.keys.joinToString("") { "<img src='images/$it'/>" }
+        val epub = EpubSamples.write(file("Pics.epub"), listOf(Page("one.xhtml", body)), pictures)
+        val to = file("Pics.mobi")
+
+        val failure =
+            assertThrows(ConvertException::class.java) {
+                runBlocking { BookConverter().convert(epub, BookFormat.Mobi, to) }
+            }
+
+        assertEquals(ConvertFailure.TooBig, failure.why)
+        assertFalse(to.exists())
+    }
+
+    @Test
+    fun `Cancel stops it as it's writing`() {
+        val epub = EpubSamples.write(file("Cancelled.epub"), tale)
+        var reports = 0
+
+        val stopped = runCatching {
+            EpubToMobi.write(epub, file("Cancelled.mobi")) {
+                if (++reports == 3) throw CancellationException("Cancelled")
+            }
+        }
+            .exceptionOrNull()
+
+        assertTrue("$stopped", stopped is CancellationException)
+    }
+
+    @Test
+    fun `EPUBs, and only they, convert into MOBIs`() {
+        val converter = BookConverter()
+
+        assertEquals(BookFormat.Mobi, converter.targetOf(BookFormat.Epub))
+        assertEquals(BookFormat.Epub, converter.targetOf(BookFormat.Mobi))
+        assertNull(converter.targetOf(BookFormat.Cbz))
+    }
+
+    private companion object {
+        const val ENCRYPTION = "META-INF/encryption.xml"
+    }
+}

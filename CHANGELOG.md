@@ -5,6 +5,20 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+Converting: EPUB to MOBI, for Kindles.
+
+- Convert to MOBI, in the actions for an EPUB on the device, makes a MOBI to copy to a Kindle
+  by cable. It runs as a job, and you save it next to the book or in its
+  place, as you do for any conversion.
+- A book keeps its title, author, language, publisher, description, ISBN, date and cover, its
+  chapters in order, its pictures, and the links inside it. Its headings, bold, italic, underline,
+  lists and quotes carry over; its fonts and colours don't.
+- The book starts with a contents page made from its own contents, each line a link.
+- A picture too big for older Kindles is made smaller, and one that isn't a JPEG or a GIF becomes a
+  JPEG.
+- A book locked with DRM, a damaged one and one too big for a MOBI say so, as the other conversions
+  do.
+
 ## 0.37.0 - 2026-12-19
 
 Performance: kendai keeps up with a big library.

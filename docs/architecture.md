@@ -2649,10 +2649,51 @@ asks for a language, and fixing details.
   no smaller, as it isn't all that changed.
 
 The converters are kendai's own code, since Calibre's are GPL: FB2, Kindle books and PDFs into
-EPUB, described with the formats above, comics into CBZ, and guides into UTF-8. EPUB to AZW3, writing KF8, the newer
-Kindle format, is on hold: the documentation the Kindle reader follows leaves out parts a Kindle
-needs, so what kendai writes would have to be tried on a Kindle or in Amazon's Kindle Previewer,
-and neither is at hand.
+EPUB, described with the formats above, EPUBs into MOBI, comics into CBZ, and guides into UTF-8.
+EPUB to AZW3, writing KF8, the newer Kindle format, is on hold: the documentation the Kindle reader
+follows leaves out parts a Kindle needs, so what kendai writes would have to be tried on a Kindle or
+in Amazon's Kindle Previewer, and neither is at hand.
+
+- **EPUB to MOBI** (`EpubToMobi`): Convert to MOBI, in the library's actions for an EPUB on the
+  device, writes MOBI 6, the PalmDOC-compressed format every Kindle reads when a book is sideloaded.
+  It's written from the MobileRead wiki's pages on the Palm database, MOBI, EXTH and PalmDOC, and
+  from nothing else; none of Calibre's or KindleUnpack's code, which is GPL, was looked at. It's
+  checked only through kendai's own Kindle reader (the tests convert generated EPUBs and read the
+  MOBIs back) and against the headers of real MOBIs, never on a Kindle.
+  - `EpubSource` reads the EPUB: the container and package document, the spine's chapters, the
+    contents from EPUB 3's navigation document or EPUB 2's NCX, the cover and the details. A book
+    whose `encryption.xml` names anything but font obfuscation is locked; a book without a
+    container, package document or chapters is damaged.
+  - `MobiMarkup` flattens the chapters into one page of Mobipocket's HTML (jsoup reads each as a
+    browser would): headings, paragraphs, bold, italic, underline, superscript and subscript, lists,
+    quotes, rules and line breaks, with every other element giving way to what it holds (a table's
+    cells run on with a space between), `<mbp:pagebreak/>` between chapters (not after one that
+    shows nothing), and `<img recindex="N">` for pictures, including an SVG's `image`. A paragraph
+    left empty goes. Styles are left out. Before the chapters comes a contents page of links, from
+    the navigation, else from each chapter's first heading; the `<guide>` names it and the start.
+  - Links are written in two steps, as a link's `filepos` is a byte of the text, and the text
+    isn't known until it's whole. The markup carries marks for where a link can land (an element's
+    `id`, a chapter's start) and for each link, a placeholder as wide as `filepos`'s ten digits;
+    `MobiOffsets` then turns the text into UTF-8 bytes, taking the marks out and noting where each
+    anchor fell, and fills in each link, so nothing moves after. A link to an id the book doesn't
+    have lands at its chapter's start; one to a file outside the book shows only its text.
+  - `MobiImages` numbers the pictures as `recindex` counts them, each once, the cover first and its
+    thumbnail after it. `MobiPictures` keeps a JPEG or GIF of at most 127 KB, the limit in Amazon's
+    guidelines for the older readers, and draws any other picture, or a bigger one, again as a
+    JPEG: at most 1,600 pixels a side, on white where it was clear, at lower quality and then a
+    quarter smaller each time until it fits. One Android can't read is left out.
+  - `MobiWriter` writes the file: the Palm database header and its record list, record 0 (the
+    PalmDOC header, a 232-byte MOBI header for version 6 in UTF-8, EXTH, and the title), the text in
+    records of 4,096 bytes before compression, each packed by `PalmDocPacker` (LZ77 with copies of
+    three to ten bytes from up to 2,047 back, a space folded into the next letter, and runs of the
+    bytes that can't stand for themselves), the pictures, and the FLIS, FCIS and end-of-file
+    records. Each text record ends with the multibyte entry the extra-data flags (1) ask for: the
+    bytes of the character that carries over into the next record, up to three, and their number,
+    so a character split between records reads right. EXTH holds the authors (100), publisher
+    (101), description (103), ISBN (104), date (106), cover and thumbnail offsets (201, 202), title
+    (503), language (524) and, for a book that turns right to left, its direction (527). More than
+    65,535 records is too big. The pictures are kept in memory until they're written; the text goes
+    out a record at a time and the header is written last, once every record has its place.
 
 - **Comics to CBZ** (`ComicConverter`): Convert to CBZ, in the library's actions for CBR, CB7 and
   CBT comics on the device, reads a comic as the reader does (`ComicArchives`), libarchive's pages

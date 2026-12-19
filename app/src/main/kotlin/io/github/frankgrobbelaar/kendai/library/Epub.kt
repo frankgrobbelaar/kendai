@@ -187,7 +187,7 @@ internal object Epub {
     )
 
     /** [href], relative to the package document at [opfPath], as a path in the zip. */
-    private fun resolve(opfPath: String, href: String): String {
+    fun resolve(opfPath: String, href: String): String {
         val decoded = URLDecoder.decode(href.replace("+", "%2B"), "UTF-8")
         val folder = opfPath.substringBeforeLast('/', "")
         val parts = ArrayDeque<String>()
