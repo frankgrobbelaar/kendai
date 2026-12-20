@@ -2198,7 +2198,9 @@ moving and copying books' files run as jobs.
   waits for a PDF's password: it lets go of it then, so the next job in its lane starts, as
   keeping a folder offline does while nobody's there to type the password, and once the password's
   typed it takes the turn back, waiting, its card saying it waits its turn (`Progress.waitingTurn`),
-  while another job has it. Two jobs never change one book's file at once: a job waits while another is running
+  while another job has it. Paused or cancelled meanwhile, it stops at once, without the turn,
+  and a run that ends lets go only of its own turn, so a job resumed as it stopped, running again,
+  keeps its new run's. Two jobs never change one book's file at once: a job waits while another is running
   on one of its books' files, or one started before it is waiting to. Nor do two put files in one
   folder at once, as two picking a free name there could pick the same one: a rename waits while a
   move or copy into its folder runs, and the other way round. A job paused or cancelled lets one

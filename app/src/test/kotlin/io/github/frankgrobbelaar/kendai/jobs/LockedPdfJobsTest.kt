@@ -79,7 +79,49 @@ class LockedPdfJobsTest {
         return JobBook(file.path, name.substringBeforeLast('.'), Fingerprint.of(file))
     }
 
+    /** A book that isn't locked, which [FakeConverter] converts at once, unless it's held. */
+    private fun plain(name: String): JobBook {
+        val file = File(books, name).apply { writeText(name) }
+        return JobBook(file.path, name.substringBeforeLast('.'), Fingerprint.of(file))
+    }
+
     private fun Jobs.job(id: Long): Job = all.value.single { it.id == id }
+
+    /**
+     * A locked PDF's job, which has let go of its turn to ask for its password, and the next job,
+     * which runs meanwhile until [FakeConverter] lets it go on; the password typed, if [typed], so
+     * the first waits to take its turn back. Their ids.
+     */
+    private suspend fun TestScope.steppedAside(jobs: Jobs, typed: Boolean): Pair<Long, Long> {
+        val asking = jobs.convert(listOf(locked("Ledger.pdf", "open sesame")), BookFormat.Epub)
+        advanceUntilIdle()
+        converter.holdOn = "Kokoro.fb2"
+        val running = jobs.convert(listOf(plain("Kokoro.fb2")), BookFormat.Epub)
+        advanceUntilIdle()
+        if (typed) assertTrue(jobs.passwords.unlock(asking, "open sesame"))
+        advanceUntilIdle()
+        assertEquals(Job.Status.Running, jobs.job(running).status)
+        assertEquals(!typed, jobs.job(asking).progress.locked)
+        assertEquals(typed, jobs.job(asking).progress.waitingTurn)
+        return asking to running
+    }
+
+    /**
+     * Checks the lane goes on as it should once a job that let go of its turn stops: the job
+     * [running] runs alone, one started now waits for it, and starts once it's done, so the one
+     * that stopped neither let go of the turn twice nor kept it.
+     */
+    private suspend fun TestScope.goesOn(jobs: Jobs, running: Long) {
+        val after = jobs.convert(listOf(plain("Mardi.fb2")), BookFormat.Epub)
+        advanceUntilIdle()
+        assertEquals(Job.Status.Running, jobs.job(running).status)
+        assertEquals(Job.Status.Queued, jobs.job(after).status)
+
+        converter.release()
+        advanceUntilIdle()
+        assertEquals(Job.Status.Ready, jobs.job(running).status)
+        assertEquals(Job.Status.Ready, jobs.job(after).status)
+    }
 
     @Test
     fun `a PDF locked with a password converts with the one given, which isn't written down`() =
@@ -200,6 +242,58 @@ class LockedPdfJobsTest {
             assertEquals(Job.Status.Ready, jobs.job(asking).status)
             assertEquals(setOf(ledger.path), jobs.job(asking).made.keys)
         }
+
+    @Test
+    fun `a job paused as it asks, while the next job runs, stops there, and the lane goes on`() =
+        runTest {
+            val jobs = jobs()
+            val (asking, running) = steppedAside(jobs, typed = false)
+
+            jobs.pause(asking)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Paused, jobs.job(asking).status)
+            goesOn(jobs, running)
+        }
+
+    @Test
+    fun `a job cancelled as it asks, while the next job runs, goes, and the lane goes on`() =
+        runTest {
+            val jobs = jobs()
+            val (asking, running) = steppedAside(jobs, typed = false)
+
+            jobs.cancel(asking)
+            advanceUntilIdle()
+
+            assertTrue(jobs.all.value.none { it.id == asking })
+            goesOn(jobs, running)
+        }
+
+    @Test
+    fun `a job paused as it waits to take its turn back stops there, and the lane goes on`() =
+        runTest {
+            val jobs = jobs()
+            val (asking, running) = steppedAside(jobs, typed = true)
+
+            jobs.pause(asking)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Paused, jobs.job(asking).status)
+            assertFalse(jobs.job(asking).progress.waitingTurn)
+            goesOn(jobs, running)
+        }
+
+    @Test
+    fun `a job cancelled as it waits to take its turn back goes, and the lane goes on`() = runTest {
+        val jobs = jobs()
+        val (asking, running) = steppedAside(jobs, typed = true)
+
+        jobs.cancel(asking)
+        advanceUntilIdle()
+
+        assertTrue(jobs.all.value.none { it.id == asking })
+        goesOn(jobs, running)
+    }
 
     @Test
     fun `a job paused while it asks asks again as it carries on`() = runTest {

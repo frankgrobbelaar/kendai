@@ -467,11 +467,12 @@ class Jobs(
         val turn = turns.getValue(lane)
         while (turn.tryAcquire()) {
             val (job, work) = synchronized(lock) { startNext(lane) } ?: return turn.release()
-            holds[job.id] =
+            val hold =
                 Hold(turn, ::wakeAll) { waits ->
                     show(job.id) { it.copy(progress = it.progress.copy(waitingTurn = waits)) }
                 }
-            scope.launch { execute(job, work) }
+            holds[job.id] = hold
+            scope.launch { execute(job, work, hold) }
         }
     }
 
@@ -492,7 +493,11 @@ class Jobs(
         return next to work
     }
 
-    private suspend fun execute(job: Job, work: Deferred<Job>) {
+    /**
+     * Waits for [work], [job]'s run, and puts what it makes of the job in its place, then lets go
+     * of the run's [hold] on its lane.
+     */
+    private suspend fun execute(job: Job, work: Deferred<Job>, hold: Hold) {
         try {
             val done = work.await()
             change(job.id) { done }
@@ -501,10 +506,12 @@ class Jobs(
             // Kendai itself is closing: let it.
             currentCoroutineContext().ensureActive()
         } finally {
-            // A pause or cancel that came as the job finished came too late.
-            stops.remove(job.id)
-            synchronized(lock) { running -= job.id }
-            holds.remove(job.id)?.letGo()
+            // A pause or cancel that came as the job finished came too late. Only this run's own
+            // go: a job paused as it stepped aside can be resumed as soon as it's settled, and run
+            // again, with its own work, hold and turn, before this one gets here.
+            synchronized(lock) { if (running.remove(job.id, work)) stops.remove(job.id) }
+            holds.remove(job.id, hold)
+            hold.letGo()
             // A job waiting for it, in either lane, may start now.
             wakeAll()
         }
