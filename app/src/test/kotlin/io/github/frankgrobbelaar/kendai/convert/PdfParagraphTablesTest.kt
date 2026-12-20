@@ -14,9 +14,9 @@ class PdfParagraphTablesTest {
         return PdfLine(text, LEFT, y, right, y + BODY * 0.7f, BODY)
     }
 
-    /** The parts of [pages], the first of a PDF's [count]. */
-    private fun texts(vararg pages: List<PdfLine>, count: Int = pages.size) =
-        PdfParagraphs(pages.toList(), pageCount = count) { false }
+    /** The parts of [pages], a PDF's. */
+    private fun texts(vararg pages: List<PdfLine>) =
+        PdfParagraphs(pages.toList()) { false }
             .parts
             .map { part ->
                 when (part) {
@@ -130,12 +130,12 @@ class PdfParagraphTablesTest {
                 "The Spouter-Inn 15",
                 "table Tea | 3 / Cake | 5 / Toast | 2",
             ),
-            texts(page, count = 40),
+            texts(page),
         )
     }
 
     @Test
-    fun `a list whose numbers go up is a table, its titles short or its numbers past the end`() {
+    fun `a list whose numbers go up is a table, its titles short or its first number 0`() {
         val prices =
             listOf(
                 row(0, "Potion" to LEFT, "50" to 400f),
@@ -148,19 +148,37 @@ class PdfParagraphTablesTest {
                 row(1, "Journeyman of the guild" to LEFT, "300" to 400f),
                 row(2, "Master of the guild" to LEFT, "900" to 400f),
             )
-        val contents =
+
+        assertEquals(listOf("table Potion | 50 / Ether | 150 / Elixir | 500"), texts(prices))
+        assertEquals(1, texts(levels).size)
+    }
+
+    @Test
+    fun `a list of contents in Japanese, or numbered past the PDF's pages, is text, a line each`() {
+        val japanese =
             listOf(
-                row(0, "Loomings" to LEFT, "1" to 400f),
-                row(1, "The Carpet-Bag" to LEFT, "9" to 400f),
-                row(2, "The Spouter-Inn" to LEFT, "15" to 400f),
+                row(0, "はじめに" to LEFT, "3" to 400f),
+                row(1, "第1章 日本の歴史" to LEFT, "7" to 400f),
+                row(2, "第2章 文化と社会" to LEFT, "25" to 400f),
+                row(3, "おわりに" to LEFT, "50" to 400f),
+            )
+        // An article in a journal, its pages numbered as they are in the volume.
+        val article =
+            listOf(
+                row(0, "Introduction" to LEFT, "245" to 400f),
+                row(1, "Methods" to LEFT, "247" to 400f),
+                row(2, "Results" to LEFT, "252" to 400f),
+                row(3, "Discussion" to LEFT, "258" to 400f),
             )
 
-        val table = "table Potion | 50 / Ether | 150 / Elixir | 500"
-        assertEquals(listOf(table), texts(prices, count = 40))
-        assertEquals(listOf(table), texts(prices, count = 600))
-        assertEquals(1, texts(levels, count = 1000).size)
-        assertEquals(1, texts(contents, count = 10).size)
-        assertEquals(3, texts(contents, count = 15).size)
+        assertEquals(
+            listOf("はじめに 3", "第1章 日本の歴史 7", "第2章 文化と社会 25", "おわりに 50"),
+            texts(japanese),
+        )
+        assertEquals(
+            listOf("Introduction 245", "Methods 247", "Results 252", "Discussion 258"),
+            texts(article),
+        )
     }
 
     @Test
@@ -184,7 +202,7 @@ class PdfParagraphTablesTest {
 
         assertEquals(
             listOf("Chapter Page", "Loomings 1", "The Carpet-Bag 9", "The Spouter-Inn 15"),
-            texts(headed, count = 40),
+            texts(headed),
         )
         assertEquals(
             listOf(
@@ -195,7 +213,7 @@ class PdfParagraphTablesTest {
                 "The Spouter-Inn 15",
                 "The Counterpane 23",
             ),
-            texts(parts, count = 40),
+            texts(parts),
         )
     }
 
@@ -220,7 +238,7 @@ class PdfParagraphTablesTest {
 
         assertEquals(
             listOf("table Item | Price / Potion | 50 / Ether | 150 / Elixir | 500"),
-            texts(headed, count = 600),
+            texts(headed),
         )
         assertEquals(
             listOf(
@@ -229,7 +247,7 @@ class PdfParagraphTablesTest {
                 "Armour",
                 "table Shield | 180 / Helm | 195",
             ),
-            texts(parts, count = 600),
+            texts(parts),
         )
     }
 

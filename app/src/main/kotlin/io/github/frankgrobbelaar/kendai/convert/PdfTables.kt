@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.convert
 
+import io.github.frankgrobbelaar.kendai.books.columnsOf
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -34,13 +35,9 @@ internal fun cellsOf(words: List<PdfCell>, size: Float): List<PdfCell> {
  * The tables among a page's [lines]: two or more lines in cells one under the other, no more than
  * [rowGap] apart, the gaps between whose columns run down all of them, as a table's do and a
  * paragraph's wide spaces don't. A row may leave a column empty, as long as its cells keep to the
- * columns the full rows make. A list of contents, its page numbers up to [pages], isn't one.
+ * columns the full rows make. A list of contents isn't one.
  */
-internal fun tablesIn(
-    lines: List<PdfLine>,
-    rowGap: Float,
-    pages: Int = Int.MAX_VALUE,
-): List<PdfTable> {
+internal fun tablesIn(lines: List<PdfLine>, rowGap: Float): List<PdfTable> {
     val runs = mutableListOf<IntRange>()
     var first = 0
     while (first < lines.size) {
@@ -49,7 +46,7 @@ internal fun tablesIn(
         if (last > first) runs += first..last
         first = last + 1
     }
-    val contents = contentsAmong(lines, runs, pages)
+    val contents = contentsAmong(lines, runs)
     return runs.filter { it !in contents }.mapNotNull { tableOf(lines, it.first, it.last) }
 }
 
@@ -107,16 +104,16 @@ private fun tableOf(lines: List<PdfLine>, first: Int, last: Int): PdfTable? {
 /**
  * Which of the [runs] of [lines], each lines in cells one under the other, are a list of contents
  * without leaders, its page numbers in a column of their own: [CONTENTS_LINES] entries or more, as
- * [entriesOf] says, with titles of [TITLE_LETTERS] letters on average, as chapters' are and a price
- * list's or a timetable's aren't. A list in parts is in runs a line or two apart, each part's
- * heading between them.
+ * [entriesOf] says, with titles [TITLE_COLUMNS] columns wide on average, as chapters' are and a
+ * price list's or a timetable's aren't ([columnsIn]). A list in parts is in runs a line or two
+ * apart, each part's heading between them.
  */
-private fun contentsAmong(lines: List<PdfLine>, runs: List<IntRange>, pages: Int): Set<IntRange> {
+private fun contentsAmong(lines: List<PdfLine>, runs: List<IntRange>): Set<IntRange> {
     val groups = mutableListOf<List<IntRange>>()
     for (run in runs) {
         val near = groups.lastOrNull()?.takeIf { run.first - it.last().last <= PART_LINES + 1 }
         val joined = near?.plus(listOf(run))
-        if (joined != null && entriesOf(lines, joined, pages) != null) {
+        if (joined != null && entriesOf(lines, joined) != null) {
             groups[groups.lastIndex] = joined
         } else {
             groups.add(listOf(run))
@@ -124,11 +121,9 @@ private fun contentsAmong(lines: List<PdfLine>, runs: List<IntRange>, pages: Int
     }
     return groups
         .filter { group ->
-            val entries = entriesOf(lines, group, pages).orEmpty()
-            val letters = entries.sumOf { row ->
-                row.dropLast(1).sumOf { cell -> cell.text.count(Char::isLetter) }
-            }
-            entries.size >= CONTENTS_LINES && letters >= entries.size * TITLE_LETTERS
+            val entries = entriesOf(lines, group).orEmpty()
+            val columns = entries.sumOf { row -> row.dropLast(1).sumOf { columnsIn(it.text) } }
+            entries.size >= CONTENTS_LINES && columns >= entries.size * TITLE_COLUMNS
         }
         .flatten()
         .toSet()
@@ -137,13 +132,10 @@ private fun contentsAmong(lines: List<PdfLine>, runs: List<IntRange>, pages: Int
 /**
  * The entries of the list of contents the [runs] of [lines] are, if they're one: each run's rows,
  * but for a first that heads the page numbers, as "Page" does, its title in words, then its page
- * number, from 1 up to [pages], the numbers going up.
+ * number, from 1 up, the numbers going up: past the PDF's own pages too, as an article's in a
+ * journal, a volume's that carries on from the one before or a scan's of two pages to a sheet go.
  */
-private fun entriesOf(
-    lines: List<PdfLine>,
-    runs: List<IntRange>,
-    pages: Int,
-): List<List<PdfCell>>? {
+private fun entriesOf(lines: List<PdfLine>, runs: List<IntRange>): List<List<PdfCell>>? {
     val entries = runs.flatMap { run ->
         val rows = lines.slice(run).map { it.cells }
         if (isContentsHeader(rows.first())) rows.drop(1) else rows
@@ -151,10 +143,17 @@ private fun entriesOf(
     val numbers = entries.mapNotNull { it.last().text.toIntOrNull() }
     val listed =
         entries.all(::isContentsLine) &&
-            numbers.all { it in 1..pages } &&
+            numbers.all { it >= 1 } &&
             numbers.zipWithNext().all { (page, next) -> page <= next }
     return entries.takeIf { listed }
 }
+
+/**
+ * How many columns [text]'s letters take: a wide one, as Chinese, Japanese and Korean are written
+ * in, takes two, as in a fixed-width font, as a title in those says as much in fewer letters.
+ */
+private fun columnsIn(text: String): Int =
+    text.codePoints().filter(Character::isLetter).map(::columnsOf).sum()
 
 /**
  * Whether [cells], a line's, head a list of contents' page numbers: words, then a word for page, as
@@ -212,8 +211,8 @@ private val PAGE = Regex("""\d{1,4}|[ivxlcdm]{1,7}""")
 /** How many lines a list of contents has, at least, to tell it from a small table. */
 private const val CONTENTS_LINES = 3
 
-/** How many letters a list of contents' titles have on average, at least. */
-private const val TITLE_LETTERS = 8
+/** How many columns a list of contents' titles take on average, at least ([columnsIn]). */
+private const val TITLE_COLUMNS = 8
 
 /** How many lines, as a part's heading, may come between the runs of a list of contents. */
 private const val PART_LINES = 2

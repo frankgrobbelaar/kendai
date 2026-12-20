@@ -66,14 +66,12 @@ internal sealed interface PdfPart {
  * lines, in the order PDFium reads them, and [figures] where each page's figures are, each shown
  * before the paragraph below it; a page with no lines is a picture if it [shows] anything, as a
  * scanned page or a drawing does. Read aloud, the paragraphs don't carry on [acrossPages]: one is
- * split where its page ends, so each part of it is on the page it's read from. A list of contents'
- * page numbers go up to [pageCount], the PDF's, which [pages] may be only some of.
+ * split where its page ends, so each part of it is on the page it's read from.
  */
 internal class PdfParagraphs(
     pages: List<List<PdfLine>>,
     private val acrossPages: Boolean = true,
     private val figures: List<List<PdfBox>> = emptyList(),
-    private val pageCount: Int = pages.size,
     private val shows: (page: Int) -> Boolean,
 ) {
     private val tidied = pages.map { lines -> lines.mapNotNull(::tidied) }
@@ -235,7 +233,7 @@ internal class PdfParagraphs(
         val columns = columnsOf(lines)
         val blocks = mutableListOf<Block>()
         var from = 0
-        for (table in tablesIn(lines, height * ROW_GAP, pageCount)) {
+        for (table in tablesIn(lines, height * ROW_GAP)) {
             blocks += paragraphsOf(page, lines, columns, from until table.first)
             blocks += Table(page, table.rows)
             from = table.last + 1

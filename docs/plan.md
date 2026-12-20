@@ -615,6 +615,9 @@ Tablets and e-ink come in slices, each released on its own:
   - A sentence skipped from the notification, the lock screen or a headset after a jump while
     paused is skipped once it plays, unmarked meanwhile, and each sentence skipped over then can
     start for a moment as it's passed.
+  - A PDF's list of contents whose titles are short, as a book of poems' "Spring 3" and "Rain 5"
+    are, stays a table, as a price list does; and a table of events whose names are long and whose
+    years go up, as a timeline's, is taken for a list of contents, a line each.
 - **The small things from 0.39.0's and 0.39.1's reviews.** Convert to CBZ and Clean up read a comic
   over 100 MB whose pictures aren't stored in their pages' order two or three times through. And
   Pause and Cancel on a server that has stopped answering are tried by unit tests only, as the

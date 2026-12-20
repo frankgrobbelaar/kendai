@@ -244,11 +244,12 @@ second `FetchedBooks`), until the user frees its room.
     letter with its stop, or an outline's numbers, "1.1" then "1.2" or "1.2.1"), and a list of
     contents without leaders, aren't tables but text (`isListMarker`, `contentsAmong`): each item,
     and each line of contents, is a paragraph of its own. A list of contents is three lines or more
-    of titles and page numbers, the numbers going up from 1 to no more than the PDF's pages and
-    the titles eight letters long on average, as chapters' are and a price list's, a table of
-    levels' or a timetable's aren't; a first line may head its page numbers ("Page"), and it may
-    be in parts, a heading or two between them. Read aloud, the pages are the whole PDF's, not
-    only those around the one read.
+    of titles and page numbers, the numbers going up from 1, past the PDF's own pages too, as an
+    article's in a journal, a volume's carrying on from the one before or a scan's of two pages
+    to a sheet do, and the titles eight columns wide on average (`columnsIn`), a wide letter, as
+    Chinese, Japanese and Korean are written in, taking two, as chapters' are and a price list's,
+    a table of levels', which starts at 0, or a timetable's aren't; a first line may head its page
+    numbers ("Page"), and it may be in parts, a heading or two between them.
   - **`PdfLayout`** starts chapters where the outline's top lines point, and the lines under them
     too when there are fewer than four, as when a book's title is at the top; without an outline, or
     with one that points at one place at most, at the biggest headings that come more than once. A
