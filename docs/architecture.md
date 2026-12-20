@@ -3568,8 +3568,12 @@ UTF-8.
   model, and `TapZonesViewModel`, which says only whether the zones show. E-ink mode is switched on
   for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn
   buttons arrive as page and volume key events. A swipe turns a book's page at once, reflowed or
-  fixed (`swipesTurnAtOnce`), rather than Readium's pager following the finger. The library's lists
-  still scroll, and there's no full refresh yet; see the plan's Left for later.
+  fixed (`swipesTurnAtOnce`), rather than Readium's pager following the finger. Every so many pages
+  turned, as Settings › Reading defaults' Full refresh chooses (every 3, 6 or 12, or never; 6 at
+  first, as on the E-ink reader board), every reader shows a frame of black, then one of white,
+  200 ms each, over the whole screen, to clear what earlier pages leave behind: an e-ink screen
+  redraws whole for a change as big as that, so no maker's own way of asking for it is needed
+  (`FullRefreshes`). The library's lists still scroll; see the plan's Left for later.
 
 ## Accessibility
 

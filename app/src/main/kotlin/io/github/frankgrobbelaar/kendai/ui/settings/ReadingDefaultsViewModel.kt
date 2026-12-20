@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.Choices
+import io.github.frankgrobbelaar.kendai.FullRefresh
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.R
@@ -113,6 +114,10 @@ class ReadingDefaultsViewModel(
 
     fun setTapSides(sides: TapSides) {
         viewModelScope.launch { settings.setTapSides(sides) }
+    }
+
+    fun setFullRefresh(refresh: FullRefresh) {
+        viewModelScope.launch { settings.setFullRefresh(refresh) }
     }
 
     fun setScreenOn(kind: ReadingKind, on: Boolean) {

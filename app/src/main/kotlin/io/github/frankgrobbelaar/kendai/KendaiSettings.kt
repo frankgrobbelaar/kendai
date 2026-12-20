@@ -176,7 +176,20 @@ data class ReadingDefaults(
      * one, as the page bar chooses for every comic and PDF.
      */
     val splitWide: Boolean = false,
+    /** How often an e-ink screen is cleared of what earlier pages leave behind. */
+    val fullRefresh: FullRefresh = FullRefresh.Every6,
 )
+
+/**
+ * How often an e-ink screen is cleared of what earlier pages leave behind, by a full refresh: every
+ * so many [pages] turned, or never.
+ */
+enum class FullRefresh(val pages: Int?) {
+    Off(null),
+    Every3(3),
+    Every6(6),
+    Every12(12),
+}
 
 /** What a tap at each side of the page does; a tap in the middle shows the bars. */
 enum class TapSides {
@@ -331,6 +344,10 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[SPLIT_WIDE] = on }
     }
 
+    suspend fun setFullRefresh(refresh: FullRefresh) {
+        store.edit { it[FULL_REFRESH] = refresh.name }
+    }
+
     /** Puts [kind] in the kinds kept under [key], which start out as [default], or takes it out. */
     private suspend fun choose(
         key: Preferences.Key<Set<String>>,
@@ -446,6 +463,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
             volumeTurnsPages = prefs[VOLUME_TURNS_PAGES] ?: default.volumeTurnsPages,
             tapSides = enumOf(prefs[TAP_SIDES], default.tapSides),
             splitWide = prefs[SPLIT_WIDE] ?: default.splitWide,
+            fullRefresh = enumOf(prefs[FULL_REFRESH], default.fullRefresh),
         )
     }
 
@@ -485,6 +503,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SCREEN_ON = stringSetPreferencesKey("reading_screen_on")
         val VOLUME_TURNS_PAGES = booleanPreferencesKey("volume_turns_pages")
         val TAP_SIDES = stringPreferencesKey("tap_sides")
+        val FULL_REFRESH = stringPreferencesKey("full_refresh")
         val SPLIT_WIDE = booleanPreferencesKey("split_wide")
         val READ_ALOUD_SPEED = doublePreferencesKey("read_aloud_speed")
         val READING_PACE = doublePreferencesKey("reading_pace")

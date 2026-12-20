@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- In e-ink, the screen is fully refreshed every 6 pages, flashing black and then white to clear
+  what earlier pages left behind. Settings › Reading defaults › Full refresh makes it every 3 or
+  12 pages, or never.
 - In a guide, Chinese, Japanese and Korean letters take two columns, as where the guide was
   written, so its tables line up. A guide read before is read through once more, the first time
   it's opened, to count them so.

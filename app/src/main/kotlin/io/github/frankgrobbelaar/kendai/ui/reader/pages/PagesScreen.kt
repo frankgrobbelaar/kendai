@@ -78,6 +78,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ContentsSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.ExportHighlights
 import io.github.frankgrobbelaar.kendai.ui.reader.Failed
 import io.github.frankgrobbelaar.kendai.ui.reader.Footer
+import io.github.frankgrobbelaar.kendai.ui.reader.FullRefreshes
 import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightsList
@@ -187,6 +188,7 @@ fun PagesRoute(
         modifier = modifier,
     ) {
         PagesScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
+        FullRefreshes(every = reading?.takeIf { it.eink }?.fullRefresh?.pages, page = reading?.page)
     }
 }
 

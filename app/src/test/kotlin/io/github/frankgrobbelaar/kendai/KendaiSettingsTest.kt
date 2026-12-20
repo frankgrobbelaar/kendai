@@ -201,6 +201,7 @@ class KendaiSettingsTest {
         settings.setVolumeTurnsPages(false)
         settings.setTapSides(TapSides.BothOn)
         settings.setSplitWide(true)
+        settings.setFullRefresh(FullRefresh.Every3)
 
         assertEquals(
             ReadingDefaults(
@@ -209,6 +210,7 @@ class KendaiSettingsTest {
                 volumeTurnsPages = false,
                 tapSides = TapSides.BothOn,
                 splitWide = true,
+                fullRefresh = FullRefresh.Every3,
             ),
             settings.choices.first().defaults,
         )

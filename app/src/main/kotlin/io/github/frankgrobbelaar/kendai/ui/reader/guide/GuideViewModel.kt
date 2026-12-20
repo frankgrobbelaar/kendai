@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.Choices
+import io.github.frankgrobbelaar.kendai.FullRefresh
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
@@ -160,6 +161,8 @@ sealed interface GuideUiState {
         val volumeTurnsPages: Boolean = true,
         /** What a tap at each side of the guide does, as Settings chose. */
         val tapSides: TapSides = TapSides.Sides,
+        /** How often an e-ink screen is cleared as the guide turns, as Settings chose. */
+        val fullRefresh: FullRefresh = FullRefresh.Every6,
         /** Reading the guide aloud, while it's starting, reading, or can't start. */
         val readAloud: ReadAloudUi? = null,
         /** The sentence read aloud last, which the guide follows and marks. */
@@ -818,6 +821,7 @@ class GuideViewModel(
             screenOn = ReadingKind.Guides in defaults.screenOn,
             volumeTurnsPages = defaults.volumeTurnsPages,
             tapSides = defaults.tapSides,
+            fullRefresh = defaults.fullRefresh,
         )
 
     override fun onCleared() {

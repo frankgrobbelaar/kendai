@@ -449,11 +449,12 @@ Tablets and e-ink come in slices, each released on its own:
   - The library's lists scroll, rather than turning a screen at a time as on the E-ink library
     board, whose Home is a list of the books being read with Previous page and Next page under it.
     Large.
-  - There's no full refresh: the E-ink reader board's "full refresh every 6 pages" needs a setting,
-    whose place and choices aren't on the boards. A design.
 - **E-ink, as decided:** a question's window, made still in e-ink, would stay still if e-ink were
   turned off while it's open (`StillWindow`), but e-ink is switched only in Settings, which can't
-  be done while a question's window is open. Decided on 2026-12-20.
+  be done while a question's window is open. The full refresh the E-ink reader board has every 6
+  pages is a row in Settings › Reading defaults, shown in e-ink, choosing every 3, 6 or 12 pages,
+  or never, 6 at first, as the board has it, and is a frame of black, then one of white, with no
+  maker's own way of asking. Decided on 2026-12-20.
 - **Fixed-layout EPUBs, as decided:** zooming in, by pinching, is Readium's and isn't kept with the
   place, as Readium's fixed-layout view says nothing of how far it's zoomed in, or where, for kendai
   to keep; and a page a book marks as reflowed among fixed ones, or fixed among reflowed ones, is

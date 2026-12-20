@@ -76,6 +76,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkActions
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkButton
 import io.github.frankgrobbelaar.kendai.ui.reader.BookmarkRow
 import io.github.frankgrobbelaar.kendai.ui.reader.FoundRow
+import io.github.frankgrobbelaar.kendai.ui.reader.FullRefreshes
 import io.github.frankgrobbelaar.kendai.ui.reader.FurtherDialog
 import io.github.frankgrobbelaar.kendai.ui.reader.KeepScreenOn
 import io.github.frankgrobbelaar.kendai.ui.reader.NightButton
@@ -179,6 +180,8 @@ fun GuideRoute(
             onBack = onBack,
             onConvert = onConvert,
         )
+        val guide = state as? GuideUiState.Reading
+        FullRefreshes(every = guide?.takeIf { it.eink }?.fullRefresh?.pages, page = guide?.line)
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.Choices
+import io.github.frankgrobbelaar.kendai.FullRefresh
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
@@ -222,6 +223,8 @@ sealed interface PagesUiState {
         val volumeTurnsPages: Boolean = true,
         /** What a tap at each side of the page does, as Settings chose. */
         val tapSides: TapSides = TapSides.Sides,
+        /** How often an e-ink screen is cleared as pages turn, as Settings chose. */
+        val fullRefresh: FullRefresh = FullRefresh.Every6,
         /**
          * Whether a wide page shows a half at a time where pages turn one by one, as chosen for
          * every comic and PDF.
@@ -1062,6 +1065,7 @@ class PagesViewModel(
             screenOn = readingKind in defaults.screenOn,
             volumeTurnsPages = defaults.volumeTurnsPages,
             tapSides = defaults.tapSides,
+            fullRefresh = defaults.fullRefresh,
             splitWide = defaults.splitWide,
         )
 

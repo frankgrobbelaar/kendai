@@ -54,6 +54,7 @@ class ReadingDefaultsScreenTest {
                     onBack = { asked += "back" },
                     onScrolling = { kind, scroll -> asked += "$kind scroll $scroll" },
                     onTapSides = { asked += "taps $it" },
+                    onFullRefresh = { asked += "refresh $it" },
                     onVolumeTurnsPages = { asked += "volume $it" },
                     onScreenOn = { kind, on -> asked += "$kind screen on $on" },
                     lookActions =
@@ -136,6 +137,33 @@ class ReadingDefaultsScreenTest {
         compose.onNode(hasText("Both sides go on") and hasAnyAncestor(isPopup())).performClick()
 
         assertEquals(listOf("taps BothOn"), asked)
+    }
+
+    @Test
+    fun `in e-ink, full refresh is every 6 pages at first, and Change chooses another`() {
+        show(ReadingDefaultsUiState(einkOn = true))
+
+        compose
+            .onNodeWithText(
+                "Every 6 pages, the screen flashes black, then white, to clear what earlier " +
+                    "pages left."
+            )
+            .performScrollTo()
+            .assertExists()
+        compose
+            .onNodeWithContentDescription("Change how often the screen is fully refreshed")
+            .performClick()
+        compose.onNode(hasText("Every 6 pages") and hasAnyAncestor(isPopup())).assertIsSelected()
+        compose.onNode(hasText("Every 12 pages") and hasAnyAncestor(isPopup())).performClick()
+
+        assertEquals(listOf("refresh Every12"), asked)
+    }
+
+    @Test
+    fun `full refresh is only for e-ink`() {
+        show(ReadingDefaultsUiState())
+
+        compose.onNodeWithText("Full refresh").assertDoesNotExist()
     }
 
     @Test

@@ -532,6 +532,19 @@
     <string name="defaults_taps_reversed_choice">Right goes back</string>
     <string name="defaults_taps_both_on_choice">Both sides go on</string>
     <string name="defaults_taps_neither_choice">Taps don\'t turn</string>
+    <!-- In e-ink, how often the screen is cleared of what earlier pages leave behind. -->
+    <string name="defaults_full_refresh">Full refresh</string>
+    <string name="defaults_full_refresh_change">Change how often the screen is fully refreshed</string>
+    <string name="defaults_full_refresh_off_choice">Off</string>
+    <plurals name="defaults_full_refresh_every_choice">
+        <item quantity="one">Every %d page</item>
+        <item quantity="other">Every %d pages</item>
+    </plurals>
+    <string name="defaults_full_refresh_off">The screen is never cleared, so earlier pages can show faintly.</string>
+    <plurals name="defaults_full_refresh_every">
+        <item quantity="one">Every %d page, the screen flashes black, then white, to clear what earlier pages left.</item>
+        <item quantity="other">Every %d pages, the screen flashes black, then white, to clear what earlier pages left.</item>
+    </plurals>
     <string name="defaults_volume_keys">Volume keys turn pages</string>
     <string name="defaults_screen_on">Keep the screen on</string>
     <string name="defaults_read_aloud">Read aloud</string>

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.frankgrobbelaar.kendai.FullRefresh
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingFont
 import io.github.frankgrobbelaar.kendai.ReadingKind
@@ -89,6 +91,7 @@ fun ReadingDefaultsRoute(
         onBack = onBack,
         onScrolling = viewModel::setScrolling,
         onTapSides = viewModel::setTapSides,
+        onFullRefresh = viewModel::setFullRefresh,
         onVolumeTurnsPages = viewModel::setVolumeTurnsPages,
         onScreenOn = viewModel::setScreenOn,
         lookActions = viewModel.look.actions,
@@ -103,7 +106,7 @@ fun ReadingDefaultsRoute(
  * still change on its own; what a tap at each side of the page does; the volume keys turning pages;
  * the kinds of book that keep the screen on; and the voice books in the device's language are read
  * aloud in. In e-ink mode, which is black on white, every book turns pages, so there are no themes
- * or scrolling to choose.
+ * or scrolling to choose, and how often the screen is fully refreshed is.
  */
 @Composable
 fun ReadingDefaultsScreen(
@@ -111,6 +114,7 @@ fun ReadingDefaultsScreen(
     onBack: () -> Unit,
     onScrolling: (ReadingKind, Boolean) -> Unit,
     onTapSides: (TapSides) -> Unit,
+    onFullRefresh: (FullRefresh) -> Unit,
     onVolumeTurnsPages: (Boolean) -> Unit,
     onScreenOn: (ReadingKind, Boolean) -> Unit,
     lookActions: LookActions,
@@ -137,6 +141,7 @@ fun ReadingDefaultsScreen(
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 2.dp),
             )
             TapZonesSetting(defaults.tapSides, onTapSides)
+            if (state.einkOn) FullRefreshSetting(defaults.fullRefresh, onFullRefresh)
             SwitchSetting(
                 label = stringResource(R.string.defaults_volume_keys),
                 checked = defaults.volumeTurnsPages,
@@ -455,6 +460,66 @@ private fun TapZonesSetting(
         }
     }
 }
+
+/**
+ * How often an e-ink screen is fully refreshed as pages turn, in a row like the tap zones' without
+ * the picture: the name with Change, whose menu ticks the choice, and what it does.
+ */
+@Composable
+private fun FullRefreshSetting(
+    refresh: FullRefresh,
+    onRefresh: (FullRefresh) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.defaults_full_refresh),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Box {
+                LinkButton(
+                    text = stringResource(R.string.defaults_change),
+                    onClick = { open = true },
+                    description = stringResource(R.string.defaults_full_refresh_change),
+                )
+                Menu(expanded = open, onDismissRequest = { open = false }) {
+                    FullRefresh.entries.forEach { each ->
+                        Choice(
+                            label = refreshChoice(each),
+                            chosen = each == refresh,
+                            onClick = {
+                                open = false
+                                onRefresh(each)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            text = refreshSaid(refresh),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** What [refresh] is called in the menu: Off, or Every 6 pages. */
+@Composable
+private fun refreshChoice(refresh: FullRefresh): String =
+    refresh.pages?.let {
+        pluralStringResource(R.plurals.defaults_full_refresh_every_choice, it, it)
+    } ?: stringResource(R.string.defaults_full_refresh_off_choice)
+
+/** What [refresh] does, said in full. */
+@Composable
+private fun refreshSaid(refresh: FullRefresh): String =
+    refresh.pages?.let { pluralStringResource(R.plurals.defaults_full_refresh_every, it, it) }
+        ?: stringResource(R.string.defaults_full_refresh_off)
 
 /**
  * The page's tap zones as [sides] has them, as on the board: the sides, which go back or on or show
