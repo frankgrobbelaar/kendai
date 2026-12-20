@@ -2594,9 +2594,10 @@ author a book doesn't name, which the phone's media controls can then show as "n
   until a jump passes over it (`LastSentence.failing`); a jump while it still means to play reads
   on from where it lands, as at its end the speech reader reads from where it's sent only once
   it's played. A jump while the book is paused, as by headphones unplugged, a call or the sleep
-  timer, is kept until it plays or skips a sentence, from kendai or outside it (`Speech.jumpedTo`),
-  and only then sent: the speech reader is played before it's sent somewhere, as sent first, and
-  played while it's still finding where it was sent, it would start the sentence there twice.
+  timer, is kept until it plays, from kendai or outside it (`Speech.jumpedTo`), with the sentences
+  skipped on or back meanwhile, and only then sent, and skipped: the speech reader is played
+  before it's sent somewhere, as sent first, and played while it's still finding where it was
+  sent, it would start the sentence there twice. Without a jump, a sentence is skipped at once.
   Readium's sentences end at titles and initials too, as at "Mr." in "Mr. Holmes"; kendai joins
   those to the next (`sentencesIn`): English's titles and French's, German's, Spanish's,
   Portuguese's, Italian's and Dutch's, and a capital on its own, but not the last of letters with

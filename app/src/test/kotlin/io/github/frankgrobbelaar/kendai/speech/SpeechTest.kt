@@ -55,17 +55,41 @@ class SpeechTest {
         }
 
     @Test
-    fun `a jump made while paused is sent before a sentence is skipped, from wherever`() = runTest {
+    fun `sentences skipped after a jump while paused, from wherever, are skipped once it plays`() =
+        runTest {
+            reading { speech ->
+                speech.readOn(JUMPED_TO)
+                speech.next()
+                speech.player.seekToNext()
+                speech.previous()
+                val held = reader.calls.toList()
+                speech.play()
+
+                assertEquals(emptyList<String>(), held)
+                assertEquals(listOf("play", "go chapter-2.xhtml", "next"), reader.calls)
+                assertEquals("chapter-2.xhtml, next", reader.started.last())
+                assertEquals(reader.started.distinct(), reader.started)
+            }
+        }
+
+    @Test
+    fun `a jump while paused forgets the sentences skipped after the jump before it`() = runTest {
         reading { speech ->
             speech.readOn(JUMPED_TO)
             speech.next()
             speech.readOn(JUMPED_TO)
-            speech.player.seekToPrevious()
+            speech.play()
 
-            assertEquals(
-                listOf("go chapter-2.xhtml", "next", "go chapter-2.xhtml", "previous"),
-                reader.calls,
-            )
+            assertEquals(listOf("play", "go chapter-2.xhtml"), reader.calls)
+        }
+    }
+
+    @Test
+    fun `a sentence skipped while paused without a jump is skipped at once`() = runTest {
+        reading { speech ->
+            speech.previous()
+
+            assertEquals(listOf("previous"), reader.calls)
         }
     }
 
@@ -143,9 +167,19 @@ class SpeechTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** Readium's speech reader, saying what it's asked to do. */
+    /**
+     * Readium's speech reader, saying what it's asked to do, and starting sentences as it does: one
+     * each time it's played, or sent somewhere or skipped while it plays; sent somewhere while
+     * paused, it's still finding the place if it's played soon after, and starts the sentence there
+     * twice, once as it finds it and again as it's played.
+     */
     private class StandInReader : SpeechReader {
         val calls = mutableListOf<String>()
+
+        /** The sentences it started, by where they are. */
+        val started = mutableListOf<String>()
+        private var at = SAID.href.toString()
+        private var finding = false
 
         override val playback =
             MutableStateFlow(
@@ -174,6 +208,9 @@ class SpeechTest {
         override fun play() {
             calls += "play"
             playback.update { it.copy(state = TtsNavigator.State.Ready, playWhenReady = true) }
+            if (finding) started += at
+            finding = false
+            started += at
         }
 
         override fun pause() {
@@ -183,14 +220,24 @@ class SpeechTest {
 
         override fun go(locator: Locator) {
             calls += "go ${locator.href}"
+            at = locator.href.toString()
+            if (playback.value.playWhenReady) started += at else finding = true
         }
 
         override fun skipToPreviousUtterance() {
             calls += "previous"
+            moved("previous")
         }
 
         override fun skipToNextUtterance() {
             calls += "next"
+            moved("next")
+        }
+
+        /** Skipped a sentence [which] way, starting it if it plays. */
+        private fun moved(which: String) {
+            at = "$at, $which"
+            if (playback.value.playWhenReady) started += at
         }
 
         override fun submitPreferences(preferences: AndroidTtsPreferences) = Unit

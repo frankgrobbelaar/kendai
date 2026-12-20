@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import io.github.frankgrobbelaar.kendai.KendaiSettings
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,10 +112,16 @@ internal constructor(
 
     /**
      * Where the reader jumped to while the book was paused, sent to the speech reader as it plays
-     * or skips a sentence ([sendJump]): sent while it's paused, the speech reader starts the first
-     * sentence there twice if Play comes while it's still finding it, as both start it.
+     * ([sendJump]): sent while it's paused, the speech reader starts the first sentence there twice
+     * if Play comes while it's still finding it, as both start it.
      */
     private var jumpedTo: Locator? = null
+
+    /**
+     * The sentences skipped on, or back for less than none, since the reader [jumpedTo] somewhere
+     * while the book was paused, skipped once it's sent there.
+     */
+    private var skippedAfterJump = 0
 
     /**
      * The speech reader as a media player, for the media session, its notification and headsets,
@@ -204,16 +211,22 @@ internal constructor(
         sendJump()
     }
 
-    fun previous() {
-        skipCount.update { it + 1 }
-        sendJump()
-        reader.skipToPreviousUtterance()
-    }
+    fun previous() = skip(-1)
 
-    fun next() {
+    fun next() = skip(1)
+
+    /**
+     * Skips [sentences] on, or back for less than none: once the book plays, after a jump made
+     * while it's paused, as the jump is sent then.
+     */
+    private fun skip(sentences: Int) {
         skipCount.update { it + 1 }
+        if (jumpedTo != null && !playingNow) {
+            skippedAfterJump += sentences
+            return
+        }
         sendJump()
-        reader.skipToNextUtterance()
+        if (sentences < 0) reader.skipToPreviousUtterance() else reader.skipToNextUtterance()
     }
 
     /**
@@ -239,6 +252,7 @@ internal constructor(
         val failedAtEnd = start != null && playback.playWhenReady && playback.failedAtEnd
         if (start != null) {
             jumpedTo = start
+            skippedAfterJump = 0
             lastSentence.failed = false
         }
         when {
@@ -247,11 +261,19 @@ internal constructor(
         }
     }
 
-    /** Sends the speech reader where the reader jumped to while the book was paused, if it did. */
+    /**
+     * Sends the speech reader where the reader jumped to while the book was paused, if it did, and
+     * on or back the sentences skipped since.
+     */
     private fun sendJump() {
         val start = jumpedTo ?: return
         jumpedTo = null
         reader.go(start)
+        repeat(abs(skippedAfterJump)) {
+            if (skippedAfterJump < 0) reader.skipToPreviousUtterance()
+            else reader.skipToNextUtterance()
+        }
+        skippedAfterJump = 0
     }
 
     fun setSpeed(speed: Double) {
