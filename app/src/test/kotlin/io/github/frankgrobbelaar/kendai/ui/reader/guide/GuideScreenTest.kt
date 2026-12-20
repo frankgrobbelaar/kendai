@@ -383,6 +383,20 @@ class GuideScreenTest : GuideScreenTesting() {
         assertEquals(full.start, across(ENGLISH_THEN_HEBREW).start, column)
     }
 
+    @Test
+    fun `a wide letter takes two columns, so a guide's tables line up`() {
+        open(WIDE_LETTERS_GUIDE)
+
+        // Four wide letters, and eight of the font's own, before a bar each: the bars line up.
+        assertEquals(barOf(NARROW_ROW), barOf(WIDE_ROW), 1.5f)
+    }
+
+    /** Where the bar in [text], a line of the guide, is drawn across the screen. */
+    private fun barOf(text: String): Float {
+        val node = compose.onNodeWithText(text).fetchSemanticsNode()
+        return node.positionInRoot.x + layoutOf(node).getBoundingBox(text.indexOf('|')).left
+    }
+
     /** Where the letters of [text], a line of the guide, start and end across the screen. */
     private fun across(text: String): ClosedFloatingPointRange<Float> {
         val node = compose.onNodeWithText(text).fetchSemanticsNode()
@@ -595,6 +609,17 @@ class GuideScreenTest : GuideScreenTesting() {
 
         /** English, and then "the cave", in Hebrew. */
         const val ENGLISH_THEN_HEBREW = "Go to \u05D4\u05DE\u05E2\u05E8\u05D4"
+
+        /** Four wide letters, Chinese for "Chinese characters" twice, before a bar. */
+        const val WIDE_ROW = "\u6F22\u5B57\u6F22\u5B57| Kanji"
+
+        /** Eight letters, as many columns as [WIDE_ROW]'s, before a bar. */
+        const val NARROW_ROW = "abcdefgh| Latin"
+
+        /** A guide of English lines 40 letters wide, after [WIDE_ROW] and [NARROW_ROW]. */
+        val WIDE_LETTERS_GUIDE =
+            (listOf(WIDE_ROW, NARROW_ROW) + List(30) { "Line ${it + 1} ".padEnd(40, '.') })
+                .joinToString("\n")
 
         /** One of [RIGHT_TO_LEFT_GUIDE]'s widest lines, which set its width. */
         val FULL_LINE = "Line 1 ".padEnd(40, '.')

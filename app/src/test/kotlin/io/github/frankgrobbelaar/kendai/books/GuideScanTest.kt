@@ -222,6 +222,20 @@ class GuideScanTest {
     }
 
     @Test
+    fun `a wide letter, as Chinese, Japanese and Korean are written, takes two columns`() {
+        // Thirty letters a line, three bytes each in UTF-8: Han, hiragana and Hangul.
+        val wide = List(5) { "\u4E00\u3042\uAC00".repeat(10) }.joinToString("\n")
+        // Past UTF-16's pairs, four bytes in UTF-8, and fullwidth.
+        val beyond = List(5) { "\uD840\uDC00\uFF21".repeat(10) }.joinToString("\n")
+        // Half-width katakana take one, as they did where they were written.
+        val half = List(5) { "\uFF71".repeat(30) }.joinToString("\n")
+
+        assertEquals(60, scan(wide).columns)
+        assertEquals(40, scan(beyond).columns)
+        assertEquals(30, scan(half).columns)
+    }
+
+    @Test
     fun `a guide's width counts its letters as its encoding reads them, with tabs to their stops`() {
         val accented = List(5) { "é".repeat(30) }.joinToString("\n").toByteArray()
         val tabbed = List(5) { "\tTide Key\tWLK03" }.joinToString("\n")

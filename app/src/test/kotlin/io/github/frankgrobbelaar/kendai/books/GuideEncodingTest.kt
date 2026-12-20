@@ -31,6 +31,14 @@ class GuideEncodingTest {
     }
 
     @Test
+    fun `a tab after wide letters goes to the next stop, each of them taking two columns`() {
+        // Two wide letters take four columns, so the tab is four spaces.
+        assertEquals("\u4E00\u3042    x", shownLine("\u4E00\u3042\tx"))
+        // A letter past UTF-16's pairs is two chars, but one letter, two columns wide.
+        assertEquals("\uD840\uDC00      x", shownLine("\uD840\uDC00\tx"))
+    }
+
+    @Test
     fun `a line of ASCII is shown straight from its bytes, without making text of it`() {
         val bytes = "  Turn 1:\tmove north\r\n".toByteArray()
         val shown = StringBuilder(LINES * bytes.size * 2)

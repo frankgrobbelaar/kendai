@@ -75,21 +75,31 @@ internal fun StringBuilder.appendShown(
 
 /**
  * A line as the reader shows it, so its columns line up as the guide's author laid them out: a tab
- * as spaces to the next stop, every eight columns, and control characters, which would show as
- * boxes or as nothing at all, left out. To be read aloud, with [tabs], a tab stays as the first of
- * its columns, the rest spaces, so it's seen as a gap between columns, as two spaces wouldn't be.
+ * as spaces to the next stop, every eight columns, a wide letter taking two, and control
+ * characters, which would show as boxes or as nothing at all, left out. To be read aloud, with
+ * [tabs], a tab stays as the first of its columns, the rest spaces, so it's seen as a gap between
+ * columns, as two spaces wouldn't be.
  */
 internal fun shownLine(line: String, tabs: Boolean = false): String {
     if (line.none(Char::isControlCharacter)) return line
     val shown = StringBuilder(line.length + TAB_STOP)
-    for (letter in line) {
+    // The column the next letter goes in, a wide one taking two ([columnsOf]).
+    var column = 0
+    for ((at, letter) in line.withIndex()) {
         when {
             letter == '\t' -> {
                 shown.append(if (tabs) '\t' else ' ')
-                while (shown.length % TAB_STOP != 0) shown.append(' ')
+                column++
+                while (column % TAB_STOP != 0) {
+                    shown.append(' ')
+                    column++
+                }
             }
             letter.isControlCharacter() -> Unit
-            else -> shown.append(letter)
+            else -> {
+                shown.append(letter)
+                if (!letter.isLowSurrogate()) column += columnsOf(line.codePointAt(at))
+            }
         }
     }
     return shown.toString()

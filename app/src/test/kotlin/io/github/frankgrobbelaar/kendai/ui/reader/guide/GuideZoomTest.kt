@@ -75,6 +75,7 @@ class GuideZoomTest {
             start = 16f,
             column = COLUMN,
             line = BLOCK - 32,
+            wideScale = 1f,
             width = BLOCK,
             perRow = (BLOCK - 32) / COLUMN.toInt(),
             screen = screen,

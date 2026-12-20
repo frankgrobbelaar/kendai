@@ -52,6 +52,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -62,6 +63,7 @@ import io.github.frankgrobbelaar.kendai.books.GuideFound
 import io.github.frankgrobbelaar.kendai.books.GuideIndex
 import io.github.frankgrobbelaar.kendai.books.GuideSection
 import io.github.frankgrobbelaar.kendai.books.hasWords
+import io.github.frankgrobbelaar.kendai.books.isWide
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.foundMark
 import io.github.frankgrobbelaar.kendai.ui.reader.isForward
@@ -92,6 +94,11 @@ internal class GuideLayout(
     val column: Float,
     /** How wide the guide's columns are all together, in pixels, as its widest lines are drawn. */
     val line: Int,
+    /**
+     * How much wider a wide letter, as Chinese, Japanese and Korean are written, is drawn than the
+     * font draws it, so it takes two columns.
+     */
+    val wideScale: Float,
     val width: Int,
     val perRow: Int,
     val screen: Int,
@@ -150,6 +157,8 @@ internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): Guide
             val rowHeight = measurer.measure(" ", style).size.height
             val line = measurer.measure(ZERO.repeat(columns), style, softWrap = false).size.width
             val column = line / columns.toFloat()
+            val wide = measurer.measure(WIDE_SAMPLE, style, softWrap = false)
+            val wideLetter = (wide.getLineRight(0) - wide.getLineLeft(0)) / WIDE_SAMPLE.length
             // The guide's columns and one more, in the middle of the room.
             val start =
                 GUTTER.toPx() + ((screen - GUTTER.toPx() * 2 - line - column) / 2).coerceAtLeast(0f)
@@ -162,6 +171,7 @@ internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): Guide
                 start = start,
                 column = column,
                 line = line,
+                wideScale = if (wideLetter > 0f) column * 2 / wideLetter else 1f,
                 width = block,
                 // The room the lines have, between the margin and the gutter, as they're padded.
                 perRow =
@@ -389,10 +399,15 @@ private fun GuideLine(
         }
     val seal = MaterialTheme.colorScheme.primary
     val mark = foundMark()
+    val wide =
+        remember(layout) {
+            SpanStyle(textGeometricTransform = TextGeometricTransform(scaleX = layout.wideScale))
+        }
     val shown =
-        remember(text, found, spoken, seal, mark, onLink) {
+        remember(text, found, spoken, seal, mark, wide, onLink) {
             val marked = listOfNotNull(found, spoken)
-            shownLine(line, text.orEmpty(), lines.index, marked, seal, mark, onLink)
+            val styles = LineStyles(seal, mark, wide)
+            shownLine(line, text.orEmpty(), lines.index, marked, styles, onLink)
         }
     val read = text?.let(::hasWords) == true
     val rightToLeft = remember(text) { text?.let(::startsRightToLeft) == true }
@@ -438,17 +453,24 @@ private fun GuideLine(
 private fun startsRightToLeft(text: String): Boolean =
     TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
 
+/**
+ * How a line's parts are marked: a section's first line in the [seal], words found or spoken with
+ * the [mark], and each run of wide letters widened to their columns ([wide]).
+ */
+private class LineStyles(val seal: Color, val mark: SpanStyle, val wide: SpanStyle)
+
 private fun shownLine(
     line: Int,
     text: String,
     index: GuideIndex,
     marked: List<FoundWords>,
-    seal: Color,
-    mark: SpanStyle,
+    styles: LineStyles,
     onLink: (GuideSection) -> Unit,
 ): AnnotatedString = buildAnnotatedString {
+    val seal = styles.seal
     // A space, as an empty line still takes a row.
     append(text.ifEmpty { " " })
+    for (run in wideRuns(text)) addStyle(styles.wide, run.first, run.last + 1)
     when {
         index.sectionStartingAt(line) != null ->
             addStyle(SpanStyle(color = seal, fontWeight = FontWeight.SemiBold), 0, length)
@@ -469,8 +491,27 @@ private fun shownLine(
         }
     }
     for (words in marked) {
-        words.on(line, text.length)?.let { addStyle(mark, it.first, it.last + 1) }
+        words.on(line, text.length)?.let { addStyle(styles.mark, it.first, it.last + 1) }
     }
+}
+
+/** The runs of wide letters in [text], as Chinese, Japanese and Korean are written ([isWide]). */
+private fun wideRuns(text: String): List<IntRange> {
+    val runs = mutableListOf<IntRange>()
+    var start = -1
+    var at = 0
+    while (at < text.length) {
+        val letter = text.codePointAt(at)
+        val wide = isWide(letter)
+        if (wide && start < 0) start = at
+        if (!wide && start >= 0) {
+            runs += start until at
+            start = -1
+        }
+        at += Character.charCount(letter)
+    }
+    if (start >= 0) runs += start until text.length
+    return runs
 }
 
 /**
@@ -534,6 +575,11 @@ private val LARGEST_ZOOM = 20.sp
 
 /** The room left at each side of the guide's lines. */
 private val GUTTER = 16.dp
+
+/**
+ * Wide letters to measure, the first that Chinese and Japanese write, for how the font draws them.
+ */
+private const val WIDE_SAMPLE = "\u4E00\u4E00\u4E00\u4E00\u4E00\u4E00\u4E00\u4E00\u4E00\u4E00"
 
 /** How much of the width the guide's lines fill. */
 private const val FILL = 0.99f

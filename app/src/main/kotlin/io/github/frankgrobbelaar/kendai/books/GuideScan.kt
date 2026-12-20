@@ -247,11 +247,17 @@ private class Utf8Count {
 
     private var expected = 0
 
+    // The letter being read, as far as its bytes have said.
+    private var codePoint = 0
+
     // The range the letter's next byte is in.
     private var lowest = CONTINUATION
     private var highest = LAST_CONTINUATION
 
-    /** Byte [byte] of the text: how many letters beyond ASCII, marks among them, it ends. */
+    /**
+     * Byte [byte] of the text: how many columns the letters beyond ASCII it ends take, marks among
+     * them, a wide letter, as Chinese, Japanese and Korean are written, taking two ([columnsOf]).
+     */
     fun feed(byte: Int): Int {
         if (expected == 0) return start(byte)
         if (byte !in lowest..highest) {
@@ -262,10 +268,11 @@ private class Utf8Count {
         }
         lowest = CONTINUATION
         highest = LAST_CONTINUATION
+        codePoint = (codePoint shl CONTINUATION_BITS) or (byte - CONTINUATION)
         expected--
-        val ended = expected == 0
-        if (ended) read++
-        return if (ended) 1 else 0
+        if (expected > 0) return 0
+        read++
+        return columnsOf(codePoint)
     }
 
     private fun start(byte: Int): Int {
@@ -294,6 +301,8 @@ private class Utf8Count {
                 return 1
             }
         }
+        // A lead byte's own bits, after a one for each byte of its letter and a zero.
+        codePoint = byte and (BYTE ushr (expected + 2))
         return 0
     }
 
@@ -384,6 +393,9 @@ private const val THREE_CONTINUATIONS = 3
 internal const val LONGEST_LINE_BYTES = LONGEST_LINE + THREE_CONTINUATIONS + 2
 private const val CONTINUATION_MASK = 0xC0
 private const val CONTINUATION = 0x80
+
+/** How many of a letter's bits each byte after its first holds. */
+private const val CONTINUATION_BITS = 6
 private const val LAST_CONTINUATION = 0xBF
 
 // The lead byte of halves of UTF-16's pairs, and the ranges of the bytes after some leads.

@@ -568,8 +568,8 @@ Tablets and e-ink come in slices, each released on its own:
   window half the screen's height, Back's chip can cover the sentence being read: keeping it off
   the sentence is for the design.
 - **Guides, the rest:** guides in UTF-16 say kendai can't read them yet, and offer Convert to
-  UTF-8. Chinese, Japanese and Korean letters are twice as wide as others but count as one column,
-  so such guides' tables don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled,
+  UTF-8. Letters Unicode calls ambiguous, as Japanese guides' box drawing, take one column, though
+  Japanese fonts draw them two wide; Japanese guides in Shift-JIS read as Windows-1252, garbled,
   until they're converted to UTF-8. The reader could read them as they were written, as it reads
   DOS's code page 437, but most of Shift-JIS's letters are two bytes, which splitting a long line
   would have to keep together; if guides kendai's readers have need it. A story or other prose in

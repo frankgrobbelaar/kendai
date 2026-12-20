@@ -625,8 +625,9 @@ second `FetchedBooks`), until the user frees its room.
   start say it isn't text. Tabs become spaces to the next of every eighth
   column, and control characters go. The index (`GuideIndex`) also holds the guide's working width,
   the width its widest lines reach but for a stray few (the third widest line's, or in a long guide
-  the width one line in five hundred reaches), counted in letters as its encoding reads them,
-  between 20 and 100 columns; and its sections and headings. It's kept in `cache/guides`, by
+  the width one line in five hundred reaches), counted in columns as its encoding reads its letters,
+  a wide letter, as Chinese, Japanese and Korean are written, taking two, as Unicode's East Asian
+  Width table says (Wide and Fullwidth, `isWide`), tabs counted so too, between 20 and 100 columns; and its sections and headings. It's kept in `cache/guides`, by
   fingerprint, for the twenty guides read last, and used while the file's size and modified time are
   the same, which are read first; one that's damaged, doesn't fit the file, or was made by a kendai
   that read guides otherwise, as before long lines were split between words, is deleted and made
@@ -663,7 +664,11 @@ second `FetchedBooks`), until the user frees its room.
   is left straight after, and its words follow, read again if the lines have been let go. The lines
   are a lazy list, keyed by number, in IBM Plex Mono sized in pixels so the working width fills the
   screen whatever the phone's font size, up to 15 sp, as large as the design's tablet board sets it;
-  a longer line wraps. It's sized again as the window changes, as in split screen. Every row of text
+  a longer line wraps. Plex Mono has no wide letters, and the phone's font draws them narrower than
+  two of its columns, so each is drawn wider, to fill its two, by as much as a Han letter is drawn
+  narrower at the guide's size (`wideScale`), and a guide's tables line up. They're stretched rather
+  than spaced, as Android trims a run's letter spacing at its ends, by how much depending on its
+  version. It's sized again as the window changes, as in split screen. Every row of text
   is as tall as the others, so a screen turned with a tap at the side or a key brings the first row
   that isn't all on the screen to the top, and one turned back the top row to the foot
   (`GuideScroll`). The line the screen is on, as the bar names it and a bookmark marks it, is the
