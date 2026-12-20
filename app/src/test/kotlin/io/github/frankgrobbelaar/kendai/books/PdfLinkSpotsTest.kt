@@ -25,6 +25,7 @@ import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -266,6 +267,61 @@ class PdfLinkSpotsTest {
     }
 
     @Test
+    fun `a PDF PDFBox can't open goes nowhere, and its file is let go, whatever stopped it`() {
+        val deep = nested(depth = 500_000)
+
+        assertEquals(-1f, spot(deep, index = 0, to = 0))
+        // A file that's still open can't be deleted on Windows.
+        assertTrue(deep.delete())
+    }
+
+    /**
+     * A PDF of one page whose catalog holds an array [depth] arrays deep, which PDFBox reads into
+     * as it opens the PDF, until the stack runs out.
+     */
+    private fun nested(depth: Int): File {
+        val objects =
+            listOf(
+                "<< /Type /Catalog /Pages 2 0 R /Deep ${"[".repeat(depth)}${"]".repeat(depth)} >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+            )
+        val pdf = StringBuilder().appendLine("%PDF-1.4")
+        val starts = objects.mapIndexed { at, body ->
+            pdf.length.also {
+                pdf.appendLine("${at + 1} 0 obj").appendLine(body).appendLine("endobj")
+            }
+        }
+        val xref = pdf.length
+        pdf.appendLine("xref").appendLine("0 ${objects.size + 1}").appendLine("0000000000 65535 f ")
+        for (start in starts) pdf.appendLine("${start.toString().padStart(10, '0')} 00000 n ")
+        pdf.appendLine("trailer").appendLine("<< /Size ${objects.size + 1} /Root 1 0 R >>")
+        pdf.appendLine("startxref").appendLine("$xref").appendLine("%%EOF")
+        return folder.newFile().apply { writeText(pdf.toString(), Charsets.ISO_8859_1) }
+    }
+
+    @Test
+    fun `a page with links opens the PDF ahead, in the background, and keeps it open for minutes`() =
+        runTest {
+            val spots = PdfLinkSpots(guide(), null, context = StandardTestDispatcher(testScheduler))
+
+            spots.openAhead()
+            assertFalse(spots.isOpen)
+            runCurrent()
+            assertTrue(spots.isOpen)
+            // Shown again four minutes on, it's kept a while longer.
+            advanceTimeBy(4 * MINUTE)
+            spots.openAhead()
+            runCurrent()
+            advanceTimeBy(4 * MINUTE)
+            assertTrue(spots.isOpen)
+            assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
+            advanceTimeBy(5 * MINUTE + 1)
+            assertFalse(spots.isOpen)
+            spots.close()
+        }
+
+    @Test
     fun `the PDF is let go once no link's been asked for a while, and opened again for the next`() =
         runTest {
             val spots = PdfLinkSpots(guide(), null, IDLE, StandardTestDispatcher(testScheduler))
@@ -295,6 +351,8 @@ class PdfLinkSpotsTest {
     private companion object {
         /** How long the PDF is kept open in the tests after a link's asked for. */
         const val IDLE = 30_000L
+
+        const val MINUTE = 60_000L
 
         /** How far a share of the page can be out, as PDFBox keeps places in whole points. */
         const val CLOSE = 0.002f

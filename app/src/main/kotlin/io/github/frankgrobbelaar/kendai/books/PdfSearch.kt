@@ -92,6 +92,12 @@ internal interface PdfText {
      * the page is drawn; null if the link says only the page.
      */
     suspend fun spotOf(from: Int, index: Int, to: Int): PageSpot? = null
+
+    /**
+     * A page with links to other pages is shown, so where they go may soon be asked ([spotOf]): the
+     * PDF is made ready to say, in the background.
+     */
+    fun readyLinks() = Unit
 }
 
 /**

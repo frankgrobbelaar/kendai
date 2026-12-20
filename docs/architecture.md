@@ -545,11 +545,14 @@ second `FetchedBooks`), until the user frees its room.
   read right to left. They go to the page's top if the place says only the page, or PDFBox hasn't
   said within a second: it's read apart from the jump, as PDFBox can't be stopped, one link at a
   time, and a place read later is let go. A link tapped while another waits is let be, as it's most
-  often the same one tapped again. PDFBox opens the PDF
-  the first time a link's followed, with the streams it reads kept in a file rather than in memory,
-  and keeps it open for the next until none has been followed for 30 seconds; a PDF locked with a
-  password stays open with the book instead, as the password, in memory only, is let go once it's
-  open. The PDF's names for places are looked up by kendai itself, as PDFBox follows a tree of them
+  often the same one tapped again. PDFBox reads every object the PDF's catalog leads to as it opens
+  it, which takes a while for a big PDF, so it opens the PDF in the background as soon as a page
+  with links to other pages is shown (`readyLinks`), with the streams it reads kept in a file rather
+  than in memory, and keeps it open for the next until five minutes pass without one shown or
+  followed; a PDF locked with a password stays open with the book instead, as the password, in
+  memory only, is let go once it's open. Whatever stops PDFBox as it opens the PDF, the PDF's file
+  and the file of streams are let go, which PDFBox does itself only for an `IOException`. The PDF's
+  names for places are looked up by kendai itself, as PDFBox follows a tree of them
   that loops back on itself until the stack runs out: each of its nodes is walked once, and none 32
   or more below the top. Whatever else stops PDFBox, as a tree of pages that loops, or a PDF too big
   for the memory, the PDF is let go, and its links go to their pages' tops.

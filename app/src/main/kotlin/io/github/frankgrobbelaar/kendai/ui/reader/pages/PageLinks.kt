@@ -30,11 +30,19 @@ class PageLinks internal constructor(private val pdf: PdfText?) {
     /** Page [page]'s links, if they've been read and are still kept. */
     internal fun kept(page: Int): List<PageLink>? = if (pdf == null) emptyList() else kept[page]
 
-    /** Page [page]'s links; none on a page PDFium can't open, or once the PDF is closed. */
+    /**
+     * Page [page]'s links; none on a page PDFium can't open, or once the PDF is closed. A page with
+     * links to other pages has the PDF made ready to say where they go ([PdfText.readyLinks]), each
+     * time it's shown.
+     */
     internal suspend fun of(page: Int): List<PageLink> {
-        kept(page)?.let {
-            return it
-        }
+        val links = kept(page) ?: read(page)
+        if (links.any { it is PageLink.ToPage }) pdf?.readyLinks()
+        return links
+    }
+
+    /** Page [page]'s links, read from the PDF and kept. */
+    private suspend fun read(page: Int): List<PageLink> {
         val links =
             try {
                 pdf?.readText(page) { it.links }

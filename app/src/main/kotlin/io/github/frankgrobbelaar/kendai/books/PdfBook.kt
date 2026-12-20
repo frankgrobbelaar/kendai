@@ -99,6 +99,8 @@ private constructor(
     override suspend fun spotOf(from: Int, index: Int, to: Int): PageSpot? =
         withContext(Dispatchers.IO) { spots.spotOf(from, index, to) }
 
+    override fun readyLinks() = spots.openAhead()
+
     override suspend fun close() {
         withContext(NonCancellable + Dispatchers.IO) {
             spots.close()

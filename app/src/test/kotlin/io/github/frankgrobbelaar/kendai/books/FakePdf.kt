@@ -42,6 +42,10 @@ internal class FakePdf(
     var spotsAsked = 0
         private set
 
+    /** How many times the PDF was made ready to say where links go. */
+    var readied = 0
+        private set
+
     override val pageCount = pages.size
     override val aspects: List<Float> = List(pages.size) { A4 }
     override val outline = emptyList<OutlineEntry>()
@@ -54,6 +58,10 @@ internal class FakePdf(
         spotsAsked++
         beforeSpot()
         return spots[from to index]
+    }
+
+    override fun readyLinks() {
+        readied++
     }
 
     override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? {

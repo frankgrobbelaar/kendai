@@ -6,6 +6,9 @@ import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.cos.COSString
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.io.RandomAccessBufferedFileInputStream
+import com.tom_roush.pdfbox.io.ScratchFile
+import com.tom_roush.pdfbox.pdfparser.PDFParser
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
@@ -40,8 +43,10 @@ internal data class PageSpot(val across: Float?, val down: Float?)
 
 /**
  * Where the links in the PDF in [file] go on the pages they go to: PDFium says only which page, so
- * PDFBox reads the place on it from the file. It's opened once a link's asked for and kept open for
- * the next, as following one link is often followed by another, until none has been asked for in
+ * PDFBox reads the place on it from the file. PDFBox reads every object the PDF's catalog leads to
+ * as it opens it, which takes a while for a big PDF, so it's opened in the background as soon as a
+ * page with links to other pages is shown ([openAhead]), and kept open for the next, as following
+ * one link is often followed by another, until no such page has been shown nor link asked for in
  * [idle] milliseconds, as PDFBox holds much of a big PDF in memory. A PDF locked with a [password]
  * stays open until it's [close]d instead, as the password is let go once it's open, so it can't be
  * opened again.
@@ -72,14 +77,30 @@ internal class PdfLinkSpots(
      * says only the page, or once PDFBox can't read the PDF, whatever stopped it.
      */
     @Synchronized
-    fun spotOf(from: Int, index: Int, to: Int): PageSpot? {
-        val spot =
+    fun spotOf(from: Int, index: Int, to: Int): PageSpot? = reading { document ->
+        val link = linksOn(document.getPage(from)).getOrNull(index)
+        val place = link?.let { placeOf(PDAnnotationLink(it), document) }
+        place?.let { spotOn(document.getPage(to), it) }
+    }
+
+    /**
+     * Opens the PDF in the background, if it isn't open, as a page with links to other pages is
+     * shown, so the first followed needn't wait while PDFBox reads it; and keeps it open for [idle]
+     * milliseconds more.
+     */
+    fun openAhead() {
+        scope.launch { synchronized(this@PdfLinkSpots) { reading {} } }
+    }
+
+    /**
+     * What [read] makes of the PDF, opened if it isn't; null once it's closed, or once PDFBox can't
+     * read it, whatever stopped it. It's let go once [idle] passes without another, unless it's
+     * locked.
+     */
+    private fun <T> reading(read: (PDDocument) -> T?): T? {
+        val made: T? =
             try {
-                opened()?.let { document ->
-                    val link = linksOn(document.getPage(from)).getOrNull(index)
-                    val place = link?.let { placeOf(PDAnnotationLink(it), document) }
-                    place?.let { spotOn(document.getPage(to), it) }
-                }
+                opened()?.let(read)
             } catch (_: IOException) {
                 null
             } catch (_: RuntimeException) {
@@ -95,7 +116,7 @@ internal class PdfLinkSpots(
                 givenUp()
             }
         if (!locked) letGoLater()
-        return spot
+        return made
     }
 
     @Synchronized
@@ -109,17 +130,28 @@ internal class PdfLinkSpots(
     /** The PDF as PDFBox reads it, opened if it isn't; null if it can't be, or it's closed. */
     private fun opened(): PDDocument? = if (closed || unreadable) null else document ?: load()
 
-    /** Opens the PDF, which is unreadable if that fails, so it isn't tried again. */
+    /**
+     * Opens the PDF, which is unreadable if that fails, so it isn't tried again. Whatever stops
+     * PDFBox as it opens it, the PDF's file is let go, and the file it keeps the streams it reads
+     * in: PDFBox lets them go itself only for an [IOException].
+     */
     private fun load(): PDDocument {
         unreadable = true
-        // The streams PDFBox reads are kept in a file rather than in memory, as a big PDF's are
-        // big.
-        val memory = MemoryUsageSetting.setupTempFileOnly()
-        return PDDocument.load(file, password.orEmpty(), memory).also {
-            document = it
-            unreadable = false
-            password = null
-        }
+        val loaded =
+            RandomAccessBufferedFileInputStream(file).closedUnlessKept { source ->
+                // The streams PDFBox reads are kept in a file rather than in memory, as a big PDF's
+                // are big.
+                ScratchFile(MemoryUsageSetting.setupTempFileOnly()).closedUnlessKept { scratch ->
+                    PDFParser(source, password.orEmpty(), scratch).run {
+                        parse()
+                        pdDocument
+                    }
+                }
+            }
+        document = loaded
+        unreadable = false
+        password = null
+        return loaded
     }
 
     /** Lets the PDF go once [idle] has passed without another link asked for. */
@@ -131,8 +163,8 @@ internal class PdfLinkSpots(
         }
     }
 
-    /** Lets the PDF go for good, as PDFBox can't read it: no spot. */
-    private fun givenUp(): PageSpot? {
+    /** Lets the PDF go for good, as PDFBox can't read it: nothing read. */
+    private fun <T> givenUp(): T? {
         unreadable = true
         release()
         return null
@@ -146,6 +178,25 @@ internal class PdfLinkSpots(
             open.close()
         } catch (_: IOException) {
             // It only lets go of the file, and is let go of all the same: there's nothing to do.
+        }
+    }
+}
+
+/**
+ * What [open] makes with this, which is closed if it makes nothing, whatever stops it, and else
+ * kept open, as what it made goes on reading it.
+ */
+private inline fun <C : Closeable, T> C.closedUnlessKept(open: (C) -> T): T {
+    var kept = false
+    try {
+        return open(this).also { kept = true }
+    } finally {
+        if (!kept) {
+            try {
+                close()
+            } catch (_: IOException) {
+                // What stopped it says more, and it's let go all the same.
+            }
         }
     }
 }
@@ -268,8 +319,11 @@ private inline fun Int.said(share: (Float) -> Float): Float? = takeIf {
 /** What PDFBox gives for a side a place leaves unsaid. */
 private const val UNSAID = -1
 
-/** How long the PDF is kept open after a link's asked for, for the next. */
-private const val IDLE_MILLIS = 30_000L
+/**
+ * How long the PDF is kept open after a page with links is shown or a link's asked for, for the
+ * next: minutes, as a page with links can take as long to read.
+ */
+private const val IDLE_MILLIS = 5 * 60_000L
 
 /** How far down a tree of names is walked: deeper than a PDF's go, and short of the stack's end. */
 private const val DEEPEST = 32

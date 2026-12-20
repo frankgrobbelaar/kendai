@@ -36,6 +36,19 @@ class PageLinksTest {
     }
 
     @Test
+    fun `a page with a link to another gets the PDF ready to say where it goes, each time it's shown`() =
+        runTest {
+            val pdf = FakePdf(List(3) { emptyList() }, links = mapOf(0 to listOf(link)))
+            val links = PageLinks(pdf)
+
+            links.of(1)
+            assertEquals(0, pdf.readied)
+            links.of(0)
+            links.of(0)
+            assertEquals(2, pdf.readied)
+        }
+
+    @Test
     fun `a spot slow to read is waited for a second, and no other is asked for till it's read`() =
         runTest {
             val gate = CompletableDeferred<Unit>()
