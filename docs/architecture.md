@@ -270,8 +270,10 @@ second `FetchedBooks`), until the user frees its room.
     password is tried before the next is asked for, and one that isn't it says so, as in the
     reader; Back leaves that PDF out, and a conversion left with no books doesn't start. Another
     conversion asked for meanwhile waits its turn, and conversions are asked about in the order
-    they were asked for; while PDFs are being opened for it, the library says how many are left,
-    once that's taken half a second, in a snackbar (`Converting.opening`). A conversion whose PDFs
+    they were asked for; while PDFs are being opened for it, once that's taken half a second, the
+    library says how many of them are open, in a dialog with Cancel, unless a password's asked for
+    (`Converting.opening`): Cancel leaves out the conversions whose PDFs are being opened, and
+    those asked about before them go on (`stopOpening`). A conversion whose PDFs
     fail to open, as they shouldn't, goes, and what failed is reported, so those after it don't
     wait for it; a password whose trying fails is asked for again. `Converting` is kendai's
     (`AppContainer`), on the main thread, so a conversion asking for a password outlives the

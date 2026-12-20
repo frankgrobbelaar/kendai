@@ -186,7 +186,7 @@ What changed in each version of kendai, newest first, in plain words. A release 
   asks for it again, and a book that failed keeps it only while its job offers Try again. Books
   converted while a password is asked for wait their turn, rather than taking the place of those
   asked about, and aren't lost by leaving the library; if opening the PDFs takes a while, the
-  library says it's opening them.
+  library says how far it's got, with Cancel.
 - A PDF written top to bottom, as Japanese and Chinese often are, converts: its columns are read
   right to left, and its lines join without spaces, as those languages are written. A paragraph in
   a script without capitals, as those and Hindi, Urdu and Arabic are, ends at its full stop, on its

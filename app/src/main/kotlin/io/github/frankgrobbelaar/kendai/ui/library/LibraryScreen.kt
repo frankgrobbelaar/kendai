@@ -61,9 +61,11 @@ import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,10 +91,12 @@ import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.IconTile
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSnackbar
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
 import io.github.frankgrobbelaar.kendai.ui.kit.windowAtLeast
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.PasswordFor
@@ -182,47 +186,66 @@ fun LibraryRoute(
                 ),
             onPointedOut = viewModel.inFolder::pointedOut,
         )
-        ConvertingAsks(viewModel.converting, Modifier.align(Alignment.BottomCenter))
+        ConvertingAsks(viewModel.converting)
     }
 }
 
 /**
  * What [converting] asks and says as conversions start: the password of each PDF locked with one,
- * in turn, and, at the [modifier]'s place, that the PDFs are being opened to find those.
+ * in turn, and otherwise how far the PDFs to convert are opened to find those.
  */
 @Composable
-private fun ConvertingAsks(converting: Converting, modifier: Modifier = Modifier) {
-    OpeningPdfs(converting.opening.collectAsStateWithLifecycle().value, modifier)
-    ConvertPasswords(converting)
+private fun ConvertingAsks(converting: Converting) {
+    val asked = converting.password.collectAsStateWithLifecycle().value
+    val opening = converting.opening.collectAsStateWithLifecycle().value
+    if (asked != null) ConvertPassword(converting, asked)
+    else OpeningPdfsDialog(opening, onCancel = converting::stopOpening)
 }
 
 /**
- * Says the [left] PDFs to convert are being opened, once that's taken half a second, as it can for
- * many or big PDFs, or while a job has PDFium.
+ * How far the PDFs to convert are [opening], with Cancel ([onCancel]), once that's taken half a
+ * second, as it can for many or big PDFs, or while a job has PDFium.
  */
 @Composable
-private fun OpeningPdfs(left: Int, modifier: Modifier = Modifier) {
+private fun OpeningPdfsDialog(opening: OpeningPdfs?, onCancel: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(left > 0) {
+    LaunchedEffect(opening != null) {
         shown = false
-        if (left > 0) {
+        if (opening != null) {
             delay(OPENING_SHOWN_AFTER_MILLIS)
             shown = true
         }
     }
-    if (shown && left > 0) {
-        KendaiSnackbar(
-            text = pluralStringResource(R.plurals.convert_opening, left, left),
-            said = stringResource(R.string.convert_opening_described),
-            modifier = modifier,
+    if (!shown || opening == null) return
+    val colors = MaterialTheme.colorScheme
+    KendaiDialog(
+        title = stringResource(R.string.convert_opening_title),
+        onDismiss = onCancel,
+        buttons = { LinkButton(text = stringResource(R.string.cancel), onClick = onCancel) },
+    ) {
+        Text(
+            text = stringResource(R.string.convert_opening),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        // Not a live region: it changes as each opens.
+        Text(
+            text = stringResource(R.string.convert_opened, opening.opened, opening.of),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        ProgressLine(
+            fraction = opening.opened.toFloat() / opening.of,
+            track = colors.outlineVariant,
+            fill = colors.primary,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
-/** Asks for the password of each PDF locked with one, in turn, that [converting] is to convert. */
+/** Asks for the password [asked] for, of a PDF locked with one that [converting] is to convert. */
 @Composable
-private fun ConvertPasswords(converting: Converting) {
-    val asked = converting.password.collectAsStateWithLifecycle().value ?: return
+private fun ConvertPassword(converting: Converting, asked: PasswordAsk) {
     PasswordSheet(
         name = asked.title,
         wrong = asked.wrong,

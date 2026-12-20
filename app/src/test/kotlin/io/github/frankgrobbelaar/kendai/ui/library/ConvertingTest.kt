@@ -136,11 +136,36 @@ class ConvertingTest {
         holding?.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(3, opening)
-        assertEquals(0, converting.opening.value)
+        assertEquals(OpeningPdfs(0, 3), opening)
+        assertNull(converting.opening.value)
         assertEquals(PasswordAsk("Ledger"), converting.password.value)
         assertEquals(listOf("Notes", "Kokoro"), started.single().first)
     }
+
+    @Test
+    fun `stopping the opening leaves out the conversions opening, and those asked about go on`() =
+        runTest {
+            val converting = converting()
+            converting.convert(listOf(book("Ledger.pdf")), BookFormat.Epub)
+            advanceUntilIdle()
+            holding = CompletableDeferred()
+            converting.convert(listOf(book("Notes.pdf"), book("Kokoro.fb2")), BookFormat.Epub)
+            advanceUntilIdle()
+            val opening = converting.opening.value
+            converting.stopOpening()
+            holding?.complete(Unit)
+            converting.unlock("open sesame")
+            // Stopped before it starts opening.
+            converting.convert(listOf(book("Taxes.pdf")), BookFormat.Epub)
+            converting.stopOpening()
+            converting.convert(listOf(book("Kokoro.fb2")), BookFormat.Mobi)
+            advanceUntilIdle()
+
+            assertEquals(OpeningPdfs(0, 1), opening)
+            assertNull(converting.opening.value)
+            assertNull(converting.password.value)
+            assertEquals(listOf("Ledger", "Kokoro"), started.map { it.first.single() })
+        }
 
     @Test
     fun `a conversion whose PDFs fail to open goes, and those after it go on`() = runTest {
@@ -156,7 +181,7 @@ class ConvertingTest {
         advanceUntilIdle()
 
         assertEquals("PDFium failed", failed.single().message)
-        assertEquals(0, converting.opening.value)
+        assertNull(converting.opening.value)
         assertEquals(listOf("Ledger", "Kokoro"), started.map { it.first.single() })
     }
 
