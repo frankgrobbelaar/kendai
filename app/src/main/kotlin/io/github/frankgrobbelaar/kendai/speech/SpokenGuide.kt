@@ -594,6 +594,12 @@ internal class SpokenGuide(
         /** How many times an o is drawn over and over in a stroke, at least. */
         private const val REPEATS = 3
 
+        /** How long a bar of one letter in both cases is, at least, as MMmmmmMM is. */
+        private const val BAR = 4
+
+        /** Tildes drawn between a stroke's 8s and letters, as 88~~~b. has. */
+        private const val TILDES = "~~"
+
         /** How many lines a banner takes, at least. */
         private const val BANNER_LINES = 3
 
@@ -762,23 +768,36 @@ internal class SpokenGuide(
             return drawn
         }
 
-        /** Whether half of [line]'s words, its runs of letters and digits, or more are strokes. */
+        /**
+         * Whether [line] looks drawn: half of its words, its runs of letters and digits, or more
+         * are strokes; or every one is, a capital drawn over and over counting as one, as banners
+         * drawn in other letters have them (HH, EEEEEEE), though a move can be one (AA), so only
+         * where there's nothing else on the line.
+         */
         private fun looksDrawn(line: String): Boolean {
             val words = line.split(' ', '\t').filter { word -> word.any(Char::isLetterOrDigit) }
-            return words.isNotEmpty() && words.count(::isStroke) * 2 >= words.size
+            if (words.isEmpty()) return false
+            return words.count(::isStroke) * 2 >= words.size ||
+                words.all { isStroke(it) || isStem(it) }
+        }
+
+        /** Whether [word] is a capital drawn over and over, as a banner's stem, as HH is. */
+        private fun isStem(word: String): Boolean {
+            val core = word.trim { !it.isLetterOrDigit() }
+            return core.length >= 2 && core.first() in 'A'..'Z' && core.all { it == core.first() }
         }
 
         /**
          * Whether [word] is a stroke of a banner drawn in letters and numbers rather than a word.
          * Most banners are drawn in the same few, d, P, Y, b, o, O and 8 ([STROKES]), so a word of
          * only those is a stroke with a backtick, or a double quote between its letters, as `Ybo."
-         * and 88"Yb are, or ending in a capital after a small letter, as dP does. So is a word
-         * going from letters to 8s and back, or the other way, as d88P, 8bodP and MM88MMM do, but
-         * not one with other digits, as a code or a time has; and 8s over and over, even twice, as
-         * 888 is, or an o, as ooooo is. Anything else is read, as words, numbers, codes and moves
-         * are, and banners drawn in other letters. Banners are drawn in ASCII, so a word with other
-         * letters is written, as Japanese, which a line's chunk can be all one word of, its numbers
-         * and all.
+         * and 88"Yb are, two tildes, as 88~~~b. has, or ending in a capital after a small letter,
+         * as dP does. So is a word going from letters to 8s and back, or the other way, as d88P,
+         * 8bodP and MM88MMM do, but not one with other digits, as a code or a time has; and 8s over
+         * and over, even twice, as 888 is, an o, as ooooo is, or a bar of one letter in both cases,
+         * as MMmmmmMM is. Anything else is read, as words, numbers, codes and moves are. Banners
+         * are drawn in ASCII, so a word with other letters is written, as Japanese, which a line's
+         * chunk can be all one word of, its numbers and all.
          */
         private fun isStroke(word: String): Boolean {
             if (word.any { it.isLetter() && it.code > LAST_ASCII }) return false
@@ -787,16 +806,29 @@ internal class SpokenGuide(
             val switches =
                 marks.zipWithNext().count { (one, next) -> one.isDigit() != next.isDigit() }
             val shaped =
-                '`' in word || QUOTED.containsMatchIn(core) || CAPITAL_LAST.containsMatchIn(core)
+                '`' in word ||
+                    TILDES in core ||
+                    QUOTED.containsMatchIn(core) ||
+                    CAPITAL_LAST.containsMatchIn(core)
             return when {
                 shaped && marks.all { it in STROKES } -> true
                 switches >= 2 -> marks.all { !it.isDigit() || it == '8' }
                 core.all { it == '8' } -> core.length >= 2
-                else ->
-                    core.length >= REPEATS &&
-                        core.first() in "oO" &&
-                        core.all { it == core.first() }
+                else -> isDrawnOver(core)
             }
+        }
+
+        /**
+         * Whether [core] is one letter drawn over and over, as a banner draws it: an o, as ooooo
+         * is, or a bar in both cases, as MMmmmmMM is.
+         */
+        private fun isDrawnOver(core: String): Boolean {
+            val first = core.firstOrNull() ?: return false
+            if (first in "oO") return core.length >= REPEATS && core.all { it == first }
+            return core.length >= BAR &&
+                core.all { it.equals(first, ignoreCase = true) } &&
+                core.any(Char::isUpperCase) &&
+                core.any(Char::isLowerCase)
         }
 
         /**

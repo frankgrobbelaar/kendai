@@ -350,8 +350,9 @@ Tablets and e-ink come in slices, each released on its own:
   three seconds of the book opening, or the phone turning, counts as where it's laid out, so if it's
   the only one, it isn't kept, and an offer can still come after it; a layout slower than that, as a
   long chapter's in e-ink, counts as reading on.
-- **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
-  O and 8, as most are, are known for banners, so a code or a move that looks like one isn't lost.
+- **Banners in a guide drawn in other letters:** those whose strokes are stems of one capital, as
+  `HH`, bars of one letter in both cases, or 8s with tildes, aren't read aloud, but the serifs over
+  and under some letters still are, as Georgia11's `7MMF'` and `.JMML.`: they look like codes.
   Polish, if real guides need it.
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which won't
   pick the Download folder itself or the top of the storage. Iteration 8 built a folder chooser for

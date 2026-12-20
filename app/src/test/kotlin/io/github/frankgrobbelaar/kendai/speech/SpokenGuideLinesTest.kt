@@ -147,6 +147,36 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
         }
 
     @Test
+    fun `banners drawn in other letters aren't read either`() = runTest {
+        val basic =
+            """
+            d8888b.  .d8b.  .d8888. d888888b  .o88b.
+            88  `8D d8' `8b 88'  YP   `88'   d8P  Y8
+            88oooY' 88ooo88 `8bo.      88    8P
+            88~~~b. 88~~~88   `Y8b.    88    8b
+            88   8D 88   88 db   8D   .88.   Y8b  d8
+            Y8888P' YP   YP `8888Y' Y888888P  `Y88P'
+            """
+                .trimIndent()
+                .lines()
+        val letters =
+            """
+            HH   HH EEEEEEE LL      LL       OOOOO
+            HH   HH EE      LL      LL      OO   OO
+            HHHHHHH EEEEE   LL      LL      OO   OO
+            HH   HH EE      LL      LL      OO   OO
+            HH   HH EEEEEEE LLLLLLL LLLLLLL  OOOOO
+            """
+                .trimIndent()
+                .lines()
+        val bars = listOf("  MM      MM", "  MMmmmmmmMM", "  MM      MM")
+        val spoken =
+            spokenOf(basic + "" + letters + "" + bars + listOf("", "The walkthrough starts here."))
+
+        assertEquals(listOf("The walkthrough starts here."), said(spoken))
+    }
+
+    @Test
     fun `lines mixing letters, digits and quotes as a game's guide does are read, three or more in a row`() =
         runTest {
             val examples =
@@ -172,6 +202,9 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
                     listOf("4x4 3x3", "5x5 6x6", "7x7 2x2"),
                     listOf("TvZ TvP TvT", "ZvP ZvT ZvZ", "PvP AoE OoT dB"),
                     listOf("Link`s House", "Zelda`s Room", "Ganon`s Tower"),
+                    listOf("AA AB", "BB BA", "AB AA"),
+                    listOf("A~B A~C", "B~C B~A", "C~A C~B"),
+                    listOf("Mmm Hmm", "Mmm Mmm", "Hmm Mmm"),
                 )
 
             for (lines in examples) {
