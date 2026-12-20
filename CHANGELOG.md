@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+## 0.40.0 - 2026-12-20
+
+The notes left for later, built: saving on servers and sync made safe, Clean up, converting and
+read-aloud, guides in more encodings and read as a book, and the library's folders.
+
 - A guide on a server opens at once the next time, while kendai still has its copy, rather than
   being read through again each time it's opened.
 - A guide read aloud brings the sentence it reads up from under the way back after a jump, rather
