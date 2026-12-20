@@ -554,12 +554,8 @@ Tablets and e-ink come in slices, each released on its own:
   listener forwarding every one of `Player.Listener`'s callbacks, as Kotlin's `by` doesn't forward
   Java's default methods. If the S24 shows none, kendai's log (`ReadAloud`,
   `MediaSessionLegacyStub`) will say why. For the phone.
-- **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as a
-  row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
-  full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can
-  fool, as one justified with runs of spaces between its words is. Polish, with real guides. In a
-  window half the screen's height, Back's chip can cover the sentence being read: keeping it off
-  the sentence is for the design.
+- **Read-aloud in guides,** in a window half the screen's height, can have Back's chip cover the
+  sentence being read.
 - **Guides, the rest:** letters Unicode calls ambiguous, as Japanese guides' box drawing, take one
   column, though Japanese fonts draw them two wide. A guide in an encoding other than UTF-8,
   Windows-1252, code page 437, UTF-16 and Shift-JIS, as EUC-JP, reads garbled until it's converted

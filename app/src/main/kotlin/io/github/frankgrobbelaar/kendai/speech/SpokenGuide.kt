@@ -439,7 +439,7 @@ internal class SpokenGuide(
          * line break reads, unless the line is [split] from the one before as too long, which ends
          * with the space between them, if there was one; or the paragraph ends with a letter and a
          * hyphen, and the line starts in lower case, as the halves of a word hyphenated there,
-         * which is said whole.
+         * which is said whole. A row of marks in it ([ROW]) is read as spaces are.
          */
         fun add(line: Int, words: String, split: Boolean) {
             val hyphen = if (split) null else hyphenBefore(words)
@@ -448,11 +448,14 @@ internal class SpokenGuide(
                 hyphen != null -> text.setLength(hyphen)
                 else -> space(line, 0)
             }
+            val rows = BooleanArray(words.length)
+            ROW.findAll(words).forEach { rows.fill(true, it.range.first, it.range.last + 1) }
             val start = if (hyphen != null) words.indexOfFirst { it !in SPACES } else 0
             for (column in start until words.length) {
-                when (val letter = words[column]) {
-                    in SPACES -> space(line, column)
-                    in UNSEEN -> Unit
+                val letter = words[column]
+                when {
+                    letter in SPACES || rows[column] -> space(line, column)
+                    letter in UNSEEN -> Unit
                     else -> append(letter, line, column)
                 }
             }
@@ -591,10 +594,38 @@ internal class SpokenGuide(
         private const val UNSEEN = "​­"
 
         /**
-         * A gap of spaces or a tab, or dots leading across, between the words of a line: the
-         * columns of a table, or a contents line's dots to its page.
+         * A row of marks the speech engine would name one by one, read as a gap: the same mark
+         * three times or more, as a rule beside a heading has, or an arrow drawn long, or a dot
+         * four times or more, as three are an ellipsis, with single spaces between them or none,
+         * and with any arrowheads at either end, as ---> has; or a table's lines, drawn in box
+         * drawing. Not ! or ?, which end a sentence however many there are.
          */
-        private val COLUMN_GAPS = listOf("   ", "\t", "....")
+        private val ROW =
+            Regex(
+                """[<«←◀◄]*(?:\.(?: ?\.){3,}|([^\p{L}\p{M}\p{N}\p{C}\s.!?])(?: ?\1){2,}""" +
+                    """|[\u2500-\u259F]+)[>»→▶►]*"""
+            )
+
+        /**
+         * A tab, or dots leading across, between the words of a line: the columns of a table, or a
+         * contents line's dots to its page.
+         */
+        private val COLUMN_GAPS = listOf("\t", "....")
+
+        /**
+         * Spaces between the words of a line, as between a table's columns, unless the line is
+         * justified ([isJustified]).
+         */
+        private const val SPACED = "   "
+
+        /** The spaces between two words of a line. */
+        private val GAP = Regex("""(?<=\S) +(?=\S)""")
+
+        /** How many gaps between its words a justified line has, at least. */
+        private const val JUSTIFIED_GAPS = 4
+
+        /** What ends a sentence, after which typists left two spaces. */
+        private const val ENDS = ".!?:"
 
         /**
          * Dots leading across spaced out, or a bar, between the words of a line, which a sentence
@@ -765,12 +796,14 @@ internal class SpokenGuide(
 
         /**
          * Whether line [at] of [lines] has gaps between its columns, as a table's or the contents'
-         * lines do ([COLUMN_GAPS]), or spaced dots or bars where it looks like a table's row
+         * lines do: a tab or dots leading across ([COLUMN_GAPS]), three spaces ([SPACED]), unless
+         * the line is justified, or spaced dots or bars where it looks like a table's row
          * ([TABLE_GAPS]).
          */
         private fun hasColumns(lines: List<String>, at: Int): Boolean {
             val line = lines[at]
-            if (COLUMN_GAPS.any { it in line.trim() }) return true
+            val spaced = SPACED in line.trim() && !isJustified(lines, at)
+            if (spaced || COLUMN_GAPS.any { it in line.trim() }) return true
             return TABLE_GAPS.any { (gap, slack) ->
                 val places = line.indices.filter { line.startsWith(gap, it) }
                 // Two that don't overlap, as a leader of spaced dots holds, however long.
@@ -784,6 +817,31 @@ internal class SpokenGuide(
                     }
             }
         }
+
+        /**
+         * Whether line [at] of [lines] is justified, its words spread out to fill it: with
+         * [JUSTIFIED_GAPS] gaps between them at least, as even as they go, none more than a space
+         * wider than another, a gap after a sentence's end counting a space less, as typists left
+         * two there; and not lined up with the words of the line before or after, half of them or
+         * more starting where words there do, as a table's columns are, though they're spaced out
+         * evenly too.
+         */
+        private fun isJustified(lines: List<String>, at: Int): Boolean {
+            val line = lines[at]
+            val gaps = GAP.findAll(line).toList()
+            val widths = gaps.map { gap ->
+                gap.value.length - if (line[gap.range.first - 1] in ENDS) 1 else 0
+            }
+            if (gaps.size < JUSTIFIED_GAPS || widths.max() - widths.min() > 1) return false
+            val starts = gaps.map { it.range.last + 1 }
+            fun linedUp(other: String?): Boolean =
+                other != null && starts.count { other.startsWordAt(it) } * 2 >= starts.size
+            return !linedUp(lines.getOrNull(at - 1)) && !linedUp(lines.getOrNull(at + 1))
+        }
+
+        /** Whether a word starts at [column] of this line, after a space. */
+        private fun String.startsWordAt(column: Int): Boolean =
+            getOrNull(column - 1) == ' ' && getOrNull(column)?.isWhitespace() == false
 
         /**
          * Which of [lines] are drawn, as a banner is, in letters and numbers: those that look drawn

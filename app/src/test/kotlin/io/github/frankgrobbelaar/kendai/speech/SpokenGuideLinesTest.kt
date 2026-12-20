@@ -352,6 +352,73 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
         }
 
     @Test
+    fun `rows of marks beside words, as dots to a page, rules and long arrows, aren't read`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "Fire Rod ........... Dungeon 3",
+                        "",
+                        "=== THE MILL ===",
+                        "",
+                        "From the gate ---> the bridge <=== the ford.",
+                        "",
+                        "Sword  \u2192 \u2192 \u2192  Shield  >>>  Bow",
+                        "",
+                        "\u2502 Rope \u2502 20 \u2502",
+                        "",
+                        // An ellipsis, and marks that end a sentence, are read as they're written.
+                        "Wait... the door opens!!!",
+                    )
+                )
+
+            assertEquals(
+                listOf(
+                    "Fire Rod Dungeon 3",
+                    "THE MILL",
+                    "From the gate the bridge the ford.",
+                    "Sword Shield Bow",
+                    "Rope 20",
+                    "Wait... the door opens!!!",
+                ),
+                said(spoken),
+            )
+        }
+
+    @Test
+    fun `justified lines spaced out between their words run on, but a table's rows don't`() =
+        runTest {
+            val spoken =
+                spokenOf(
+                    listOf(
+                        "The  old miller keeps his ledger in the loft",
+                        "above  the  great  wheel,  which still turns",
+                        "whenever    the    river    runs   high   in",
+                        // Two spaces after the full stop, and two more as the line is justified.
+                        "spring.    Climb   the   ladder  beside  the",
+                        "millstones  to  reach  it, and read the last",
+                        "page before the light goes.",
+                        "",
+                        // Spaced out evenly too, but in columns that line up.
+                        "Fire   Cure   Life   Bolt   Aero",
+                        "Bio    Ice    Slow   Stop   Haste",
+                    )
+                )
+
+            assertEquals(
+                listOf(
+                    "The old miller keeps his ledger in the loft above the great wheel, which " +
+                        "still turns whenever the river runs high in spring.",
+                    "Climb the ladder beside the millstones to reach it, and read the last page " +
+                        "before the light goes.",
+                    "Fire Cure Life Bolt Aero",
+                    "Bio Ice Slow Stop Haste",
+                ),
+                said(spoken),
+            )
+        }
+
+    @Test
     fun `a word hyphenated at a line's end is read whole, and marked on both lines`() = runTest {
         val spoken =
             spokenOf(

@@ -5,6 +5,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Reading a guide aloud passes over rows of marks beside its words, as dots leading to a page,
+  rules beside a heading, long arrows and a table's lines, rather than naming each mark; and a guide
+  justified with runs of spaces between its words is read in sentences across its lines, rather
+  than a line at a time, as a table's rows still are.
 - A Clean up or a Convert to UTF-8 of a book on the phone that changed in place before it ran, or
   while it was paused, stops, saying the file changed, rather than using the pages or the encoding
   chosen for the book as it was.

@@ -2590,18 +2590,27 @@ author a book doesn't name, which the phone's media controls can then show as "n
   Fewer lines are read however they
   look, as is every number, code, move and letter in a line of words, as a code lost is worse than a
   banner read aloud, and so are the serifs some fonts draw over and under their letters, as
-  Georgia11's `7MMF'` and `.JMML.`, which look like codes. The lines with words
-  make paragraphs, as a guide's lines are wrapped to its width. A line split from the one before as
-  too long goes on from it, without a space where it was split between letters, as in Japanese.
-  Otherwise neither of two lines carries on the other if either has gaps between columns, three
-  spaces, a tab or four dots, as a table's rows and the contents' lines do, even in lower case (a
-  tab is seen as a gap, as the spaces it makes on the screen aren't always three), or three spaced
+  Georgia11's `7MMF'` and `.JMML.`, which look like codes. A row of marks in a line of words, which
+  the speech engine would name one by one, is read as a gap: the same mark three times or more, as
+  a rule beside a heading or an arrow drawn long, `--->`, or a dot four times or more, as three are
+  an ellipsis, with single spaces between them or none and any arrowheads at either end; and a
+  table's lines drawn in box drawing. Not `!` or `?`, which end a sentence however many there are.
+  The lines with words make paragraphs, as a guide's lines are wrapped to its width. A line split
+  from the one before as too long goes on from it, without a space where it was split between
+  letters, as in Japanese. Otherwise neither of two lines carries on the other if either has gaps
+  between columns, three spaces but in a justified line, a tab or four dots, as a table's rows and
+  the contents' lines do, even in lower case (a tab is seen as a gap, as the spaces it makes on the
+  screen aren't always three), or three spaced
   dots or a bar in a line that looks like a table's row, as a sentence can have them too, as an
   ellipsis or a choice: with two of them that don't overlap, as a leader of spaced dots holds
   however long it is, or one lined up with one on the line before or after, spaced dots to a column
   either side, as the words before them, odd or even in length, leave them; and a line carries on
   the one before if it starts in lower case, or if the one before is full, three quarters of its
-  paragraph's width or more, rather than short, as a heading's or a list's line is. A line's
+  paragraph's width or more, rather than short, as a heading's or a list's line is. A justified
+  line has its words spread out to fill it: four gaps between them at least, none more than a space
+  wider than another, one after a sentence's end counting a space less, as typists left two there,
+  and fewer than half its words starting where words on the line before or after do, as a table's
+  columns line up even where they're spaced out evenly. A line's
   paragraph is as wide as the widest line within two lines of it, or half the guide at least, so a
   part wrapped narrower than the rest runs on too, and a long line far away doesn't count: every
   part judges a line the same, whatever lines it reads around it. A word hyphenated at a line's end,
