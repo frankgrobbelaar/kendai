@@ -705,3 +705,7 @@ Tablets and e-ink come in slices, each released on its own:
     a dithered picture of hundreds of megapixels can run out of memory, and the Clean up stop as too
     big, with the book untouched. Stopping once the output passes the picture's own size would end
     that.
+- **Guides in Big5, GB18030 or EUC-KR** show garbled in the guide reader, read as DOS's or
+  Windows' letters, until Convert to UTF-8, which tells what they're written in, converts them.
+  Reading them from a copy in UTF-8, as guides in UTF-16 and Shift-JIS are, would end that. Seen on
+  the emulator while testing 0.40.0, and left so, as decided on 2026-12-20.
