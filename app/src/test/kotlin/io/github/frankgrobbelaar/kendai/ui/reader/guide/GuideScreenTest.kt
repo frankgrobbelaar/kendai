@@ -381,9 +381,13 @@ class GuideScreenTest : GuideScreenTesting() {
         // English, and English before Hebrew, start where those lines start.
         assertEquals(full.start, across(ENGLISH_LINE).start, column)
         assertEquals(full.start, across(ENGLISH_THEN_HEBREW).start, column)
-        // A table's rows, Hebrew and all, run left to right from there, as its borders do.
+        // A table's rows, Hebrew and all, run left to right from there, as its borders do, and a
+        // rule with a title in it; but not a heading between short rules, nor words with a bar.
         assertEquals(full.start, firstAt(TABLE_ROW), column)
         assertEquals(full.start, firstAt(RULED_ROW), column)
+        assertEquals(full.start, firstAt(TITLED_RULE), column)
+        assertEquals(full.endInclusive, across(HEADING).endInclusive, column)
+        assertEquals(full.endInclusive, across(BARRED_HEBREW).endInclusive, column)
     }
 
     /** Where the first letter of [text], a line of the guide, starts across the screen. */
@@ -612,6 +616,15 @@ class GuideScreenTest : GuideScreenTesting() {
         /** A table's row ruled in ASCII, of "boker", in Hebrew, and a number. */
         const val RULED_ROW = "| \u05D1\u05D5\u05E7\u05E8 | 34 |"
 
+        /** A rule with "shem", in Hebrew, in it. */
+        const val TITLED_RULE = "===== \u05E9\u05DD ====="
+
+        /** "Sof", in Hebrew, between short rules, as a heading. */
+        const val HEADING = "*** \u05E1\u05D5\u05E3 ***"
+
+        /** "Shalom" and "olam", in Hebrew, with a bar between them. */
+        const val BARRED_HEBREW = "\u05E9\u05DC\u05D5\u05DD | \u05E2\u05D5\u05DC\u05DD"
+
         /** One of [RIGHT_TO_LEFT_GUIDE]'s widest lines, which set its width. */
         val FULL_LINE = "Line 1 ".padEnd(40, '.')
 
@@ -627,6 +640,9 @@ class GuideScreenTest : GuideScreenTesting() {
                     ENGLISH_THEN_HEBREW,
                     TABLE_ROW,
                     RULED_ROW,
+                    TITLED_RULE,
+                    HEADING,
+                    BARRED_HEBREW,
                 ) + List(30) { "Line ${it + 1} ".padEnd(40, '.') })
                 .joinToString("\n")
 

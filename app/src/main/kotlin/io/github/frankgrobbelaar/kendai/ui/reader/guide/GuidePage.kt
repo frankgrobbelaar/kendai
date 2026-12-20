@@ -462,24 +462,30 @@ private fun startsRightToLeft(text: String): Boolean =
     TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
 
 /**
- * Whether [text] is drawn, in part at least: it holds box drawing, or ASCII's rules, a "|" or three
- * or more of "=-~*#_" in a row, as a table's rows and borders do.
+ * Whether [text] is drawn, as a table's rows and borders are: it holds box drawing, or two or more
+ * "|", one each side of a cell; or it's mostly ASCII's rules, three or more of "=-~*#_" in a row,
+ * as a rule with a title in it is, three quarters of what isn't space. Not a heading between short
+ * rules, as "*** End ***", nor words with a "|" among them.
  */
 private fun drawsLines(text: String): Boolean {
-    var run = 0
-    for (letter in text) {
-        run = if (letter in RULES) run + 1 else 0
-        if (letter in BOX_DRAWING || letter == '|' || run >= SHORTEST_RULE) return true
-    }
-    return false
+    val ruled = RULE.findAll(text).sumOf { it.value.length }
+    return text.any { it in BOX_DRAWING } ||
+        text.count { it == '|' } >= ROW_BARS ||
+        ruled > 0 && ruled * MOSTLY_OF >= text.count { !it.isWhitespace() } * MOSTLY
 }
 
 /** Box drawing, and its shading and blocks. */
 private val BOX_DRAWING = '\u2500'..'\u259F'
 
+/** How many "|" a table's row has at the least: one each side of a cell. */
+private const val ROW_BARS = 2
+
 /** What ASCII draws rules with, three or more in a row. */
-private const val RULES = "=-~*#_"
-private const val SHORTEST_RULE = 3
+private val RULE = Regex("[=\\-~*#_]{3,}")
+
+/** How much of a line that isn't space its rules make up for it to be drawn: three quarters. */
+private const val MOSTLY = 3
+private const val MOSTLY_OF = 4
 
 /**
  * How a line's parts are marked: a section's first line in the [seal], words found or spoken with

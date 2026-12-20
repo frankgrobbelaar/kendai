@@ -780,8 +780,11 @@ second `FetchedBooks`), until the user frees its room.
   to right, and is set against the guide's right edge, where its columns end, as the first of its
   letters that has a direction says, as Android finds it (`startsRightToLeft`): its box is as wide
   as the columns, where the others' are as wide as their words. A line that holds box drawing, or
-  ASCII's rules, a "|" or three or more of "=-~*#_" in a row, as a table's rows do, runs left to
-  right from the guide's left whatever its letters, as the table's borders do (`drawsLines`). The
+  two or more "|", as a table's rows do, or that's mostly ASCII's rules, three or more of "=-~*#_"
+  in a row making up three quarters of what isn't space, as a rule with a title in it is, runs left
+  to right from the guide's left whatever its letters, as the table's borders do (`drawsLines`); a
+  heading between short rules, as "*** End ***", and words with a "|" among them run as their
+  letters do. The
   bars and sheets follow the app, but what they quote from the guide runs as the guide
   does: a find's lines as on the page, and sections' titles and bookmarks' words as their letters
   run (`TextDirection.Content`). A bookmark's words run so in every reader: as the first of their
