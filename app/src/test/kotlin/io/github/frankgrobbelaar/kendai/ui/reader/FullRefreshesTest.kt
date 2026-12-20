@@ -9,6 +9,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import io.github.frankgrobbelaar.kendai.FullRefresh
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -24,9 +25,9 @@ class FullRefreshesTest {
 
     private var page by mutableIntStateOf(1)
 
-    private fun show(every: Int?) {
+    private fun show(refresh: FullRefresh, eink: Boolean = true) {
         compose.mainClock.autoAdvance = false
-        compose.setContent { FullRefreshes(every = every, page = page) }
+        compose.setContent { FullRefreshes(eink = eink, refresh = refresh, page = page) }
     }
 
     /**
@@ -51,18 +52,25 @@ class FullRefreshesTest {
         else compose.onNodeWithTag(FULL_REFRESH).captureToImage().toPixelMap()[0, 0]
 
     @Test
-    fun `every fifth page turned, the screen shows black, then white, then the page again`() {
-        show(every = 5)
+    fun `every third page turned, the screen shows black, then white, then the page again`() {
+        show(FullRefresh.Every3)
 
         repeat(2) {
-            repeat(4) { assertEquals(listOf(PAGE), turn()) }
+            repeat(2) { assertEquals(listOf(PAGE), turn()) }
             assertEquals(listOf(PAGE, Color.Black, Color.White, PAGE), turn())
         }
     }
 
     @Test
     fun `with full refresh off, the screen is never cleared`() {
-        show(every = null)
+        show(FullRefresh.Off)
+
+        repeat(20) { assertEquals(listOf(PAGE), turn()) }
+    }
+
+    @Test
+    fun `a screen that isn't e-ink is never cleared, whatever's chosen`() {
+        show(FullRefresh.Every3, eink = false)
 
         repeat(20) { assertEquals(listOf(PAGE), turn()) }
     }

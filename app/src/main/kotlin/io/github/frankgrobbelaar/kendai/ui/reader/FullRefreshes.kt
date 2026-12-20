@@ -14,19 +14,27 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import io.github.frankgrobbelaar.kendai.FullRefresh
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
 /**
- * Clears an e-ink screen of what earlier pages leave behind, every [every] pages turned, as
- * Settings › Reading defaults chooses, or never for null: each [page] shown after the first is a
- * turn, and every so many, a frame of black, then one of white, goes over the whole screen, each
- * for as long as an e-ink screen takes to draw it. An e-ink screen redraws whole for a change as
- * big as that, so no maker's own way of asking for it is needed. Touches and TalkBack pass through.
+ * Clears an [eink] screen of what earlier pages leave behind, every so many pages turned as
+ * [refresh] says, as Settings › Reading defaults chooses, or never for null, or a screen that isn't
+ * e-ink: each [page] shown after the first is a turn, and every so many, a frame of black, then one
+ * of white, goes over the whole screen, each for as long as an e-ink screen takes to draw it. An
+ * e-ink screen redraws whole for a change as big as that, so no maker's own way of asking for it is
+ * needed. Touches and TalkBack pass through.
  */
 @Composable
-internal fun FullRefreshes(every: Int?, page: Any?, modifier: Modifier = Modifier) {
+internal fun FullRefreshes(
+    eink: Boolean,
+    refresh: FullRefresh?,
+    page: Any?,
+    modifier: Modifier = Modifier,
+) {
+    val every = refresh?.pages?.takeIf { eink }
     val shown by rememberUpdatedState(page)
     var frame by remember { mutableStateOf<Color?>(null) }
     if (every != null) {

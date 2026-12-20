@@ -140,49 +140,7 @@ fun PagesRoute(
     }
     val leaving =
         LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
-    val actions =
-        remember(viewModel) {
-            PagesActions(
-                unlock = viewModel::unlock,
-                onMove = viewModel::onMove,
-                setFit = viewModel.layout::setFit,
-                setScroll = viewModel.layout::setScroll,
-                setTwoPages = viewModel.layout::setTwoPages,
-                setSplitWide = viewModel.layout::setSplitWide,
-                setRightToLeft = viewModel.layout::setRightToLeft,
-                bookmark = viewModel::bookmark,
-                bookmarks =
-                    BookmarkActions(
-                        rename = viewModel.bookmarks::rename,
-                        remove = viewModel.bookmarks::remove,
-                    ),
-                highlights = viewModel.highlights.actions,
-                jumped = viewModel::jumped,
-                back = viewModel::back,
-                answerFurther = viewModel.furtherOffer::answered,
-                search =
-                    SearchActions(find = viewModel.search::start, stop = viewModel.search::stop),
-                readAloud =
-                    ReadAloudActions(
-                        // From the page being read, which the view model knows.
-                        start = { viewModel.startReadingAloud() },
-                        stop = viewModel::stopReadingAloud,
-                        playOrPause = viewModel::playOrPause,
-                        previous = viewModel::previousSentence,
-                        next = viewModel::nextSentence,
-                        setSpeed = viewModel::setReadingSpeed,
-                        sleepIn = viewModel::sleepIn,
-                        choose = viewModel::chooseVoice,
-                        sample = viewModel::sampleVoice,
-                        stopSample = viewModel::stopSample,
-                        refreshVoices = viewModel::refreshVoices,
-                        // The view model reads on from where the reader jumps, as it's told of
-                        // each jump as it's made.
-                        hold = {},
-                        from = {},
-                    ),
-            )
-        }
+    val actions = remember(viewModel) { viewModel.actions() }
     val reading = state as? PagesUiState.Reading
     TapZonesOnce(
         // Not before the first page is drawn, or the card would be over a bare screen.
@@ -192,9 +150,55 @@ fun PagesRoute(
         modifier = modifier,
     ) {
         PagesScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
-        FullRefreshes(every = reading?.takeIf { it.eink }?.fullRefresh?.pages, page = reading?.page)
+        FullRefreshes(
+            eink = reading?.eink == true,
+            refresh = reading?.fullRefresh,
+            page = reading?.page,
+        )
     }
 }
+
+/** What the page reader's screen does, each by this view model. */
+private fun PagesViewModel.actions(): PagesActions =
+    PagesActions(
+        unlock = ::unlock,
+        onMove = ::onMove,
+        setFit = layout::setFit,
+        setScroll = layout::setScroll,
+        setTwoPages = layout::setTwoPages,
+        setSplitWide = layout::setSplitWide,
+        setRightToLeft = layout::setRightToLeft,
+        bookmark = ::bookmark,
+        bookmarks =
+            BookmarkActions(
+                rename = bookmarks::rename,
+                remove = bookmarks::remove,
+            ),
+        highlights = highlights.actions,
+        jumped = ::jumped,
+        back = ::back,
+        answerFurther = furtherOffer::answered,
+        search = SearchActions(find = search::start, stop = search::stop),
+        readAloud =
+            ReadAloudActions(
+                // From the page being read, which the view model knows.
+                start = { startReadingAloud() },
+                stop = ::stopReadingAloud,
+                playOrPause = ::playOrPause,
+                previous = ::previousSentence,
+                next = ::nextSentence,
+                setSpeed = ::setReadingSpeed,
+                sleepIn = ::sleepIn,
+                choose = ::chooseVoice,
+                sample = ::sampleVoice,
+                stopSample = ::stopSample,
+                refreshVoices = ::refreshVoices,
+                // The view model reads on from where the reader jumps, as it's told of
+                // each jump as it's made.
+                hold = {},
+                from = {},
+            ),
+    )
 
 /**
  * The page reader, as on the design's PDF and comic boards: a PDF's pages on the desk, a comic's on

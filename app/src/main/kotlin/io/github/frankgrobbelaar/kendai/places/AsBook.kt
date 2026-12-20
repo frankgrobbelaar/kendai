@@ -24,6 +24,24 @@ fun readingKeysOf(fingerprint: String, format: BookFormat?): List<String> =
     if (format == BookFormat.Txt) listOf(fingerprint, asBookKeyOf(fingerprint))
     else listOf(fingerprint)
 
+/**
+ * Gives the book [to], converted from the book [from] in [format], what reading [from] as a book
+ * left, under [to]'s key as a book: a guide's, converted to UTF-8, whose words, so the book made
+ * from them, are the same. A book in any other format isn't read as a book.
+ */
+suspend fun carryAsBookOver(
+    from: String,
+    to: String,
+    format: BookFormat?,
+    places: Places,
+    marks: Marks,
+) {
+    if (format != BookFormat.Txt) return
+    val asBook = asBookKeyOf(to)
+    places.carryOver(asBookKeyOf(from), to = asBook)
+    marks.carryOver(from = asBookKeyOf(from), to = asBook)
+}
+
 /** What a guide's key as a book is made from besides its fingerprint, so it's no other key. */
 private const val AS_BOOK = "kendai, read as a book: "
 

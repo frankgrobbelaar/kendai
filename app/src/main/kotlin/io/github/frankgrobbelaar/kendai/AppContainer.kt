@@ -52,7 +52,7 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PlaceMove
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.ReadingData
-import io.github.frankgrobbelaar.kendai.places.asBookKeyOf
+import io.github.frankgrobbelaar.kendai.places.carryAsBookOver
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.recognition.TesseractRecogniser
 import io.github.frankgrobbelaar.kendai.servers.LiveServerCheck
@@ -464,11 +464,13 @@ private fun jobsFor(
                 to = fingerprint,
                 move = move ?: wordMoves(book, saved, kept.marks, application, onPhone),
             )
-            if (BookFormat.of(book.path) == BookFormat.Txt) {
-                val asBook = asBookKeyOf(fingerprint)
-                kept.places.carryOver(asBookKeyOf(book.fingerprint), to = asBook)
-                kept.marks.carryOver(from = asBookKeyOf(book.fingerprint), to = asBook)
-            }
+            carryAsBookOver(
+                from = book.fingerprint,
+                to = fingerprint,
+                format = BookFormat.of(book.path),
+                places = kept.places,
+                marks = kept.marks,
+            )
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
             kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = saved.path)
             val format = BookFormat.of(saved.path)

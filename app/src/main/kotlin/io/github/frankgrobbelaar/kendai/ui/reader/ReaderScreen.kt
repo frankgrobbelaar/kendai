@@ -277,7 +277,8 @@ private fun ReadiumRoute(
     ) {
         ReaderScreen(state = state, actions = actions, leaving = leaving, onBack = onBack)
         FullRefreshes(
-            every = reading?.takeIf { it.eink }?.fullRefresh?.pages,
+            eink = reading?.eink == true,
+            refresh = reading?.fullRefresh,
             page = reading?.whereabouts?.progression,
         )
     }

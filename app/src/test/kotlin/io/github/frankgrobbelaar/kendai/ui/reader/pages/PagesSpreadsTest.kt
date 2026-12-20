@@ -211,6 +211,14 @@ class PagesSpreadsTest : PagesScreenHarness() {
     }
 
     @Test
+    fun `split, a link lands on the half of a double page where it goes, in a book read right to left`() {
+        followToDoublePage(across = 0.25f)
+
+        // Its left half, which is read second in a book read right to left.
+        compose.onNodeWithContentDescription("Page 2, second half").assertExists()
+    }
+
+    @Test
     fun `split, a link that doesn't say how far across lands on the half of a double page read first`() {
         followToDoublePage(across = null)
 

@@ -1054,7 +1054,7 @@ second `FetchedBooks`), until the user frees its room.
   CBZ has the same pages, one for one, so it keeps its page layout too, as a book whose details
   alone were written does (`samePages`), and a guide converted to UTF-8 has the same lines, so its
   place and bookmarks keep their lines; what reading it as a book left goes with it, under its new
-  key as a book (`asBookKeyOf`), as the book made from its words is the same.
+  key as a book (`carryAsBookOver`), as the book made from its words is the same.
 - **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
   highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
   from the pages the job made): a page split in two to its first half, and a place or bookmark on a
@@ -3700,10 +3700,10 @@ UTF-8.
   buttons arrive as page and volume key events. A swipe turns a book's page at once, reflowed or
   fixed (`swipesTurnAtOnce`), rather than Readium's pager following the finger. Every so many pages
   turned, as Settings › Reading defaults' Full refresh chooses (every 3, 6 or 12, or never; 6 at
-  first, as on the E-ink reader board), every reader shows a frame of black, then one of white,
-  200 ms each, over the whole screen, to clear what earlier pages leave behind: an e-ink screen
-  redraws whole for a change as big as that, so no maker's own way of asking for it is needed
-  (`FullRefreshes`). The library's lists still scroll; see the plan's Left for later.
+  first, as on the E-ink reader board), every reader on an e-ink screen shows a frame of black, then
+  one of white, 200 ms each, over the whole screen, to clear what earlier pages leave behind: an
+  e-ink screen redraws whole for a change as big as that, so no maker's own way of asking for it is
+  needed (`FullRefreshes`). The library's lists still scroll; see the plan's Left for later.
 
 ## Accessibility
 

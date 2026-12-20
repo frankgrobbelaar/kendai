@@ -180,7 +180,7 @@ fun GuideRoute(
             onBack = onBack,
         )
         val guide = state as? GuideUiState.Reading
-        FullRefreshes(every = guide?.takeIf { it.eink }?.fullRefresh?.pages, page = guide?.line)
+        FullRefreshes(eink = guide?.eink == true, refresh = guide?.fullRefresh, page = guide?.line)
     }
 }
 
