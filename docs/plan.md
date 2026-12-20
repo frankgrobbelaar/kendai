@@ -370,7 +370,6 @@ Tablets and e-ink come in slices, each released on its own:
   pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if real scans
   need it.
 - **Clean up, from Shrink:**
-  - A comic's WebP page drawn again becomes a JPEG at 90. Polish.
   - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
     by a link's or a note's own look could come out under 300 dpi there. Polish, if it's seen.
   - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before

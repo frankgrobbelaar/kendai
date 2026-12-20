@@ -3097,9 +3097,11 @@ asks for a language, and fixing details.
     CBZ, deflated or stored as each would be (`CbzWriter.sizeInCbz`): a 1.5 MB JPEG that deflates to
     750 KB isn't swapped for a 1 MB one that doesn't. A page drawn again is a PNG if its picture was
     one or it's black and white, a grey one a grey PNG and a black and white one a one-bit PNG
-    (`GreyPng`, as Android writes only colour ones), and otherwise a JPEG at about its own quality, so a page cropped
-    isn't saved bigger than it was: a JPEG's, read from its luminance table against the standard's,
-    as the IJG's encoder scales it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't
+    (`GreyPng`, as Android writes only colour ones); a WebP if its picture was one, lossless if that
+    was, as its picture's chunk is a VP8L rather than a VP8; and otherwise a JPEG. A JPEG or a lossy
+    WebP is saved at about its picture's own quality, so a page cropped isn't saved bigger than it
+    was: a JPEG's, read from its luminance table against the standard's, as the IJG's encoder scales
+    it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't say, as a WebP doesn't.
     say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
     longer fits: read as the library reads it (`xmlTextOrWindows`), and written in UTF-8, saying
     so.

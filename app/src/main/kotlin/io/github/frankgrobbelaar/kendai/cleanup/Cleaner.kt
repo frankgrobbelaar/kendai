@@ -10,6 +10,8 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder.LITTLE_ENDIAN
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -492,7 +494,7 @@ private class Work(
         if (unchanged && !(fixes.shrink && comic.oversized(page))) return listOf(own)
         val quality = qualityOf(comic, page)
         return cleaned(comic, planned, plans).map { piece ->
-            val encoded = encoded(piece.cleaned, quality)
+            val encoded = encoded(piece.cleaned, quality, webp = comic.extension(page) == WEBP)
             // A page Shrink alone changes stays as it was if that's no bigger in the CBZ, where a
             // picture that deflates well is deflated.
             val ownSize =
@@ -573,34 +575,60 @@ private class Work(
     /**
      * The quality [comic]'s [page] is drawn again at: a JPEG's own, as near as its quantization
      * tables say, so a page cropped isn't saved bigger than it was; null for a picture kept without
-     * losing anything, saved again as a PNG.
+     * losing anything, saved again as a PNG, or as a WebP if it was one.
      */
     private suspend fun qualityOf(comic: ComicPageSource, page: Int): Int? {
         val extension = comic.extension(page)
-        if (extension in LOSSLESS) return null
+        val lossless =
+            extension in LOSSLESS || extension == WEBP && isLosslessWebp(comic.bytes(page))
+        if (lossless) return null
         val own = if (extension in JPEG) Jpeg.qualityOf(comic.bytes(page)) else null
         return own ?: JPEG_QUALITY
     }
 
     /**
-     * [page] as a picture file: a JPEG at [quality], or a PNG if there's none or it's black and
-     * white, of grey levels, or of one bit a pixel, if it's grey.
+     * [page] as a picture file: a JPEG at [quality], or a WebP if it was one ([webp]), lossless if
+     * there's no quality; or a PNG if there's none and it wasn't a WebP, or it's black and white,
+     * of grey levels, or of one bit a pixel, if it's grey.
      */
-    private fun encoded(page: Cleaned, quality: Int?): Pair<ByteArray, String> {
-        val png = quality == null || page is Cleaned.Bilevel
+    private fun encoded(page: Cleaned, quality: Int?, webp: Boolean): Pair<ByteArray, String> {
+        val png = quality == null && !webp || page is Cleaned.Bilevel
         if (png && page.picture.grey) {
             return GreyPng.of(page.picture.planes[0], bilevel = page is Cleaned.Bilevel) to "png"
         }
+        val (format, extension) =
+            when {
+                png -> Bitmap.CompressFormat.PNG to "png"
+                webp && quality == null -> Bitmap.CompressFormat.WEBP_LOSSLESS to WEBP
+                webp -> Bitmap.CompressFormat.WEBP_LOSSY to WEBP
+                else -> Bitmap.CompressFormat.JPEG to "jpg"
+            }
         val bitmap = page.picture.toBitmap()
         try {
             val bytes = ByteArrayOutputStream()
-            if (png) bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, bytes)
-            else bitmap.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
-            return bytes.toByteArray() to if (png) "png" else "jpg"
+            bitmap.compress(format, quality ?: PNG_QUALITY, bytes)
+            return bytes.toByteArray() to extension
         } finally {
             bitmap.recycle()
         }
     }
+}
+
+/**
+ * Whether [bytes] are a WebP that keeps every pixel as it was: the chunk of its picture, after
+ * those an extended one has before it, is a VP8L, not a VP8.
+ */
+internal fun isLosslessWebp(bytes: ByteArray): Boolean {
+    var at = FIRST_CHUNK
+    while (at + CHUNK_HEADER <= bytes.size) {
+        val name = String(bytes, at, FOURCC, Charsets.US_ASCII)
+        if (name == LOSSLESS_WEBP || name == LOSSY_WEBP) return name == LOSSLESS_WEBP
+        val size = ByteBuffer.wrap(bytes, at + FOURCC, Int.SIZE_BYTES).order(LITTLE_ENDIAN).int
+        if (size !in 0..bytes.size - at) break
+        // A chunk of an odd size is padded to an even one.
+        at += CHUNK_HEADER + size + size % 2
+    }
+    return false
 }
 
 /** How many bytes a page's [picture], its bytes and extension, takes up in a CBZ. */
@@ -692,6 +720,14 @@ private const val PNG_QUALITY = 100
 private val LOSSLESS = setOf("png", "gif", "bmp")
 
 private val JPEG = setOf("jpg", "jpeg")
+private const val WEBP = "webp"
+
+/** Where a WebP's first chunk starts, after its RIFF header, and each chunk's name and size. */
+private const val FIRST_CHUNK = 12
+private const val CHUNK_HEADER = 8
+private const val FOURCC = 4
+private const val LOSSLESS_WEBP = "VP8L"
+private const val LOSSY_WEBP = "VP8 "
 
 /** Turned [quarters] quarter turns clockwise. */
 internal fun Picture.turned(quarters: Int): Picture =

@@ -63,6 +63,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A book marked finished, or new, by hand keeps that status when it's laid out anew while it's
   open, as in another size, turned, or with two pages side by side, as long as the screen still
   shows where it was.
+- Clean up keeps a comic's WebP page a WebP when it draws it again, rather than making it a
+  JPEG, and keeps every pixel of one that kept them all.
 - A paused Clean up carries on from the page it reached, rather than drawing its pages again from
   the first.
 - Settings › Reading defaults sets the look of every book too, as the Appearance sheet does: the
