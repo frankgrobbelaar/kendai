@@ -131,11 +131,13 @@ fun pageAt(progression: Double, pages: Int): Int =
 /**
  * This place in a fixed-layout book of [pages] pages, saying how far through the book its page
  * counts as read, as a comic's does. Readium counts the spreads before the one shown instead, which
- * never comes to the end, so the book's [last] page is the end.
+ * never comes to the end, so the book's [last] page is the end. A page split in two counts as half
+ * read while its [firstHalf] alone shows, so a book whose last page is split ends at its second.
  */
-fun Locator.readThrough(pages: Int, last: Boolean): Locator {
+fun Locator.readThrough(pages: Int, last: Boolean, firstHalf: Boolean = false): Locator {
     val page = locations.position ?: return this
-    val read = if (last) 1.0 else page.toDouble() / pages.coerceAtLeast(1)
+    val shown = if (firstHalf) page - HALF else page.toDouble()
+    val read = if (last) 1.0 else shown / pages.coerceAtLeast(1)
     return copy(locations = locations.copy(totalProgression = read.coerceIn(0.0, 1.0)))
 }
 

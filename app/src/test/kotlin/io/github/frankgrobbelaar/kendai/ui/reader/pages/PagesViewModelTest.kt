@@ -516,6 +516,33 @@ class PagesViewModelTest {
         }
 
     @Test
+    fun `split, a last double page is the end only at its second half, and opens at its first`() =
+        readingTest {
+            val book = Samples.cbz(File(folder.root, "Nemo.cbz"))
+            val reader = reader(book)
+            reader.reading()
+            val last = PagePlace(page = 1)
+
+            // Left at its first half, it isn't read through: the page counts as half read.
+            reader.onMove(last, showing = 1..1, firstHalf = true)
+            assertFalse(reader.now.startAgain)
+            savedSoon { places.of("fingerprint") != null }
+            assertEquals(0.75, checkNotNull(places.of("fingerprint")).locations.totalProgression)
+
+            // Its second half is the end.
+            reader.onMove(last, showing = 1..1)
+            savedSoon { places.of("fingerprint")?.locations?.totalProgression == 1.0 }
+            readers.leave()
+
+            // Read through, it opens again at the page's first half, as only the page is kept,
+            // and offers to start again there.
+            val again = reader(book)
+            again.reading()
+            again.onMove(last, showing = 1..1, firstHalf = true)
+            assertTrue(again.now.startAgain)
+        }
+
+    @Test
     fun `a PDF marked finished offers to start again wherever it was left, until it's read on`() =
         readingTest {
             database.states().mark(listOf("fingerprint"), ReadingStatus.Finished, now = 1L)

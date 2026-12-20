@@ -605,7 +605,9 @@ private fun Pages(
     val selection = highlighter?.selection
     val onMove =
         remember(actions, leaving) {
-            { place: PagePlace, showing: IntRange -> if (!leaving) actions.onMove(place, showing) }
+            { place: PagePlace, showing: IntRange, firstHalf: Boolean ->
+                if (!leaving) actions.onMove(place, showing, firstHalf)
+            }
         }
     val onTap =
         remember(mover, onToggleBars, selection) {
@@ -653,7 +655,7 @@ private fun MovingPages(
     mover: PageMover,
     twoPages: Boolean,
     overlay: PageOverlay,
-    onMove: (place: PagePlace, showing: IntRange) -> Unit,
+    onMove: (place: PagePlace, showing: IntRange, firstHalf: Boolean) -> Unit,
     onTap: (PageTurn?) -> Unit,
 ) {
     when (mover) {
@@ -667,7 +669,8 @@ private fun MovingPages(
                 shadows = !state.look.theme.isDark,
                 sides = state.tapSides,
                 overlay = overlay,
-                onMove = onMove,
+                // Rows of pages scroll whole: there are no halves.
+                onMove = { place, showing -> onMove(place, showing, false) },
                 onTap = onTap,
             )
         is TurningPagesState ->

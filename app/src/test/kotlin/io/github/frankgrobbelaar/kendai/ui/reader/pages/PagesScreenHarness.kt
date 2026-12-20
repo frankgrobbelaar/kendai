@@ -59,13 +59,19 @@ open class PagesScreenHarness {
     /** Where the pages said they were, in order. */
     protected val moves = mutableListOf<PagePlace>()
 
+    /** The pages each move said were showing. */
+    protected val showings = mutableListOf<IntRange>()
+
     /** What was highlighted, recoloured or noted, and which highlights were taken away. */
     protected val highlighted = mutableListOf<String>()
 
     protected val actions =
         PagesActions(
             unlock = {},
-            onMove = { place, _ -> moves += place },
+            onMove = { place, showing, _ ->
+                moves += place
+                showings += showing
+            },
             setFit = {},
             setScroll = { scrolls += it },
             setTwoPages = {},

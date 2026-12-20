@@ -34,7 +34,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.pageActionLabels
 import io.github.frankgrobbelaar.kendai.ui.reader.pageActions
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
@@ -43,7 +43,8 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
  * pages don't slide, a swipe turns at once, and a tap at a side turns as the [sides] have it.
  * Pinching or double-tapping zooms. What's over the pages is as their [overlay] has it: a tap on a
  * link or on a PDF's words is theirs, not [onTap]'s, a finger the PDF's selection holds doesn't
- * pan, and words selected are put away as the spread turns.
+ * pan, and words selected are put away as the spread turns. Where the reader is goes to [onMove]:
+ * the place, the pages showing, and whether only a wide page's first half of two shows.
  */
 @Composable
 internal fun TurningPages(
@@ -58,7 +59,7 @@ internal fun TurningPages(
     comic: Boolean,
     sides: TapSides,
     overlay: PageOverlay,
-    onMove: (place: PagePlace, showing: IntRange) -> Unit,
+    onMove: (place: PagePlace, showing: IntRange, firstHalf: Boolean) -> Unit,
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -120,32 +121,34 @@ internal fun TurningPages(
 }
 
 /**
- * The pages shown on the [state]'s spread, reported with [onMove] as they change, which [spreads]
- * laid out anew can leave as they were, as a wide page's; its halves, shown in turn, are the same
- * page. Each spread is shown whole as it's turned to, so that's the place kept, and its zoom starts
- * afresh. Words [selection] holds go with the spread turned from, which stays laid out beside the
- * one shown, however it was turned: a swipe, a key, a jump or the voice reading aloud.
+ * What the [state]'s spread shows, its pages and the half of a wide page split in two, reported
+ * with [onMove] as it changes, whether it's turned or [spreads] are laid out anew: two pages turned
+ * off can leave the first of them alone, or a wide page alone can stay as it was. Its halves, shown
+ * in turn, are the same page, but only the second is its end. Each spread is shown whole as it's
+ * turned to, so that's the place kept, and its zoom starts afresh whenever what it shows changes.
+ * Words [selection] holds go with the spread turned from, which stays laid out beside the one
+ * shown, however it was turned: a swipe, a key, a jump or the voice reading aloud.
  */
 @Composable
 private fun FollowSpreads(
     state: TurningPagesState,
     spreads: Spreads,
     selection: PageSelection?,
-    onMove: (place: PagePlace, showing: IntRange) -> Unit,
+    onMove: (place: PagePlace, showing: IntRange, firstHalf: Boolean) -> Unit,
 ) {
     val move by rememberUpdatedState(onMove)
     val selected by rememberUpdatedState(selection)
     val laidOut by rememberUpdatedState(spreads)
     LaunchedEffect(state) {
-        var reported: IntRange? = null
-        snapshotFlow { laidOut.keyOf(state.pager.currentPage) to state.pager.currentPage }
-            .distinctUntilChangedBy { (key, _) -> key }
-            .collect { (_, spread) ->
+        snapshotFlow {
+            val spread = state.pager.currentPage
+            laidOut.pagesOf(spread) to laidOut.halfOf(spread)
+        }
+            .distinctUntilChanged()
+            .collect { (pages, half) ->
                 state.resetZoom()
                 selected?.putAway()
-                val pages = laidOut.pagesOf(spread)
-                if (pages != reported) move(state.placeAmong(pages), pages)
-                reported = pages
+                move(state.placeAmong(pages), pages, half == Half.First)
             }
     }
 }

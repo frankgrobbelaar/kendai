@@ -37,7 +37,11 @@ internal class TurningPagesState(
     private val opened: Long,
     private val scope: CoroutineScope,
 ) : PageMover, Zoomable {
-    private var spreads: Spreads? = null
+    /**
+     * The spreads, once they're known: state, so the pager's count of them, which it reads as it
+     * lays out the spreads either side of the one shown, follows them as they're laid out anew.
+     */
+    private var spreads: Spreads? by mutableStateOf(null)
     val pager = PagerState(currentPage = 0) { spreads?.count ?: 0 }
 
     /** Turns go across the screen the other way for a book read right to left. */

@@ -470,13 +470,17 @@ second `FetchedBooks`), until the user frees its room.
   next (`Spreads`). Every page's shape is known as the book opens, a PDF's as it says them and a
   comic's from its pictures' headers, so the spreads don't depend on which pages have been drawn.
   Spreads laid out anew, as when two pages is turned on or off, leave a zoom as it is while the
-  pages shown are the same, as a double page's alone are. Where pages turn one by one, a wide page
+  pages shown are the same, as a double page's alone are; when they change, though the first stays,
+  as two pages become the first alone, the zoom starts afresh and the reader's told the pages shown,
+  which the bookmark button goes by (`FollowSpreads`). Where pages turn one by one, a wide page
   can show a half at a time, as the page bar's Split double pages has it for every comic and PDF
   (`ReadingDefaults.splitWide`, in DataStore, as no book keeps it): each half is a spread of its
   own, read first the left one, or the right in a book read right to left, its page drawn twice as
   wide and cut to the half (`Half`). The halves are one page for places, bookmarks and the page
   count, so turning between them isn't a move; the voice and a search's find go to the half their
-  words are on. Turning the phone comes back to a page's first half, as only the page is kept. A
+  words are on. Turning the phone comes back to a page's first half, as only the page is kept. Only
+  a last page's second half is the end: its first counts the page half read, so a comic left there
+  isn't read through and doesn't offer to start again, unless it opened there read through. A
   comic only turns pages, as on the comic board. Zooming (1 to 5 times, by pinching or a double tap)
   stretches the page's picture at once, and once the page has been still for 150 ms its part on the
   screen is drawn again at the size it's shown, so it's sharp. A whole page's picture is at most

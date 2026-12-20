@@ -39,6 +39,7 @@ class PagesSpreadsTest : PagesScreenHarness() {
                     .copy(
                         aspects = persistentListOf(UPRIGHT, DOUBLE, UPRIGHT),
                         start = PagePlace(page = 1),
+                        shown = 1..1,
                         layout = PageLayout(twoPages = true),
                     )
             )
@@ -57,6 +58,38 @@ class PagesSpreadsTest : PagesScreenHarness() {
         compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
 
         compose.onNodeWithText("250%", substring = true).assertExists()
+    }
+
+    @Test
+    fun `two pages turned off says the page left alone, and its zoom starts afresh`() {
+        var reading by
+            mutableStateOf(
+                pdf()
+                    .copy(
+                        aspects = persistentListOf(UPRIGHT, UPRIGHT, UPRIGHT),
+                        start = PagePlace(page = 1),
+                        shown = 1..1,
+                        layout = PageLayout(twoPages = true),
+                    )
+            )
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        assertEquals(1..2, showings.last())
+
+        reading = reading.copy(layout = PageLayout(twoPages = false))
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+
+        // The page it was on, alone, rather than the two the bookmark button went by.
+        assertEquals(1..1, showings.last())
+        compose.onNodeWithText("250%", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -109,7 +142,7 @@ class PagesSpreadsTest : PagesScreenHarness() {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Page 3").assertExists()
         // Its halves are one page, where the reader is.
-        assertEquals(listOf(0, 1, 2), moves.map { it.page })
+        assertEquals(listOf(0, 1, 1, 2), moves.map { it.page })
 
         reading = reading.copy(splitWide = false)
         compose.onRoot().performTouchInput { click(Offset(width * (1 - RIGHT_SIDE), centerY)) }

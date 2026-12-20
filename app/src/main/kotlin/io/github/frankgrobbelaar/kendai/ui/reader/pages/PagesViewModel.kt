@@ -70,6 +70,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
 import io.github.frankgrobbelaar.kendai.ui.reader.Searching
+import io.github.frankgrobbelaar.kendai.ui.reader.atTheEnd
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
@@ -293,7 +294,11 @@ private const val PERCENT = 100.0
 class PagesActions(
     /** Tries a password on a PDF locked with one. */
     val unlock: (password: String) -> Unit,
-    val onMove: (place: PagePlace, showing: IntRange) -> Unit,
+    /**
+     * Where the reader is: the place to keep, the pages showing, and whether only a wide page's
+     * first half of two shows.
+     */
+    val onMove: (place: PagePlace, showing: IntRange, firstHalf: Boolean) -> Unit,
     val setFit: (Fit) -> Unit,
     /** A PDF scrolls down the screen, or turns pages. */
     val setScroll: (Boolean) -> Unit,
@@ -421,8 +426,18 @@ class PagesViewModel(
         )
     private val latest = MutableStateFlow<PagePlace?>(null)
 
-    /** The reader's moves, told from where the book is laid out, which isn't reading on. */
-    private val moves = Moves<PagePlace>(turns)
+    /**
+     * The reader's moves, told from where the book is laid out, which isn't reading on: each place
+     * with whether only the first half of its page shows, so turning to the second half is the
+     * reader's doing, though the place is the same.
+     */
+    private val moves = Moves<Pair<PagePlace, Boolean>>(turns)
+
+    /** Whether only the first half of a wide page split in two shows, so its end doesn't yet. */
+    private val firstHalf = MutableStateFlow(false)
+
+    /** Whether the place the book opened at, kept as it was left, was its end. */
+    private var openedAtTheEnd = false
 
     /** How the pages are laid out, as the page bar chooses. */
     val layout = PageChoices(mutableState, book.fingerprint, places, settings, appScope)
@@ -502,7 +517,9 @@ class PagesViewModel(
                 }
         }
         viewModelScope.launch {
-            latest.filterNotNull().debounce(SAVE_AFTER_MILLIS).collect { save(it) }
+            combine(latest.filterNotNull(), firstHalf) { place, _ -> place }
+                .debounce(SAVE_AFTER_MILLIS)
+                .collect { save(it) }
         }
         viewModelScope.launch {
             combine(speaking, readAloudTrouble) { speech, trouble ->
@@ -664,7 +681,9 @@ class PagesViewModel(
         // This device's own place, before the place it opens at is kept.
         val here = places.here(book.fingerprint)
         markedFinished = places.markedFinished(book.fingerprint)
-        val start = places.of(book.fingerprint)?.let(::placeOf) ?: PagePlace(page = 0)
+        val kept = places.of(book.fingerprint)
+        openedAtTheEnd = kept?.atTheEnd == true
+        val start = kept?.let(::placeOf) ?: PagePlace(page = 0)
         val choices = settings.choices.first()
         mutableState.value =
             PagesUiState.Reading(
@@ -733,23 +752,28 @@ class PagesViewModel(
     }
 
     /**
-     * Where the reader is now: [place] to keep, and the pages [showing] to say. A book that opens
-     * at its end offers to start again, until other pages show; so does one marked finished,
-     * anywhere but its first page, until the reader moves on from there.
+     * Where the reader is now: [place] to keep, and the pages [showing] to say, of which only the
+     * first half of two shows, if [firstHalf], of a wide page split in two. A book that opens at
+     * its end offers to start again, until other pages show; so does one marked finished, anywhere
+     * but its first page, until the reader moves on from there. A last page split in two is the end
+     * only at its second half, unless the book opened there having been read to its end, as only
+     * the page is kept.
      */
-    fun onMove(place: PagePlace, showing: IntRange) {
+    fun onMove(place: PagePlace, showing: IntRange, firstHalf: Boolean = false) {
         if (opened == null) return
         latest.value = place
+        this.firstHalf.value = firstHalf
         val opening = !located
         located = true
         // The page being read: the place's, if it's one of two shown, as a spread laid out anew
         // keeps the one the reader was on.
-        val move = moves.on((place.page.takeIf { it in showing } ?: showing.first) + 1, place)
+        val page = (place.page.takeIf { it in showing } ?: showing.first) + 1
+        val move = moves.on(page, place to firstHalf)
         if (move == Move.Moved) furtherOffer.readOn() else furtherOffer.laidOut()
         // Only the pages: the zoom changes every frame of a pinch, and the screen has it already.
         reading {
-            val finished =
-                atTheEnd(showing, it.pages) || markedFinished && move != Move.Moved && 0 !in showing
+            val ended = atTheEnd(showing, it.pages) && (!firstHalf || opening && openedAtTheEnd)
+            val finished = ended || markedFinished && move != Move.Moved && 0 !in showing
             it.copy(
                 shown = showing,
                 here = if (showing == it.shown) it.here else hereOf(it.bookmarks, showing),
@@ -992,9 +1016,12 @@ class PagesViewModel(
         val reading = mutableState.value as? PagesUiState.Reading ?: return
         // Read through once the last page shows, as the other readers count their last screen,
         // though the book opens again at the place kept: the top row's page, or a spread's first.
-        val last = reading.pages - 1 in reading.shown
-        val locator = place.toLocator(reading.pages, mediaType).readThrough(reading.pages, last)
-        places.keep(book.fingerprint, locator, opening = moves.laidOut(place)) { kept ->
+        // A page split in two shows whole only at its second half.
+        val half = firstHalf.value
+        val last = reading.pages - 1 in reading.shown && !half
+        val locator =
+            place.toLocator(reading.pages, mediaType).readThrough(reading.pages, last, half)
+        places.keep(book.fingerprint, locator, opening = moves.laidOut(place to half)) { kept ->
             kept.pageNumber()?.let { it - 1 in reading.shown } == true
         }
     }

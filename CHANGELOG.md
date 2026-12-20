@@ -20,7 +20,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   each heard first, as the reader's voice sheet does.
 - A comic's double page can be read a half at a time on an upright phone: Split double pages, in
   the page bar while pages turn one by one, shows each half in turn, as big as fits. It's off to
-  start with, and holds for every comic and PDF.
+  start with, and holds for every comic and PDF. A comic whose last page is a double page is read
+  to its end at that page's second half.
 - Settings › Reading defaults chooses what a tap at each side of the page does, in every kind of
   book: left back and right on, the other way round, both sides on for reading with one hand, or
   neither, so a tap anywhere only shows the bars.
