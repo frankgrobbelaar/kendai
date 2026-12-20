@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- With TalkBack, selecting a PDF's text starts with the page's first sentence, rather than the
+  whole page, and the page's actions choose the words from there a sentence or a line at a time:
+  the next, the one before, one more, or all of them. TalkBack says the words as they change.
 - A link in a PDF to a place on another page takes you to that place, a third of the way down the
   screen, rather than to the top of its page.
 - On a tablet, the contents or the search beside the page shrink toward their side as you swipe

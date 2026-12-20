@@ -11,6 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -18,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -160,7 +165,7 @@ class PageHighlighterTest : PagesScreenHarness() {
     }
 
     @Test
-    fun `a tap on a highlight opens its note, and TalkBack selects a page's text whole`() {
+    fun `a tap on a highlight opens its note, and TalkBack selects a page's first sentence`() {
         showText(state = highlightedPdf(page = 0))
 
         compose.onRoot().performTouchInput { click(letter(10)) }
@@ -171,6 +176,40 @@ class PageHighlighterTest : PagesScreenHarness() {
         compose
             .onNodeWithContentDescription("Page 1")
             .performSemanticsAction(SemanticsActions.OnLongClick)
+        passTime(MENU_MILLIS)
+        compose.onNodeWithText("Copy").performClick()
+        passTime(MENU_MILLIS)
+
+        assertEquals("Call me Ishmael.", clipboard())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `TalkBack chooses a PDF's words a sentence or a line at a time, and hears them`() {
+        showText()
+        val page = compose.onNodeWithContentDescription("Page 1")
+
+        page.performSemanticsAction(SemanticsActions.OnLongClick)
+        passTime(MENU_MILLIS)
+        page.assert(said("Selected: Call me Ishmael."))
+        // Nothing's before the first sentence, and the page's text isn't all selected yet.
+        assertEquals(
+            listOf(
+                "Select the next sentence",
+                "Add the next sentence",
+                "Select the next line",
+                "Add the next line",
+                "Select all",
+            ),
+            page.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label },
+        )
+        page.performCustomAccessibilityActionWithLabel("Select the next line")
+        passTime(MENU_MILLIS)
+        page.assert(said("Selected: years ago."))
+        page.performCustomAccessibilityActionWithLabel("Select the previous sentence")
+        passTime(MENU_MILLIS)
+        page.assert(said("Selected: Call me Ishmael."))
+        page.performCustomAccessibilityActionWithLabel("Add the next sentence")
         passTime(MENU_MILLIS)
         compose.onNodeWithText("Copy").performClick()
         passTime(MENU_MILLIS)
@@ -299,6 +338,10 @@ class PageHighlighterTest : PagesScreenHarness() {
             compose.waitForIdle()
         }
     }
+
+    /** What TalkBack says of the words selected on a page, after its name. */
+    private fun said(words: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, words)
 
     private fun clipboard(): String? =
         RuntimeEnvironment.getApplication()

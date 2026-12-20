@@ -488,8 +488,6 @@ Tablets and e-ink come in slices, each released on its own:
     only an equation set on its own is a picture of it; and a drop cap drawn as a picture, which
     is a picture of its own before its paragraph, without the letter, as only text says what a
     letter is, and reading it would take OCR.
-- **Selecting a PDF's text with TalkBack** selects the page's text whole, as there are no handles
-  to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **Share and Open with, if it's seen:**
   - A book on a server is fetched for Share and Open with while the library waits, not as a job in
     Jobs, as it's wanted only while the user waits, and a job would wait behind long ones, such as

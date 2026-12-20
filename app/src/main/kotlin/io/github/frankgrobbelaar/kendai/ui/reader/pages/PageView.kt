@@ -146,13 +146,14 @@ internal fun PageView(
     val onHighlight by rememberUpdatedState(overlay.onHighlight)
     // How many times its laid-out size the page is shown: a zoomed spread is laid out at its own.
     val layer by rememberUpdatedState { width: Int -> zoomed() * base.width / width }
-    val selectText = stringResource(R.string.reader_select_text)
+    val choosing = choosingLabels()
     Box(
         modifier =
             modifier
                 .semantics { contentDescription = description }
+                .wordsByStep(page, overlay.selection, overlay.marks.selected, choosing)
                 .onGloballyPositioned { inView = it.inView() }
-                .selectableWords(page, overlay.selection, selectText, { marked }, { layer(it) }) {
+                .selectableWords(page, overlay.selection, { marked }, { layer(it) }) {
                     onHighlight(it)
                 }
                 .drawBehind {

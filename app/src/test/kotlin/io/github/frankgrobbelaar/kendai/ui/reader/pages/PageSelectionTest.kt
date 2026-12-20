@@ -59,7 +59,7 @@ class PageSelectionTest {
         val selection = selection()
 
         selection.selectWordAt(1, Offset(0.5f, 0.1f))
-        selection.selectPage(1)
+        selection.selectFirstSentence(1)
         selection.selectWordAt(2, Offset(0.5f, 0.1f))
         runCurrent()
 
@@ -92,14 +92,36 @@ class PageSelectionTest {
     }
 
     @Test
-    fun `TalkBack selects a page's text whole`() = runTest {
-        val selection = selection()
+    fun `TalkBack selects a page's first sentence, and steps a sentence or a line from there`() =
+        runTest {
+            val selection = selection()
 
-        selection.selectPage(0)
-        runCurrent()
+            selection.selectFirstSentence(0)
+            runCurrent()
 
-        assertEquals("Call me Ishmael. Some years ago.", selection.words?.text?.wordsOf(0..32))
-        assertEquals(0..32, selection.words?.range)
+            val words = checkNotNull(selection.words)
+            assertEquals(0..15, words.range)
+            val steps = selection.stepsIn(words.text)
+            // A sentence runs on over the end of a line, as reading aloud reads it.
+            assertEquals(listOf(0..15, 17..32), steps.sentences)
+            assertEquals(listOf(0..20, 23..32), steps.lines)
+            assertEquals(0..32, steps.whole)
+            assertEquals(17..32, steps.sentences.after(0..15))
+            assertEquals(23..32, steps.lines.after(0..15))
+            assertNull(steps.lines.before(0..15))
+            // The sentence before a line is the last that ends before it starts.
+            assertEquals(0..15, steps.sentences.before(23..32))
+            selection.choose(17..32)
+            assertEquals("Some years ago.", selection.words?.let { it.text.wordsOf(it.range) })
+        }
+
+    @Test
+    fun `a page whose text is only spaces has no steps`() {
+        val steps = WordSteps(" \r\n  ")
+
+        assertEquals(emptyList<IntRange>(), steps.sentences)
+        assertEquals(emptyList<IntRange>(), steps.lines)
+        assertNull(steps.whole)
     }
 
     @Test

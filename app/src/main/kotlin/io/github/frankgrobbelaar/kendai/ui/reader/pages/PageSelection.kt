@@ -31,9 +31,11 @@ internal enum class SelectionEnd {
 
 /**
  * Words selected on a PDF's pages, as on the design's reading-tools board: a long press selects the
- * word there, and each end's handle moves it a letter at a time. A page's [texts] are read for it
- * in [scope], and kept while words are selected on it; words are broken as [locale]'s language
- * breaks them. The menu over the words looks at them where their page is on the screen ([look]).
+ * word there, and each end's handle moves it a letter at a time. TalkBack, which has no handles to
+ * drag, selects a page's first sentence, and chooses the words from there a sentence or a line at a
+ * time ([choose], [WordSteps]). A page's [texts] are read for it in [scope], and kept while words
+ * are selected on it; words are broken as [locale]'s language breaks them. The menu over the words
+ * looks at them where their page is on the screen ([look]).
  */
 @Stable
 internal class PageSelection(
@@ -63,6 +65,9 @@ internal class PageSelection(
     /** How far the letter a dragged handle moves is from the finger, as shares of the page. */
     private var grip = Offset.Zero
 
+    /** The steps TalkBack chooses words by in the text it last chose them in. */
+    private var steps: Pair<DrawnText, WordSteps>? = null
+
     /** Where each page on the screen is, for the menu to find the words on the screen. */
     private val placed = mutableMapOf<Int, LayoutCoordinates>()
 
@@ -81,14 +86,23 @@ internal class PageSelection(
         }
     }
 
-    /** Selects all of [page]'s text, as TalkBack asks. */
-    fun selectPage(page: Int) {
-        select(page) { text ->
-            val first = text.text.indexOfFirst { !it.isWhitespace() }
-            val last = text.text.indexOfLast { !it.isWhitespace() }
-            (first..last).takeIf { first >= 0 }
-        }
+    /**
+     * Selects [page]'s first sentence, as TalkBack's long click does, for it to choose the words
+     * from there a sentence or a line at a time ([choose]).
+     */
+    fun selectFirstSentence(page: Int) {
+        select(page) { text -> stepsIn(text).sentences.firstOrNull() }
     }
+
+    /** Selects [range] of the text the words are selected in, as one of TalkBack's steps does. */
+    fun choose(range: IntRange) {
+        words = words?.copy(range = range)
+    }
+
+    /** The steps TalkBack chooses words by in [text], kept while they're chosen in it. */
+    fun stepsIn(text: DrawnText): WordSteps =
+        steps?.takeIf { it.first === text }?.second
+            ?: WordSteps(text.text).also { steps = text to it }
 
     /** Selects the [range] of [page]'s text that [choose] picks once it's read, if any. */
     private fun select(page: Int, choose: (DrawnText) -> IntRange?) {

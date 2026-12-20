@@ -18,8 +18,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import io.github.frankgrobbelaar.kendai.TapSides
@@ -201,26 +199,18 @@ internal suspend fun AwaitPointerEventScope.awaitOnlyFinger(id: PointerId): Poin
 
 /**
  * A PDF's [page] whose words can be selected, as [selection] has them: touches on it are for its
- * words ([wordTouches]), the menu finds them where the page is placed, and TalkBack's long click,
- * labelled [selectText], selects its text whole, as it has no handles to drag. A comic's page has
- * no [selection].
+ * words ([wordTouches]), and the menu finds them where the page is placed. TalkBack chooses them
+ * its own way ([wordsByStep]). A comic's page has no [selection].
  */
 internal fun Modifier.selectableWords(
     page: Int,
     selection: PageSelection?,
-    selectText: String,
     marks: () -> MarksOnPage,
     layer: (width: Int) -> Float,
     onHighlight: (id: String) -> Unit,
 ): Modifier {
     if (selection == null) return this
-    return semantics {
-            onLongClick(selectText) {
-                selection.selectPage(page)
-                true
-            }
-        }
-        .onPlaced { selection.placed(page, it) }
+    return onPlaced { selection.placed(page, it) }
         .wordTouches(page, selection, marks, layer, onHighlight)
 }
 
