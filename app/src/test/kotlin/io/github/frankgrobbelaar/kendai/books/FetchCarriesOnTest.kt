@@ -89,7 +89,8 @@ class FetchCarriesOnTest {
                 assertArrayEquals(bytes, it.file.readBytes())
             }
 
-            assertEquals(4L * MB, nas.read - read)
+            // The rest, and the 64 KB before it, read again to check they're still the file's.
+            assertEquals(4L * MB + OVERLAP, nas.read - read)
             assertEquals(emptyList<String>(), leftIn(left))
         }
 
@@ -113,10 +114,11 @@ class FetchCarriesOnTest {
     @Test
     fun `a fetch carried on into a file changed since, at the same size and time, starts again`() =
         runTest {
-            put("/Comics/Big.cbz", 20 * MB)
+            val old = put("/Comics/Big.cbz", 20 * MB)
             val left = endedWhileFetching("/Comics/Big.cbz", after = 17L * MB)
-            // Written again, as long as it was, and its time kept, as some tools keep it.
-            val bytes = Random(1).nextBytes(20 * MB).also { nas.put("/Comics/Big.cbz", it) }
+            // Its first bytes written again, its size and time kept, as some tools keep them.
+            val bytes = old.copyOf().also { Random(1).nextBytes(KB).copyInto(it) }
+            nas.put("/Comics/Big.cbz", bytes)
             val read = nas.read
 
             val next = fetched(left).apply { clearLeftovers() }
@@ -124,8 +126,33 @@ class FetchCarriesOnTest {
                 assertArrayEquals(bytes, it.file.readBytes())
             }
 
-            // The rest, then the whole of it again.
-            assertEquals(24L * MB, nas.read - read)
+            // What it checked, the rest, then the whole of it again.
+            assertEquals(OVERLAP + 24L * MB, nas.read - read)
+            assertEquals(emptyList<String>(), leftIn(left))
+        }
+
+    @Test
+    fun `a fetch carried on into a file rewritten at the same size and time starts again at once`() =
+        runTest {
+            val old = put("/Comics/Big.cbz", 20 * MB)
+            val left = endedWhileFetching("/Comics/Big.cbz", after = 17L * MB)
+            // Written again, as long as it was, and its time kept, but for what its fingerprint
+            // reads: only the bytes before where it stopped tell.
+            val bytes = Random(1).nextBytes(20 * MB)
+            for (sample in Fingerprint.offsetsOf(bytes.size.toLong()).map(Long::toInt)) {
+                old.copyInto(bytes, sample, sample, sample + SAMPLE)
+            }
+            nas.put("/Comics/Big.cbz", bytes)
+            assertEquals(fingerprintOf(old), fingerprintOf(bytes))
+            val read = nas.read
+
+            val next = fetched(left).apply { clearLeftovers() }
+            next.fetch("server:nas/Comics/Big.cbz", known = fingerprintOf(old)).use {
+                assertArrayEquals(bytes, it.file.readBytes())
+            }
+
+            // What it checked, then the whole of it.
+            assertEquals(OVERLAP + 20L * MB, nas.read - read)
             assertEquals(emptyList<String>(), leftIn(left))
         }
 
@@ -158,7 +185,8 @@ class FetchCarriesOnTest {
                 assertArrayEquals(bytes, it.file.readBytes())
             }
 
-            assertEquals(3L * MB, nas.read - read)
+            // The rest, and the 64 KB before it, read again to check they're still the file's.
+            assertEquals(3L * MB + OVERLAP, nas.read - read)
         }
 
     @Test
@@ -177,6 +205,13 @@ class FetchCarriesOnTest {
     }
 
     private companion object {
-        const val MB = 1024 * 1024
+        const val KB = 1024
+        const val MB = 1024 * KB
+
+        /** How much a fetch carried on reads again of what it had. */
+        const val OVERLAP = 64L * KB
+
+        /** How much of a file each of its fingerprint's samples reads. */
+        const val SAMPLE = 64 * KB
     }
 }

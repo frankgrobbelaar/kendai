@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.files.cutToBytes
 import io.github.frankgrobbelaar.kendai.files.extensionOf
 import io.github.frankgrobbelaar.kendai.files.nameOf
+import io.github.frankgrobbelaar.kendai.files.readFully
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.Closeable
 import java.io.EOFException
@@ -571,9 +572,9 @@ class FetchedBooks(
 
     /**
      * Copies the book at [location] into [partial] once, from [from] on if that's still the file's,
-     * and keeps it: the copy, and where it started. It's read from [cachedCopy], if there's one
-     * that still opens, rather than from its server. One kept [onlyWanted] isn't kept once it isn't
-     * [wanted], even whole.
+     * as far as the bytes before it tell ([endsAlike]), and keeps it: the copy, and where it
+     * started. It's read from [cachedCopy], if there's one that still opens, rather than from its
+     * server. One kept [onlyWanted] isn't kept once it isn't [wanted], even whole.
      */
     private suspend fun copyOnce(
         location: String,
@@ -588,7 +589,8 @@ class FetchedBooks(
         val fromCache = cachedCopy?.let(::sourceOrNull)
         val source = fromCache ?: files.open(location)
         val size = source.size
-        val start = if (from in 1..size && partial.length() == size) from else 0
+        val carriesOn = from in 1..size && partial.length() == size
+        val start = if (carriesOn && endsAlike(source, partial, from)) from else 0
         val fetch = Fetch(location, source, start, wanted)
         // No server's asked for a copy from the cache's, so any trouble is the phone's.
         if (fromCache == null) fetch.use { it.into(partial, progress, synced) }
@@ -599,6 +601,20 @@ class FetchedBooks(
             throw CancellationException("Nothing's waiting for $location")
         }
         return onPhone(size) { keep(partial, fitted(nameOf(location))) } to start
+    }
+
+    /**
+     * Whether the [OVERLAP] bytes before [at] in [partial] are still the file's that [source]
+     * reads. A file rewritten since at the same size and time, as some tools and SFTP's whole
+     * seconds leave one, mostly isn't, even where no fingerprint looks, so one carried on from
+     * there starts again rather than making a book of two.
+     */
+    private fun endsAlike(source: Source, partial: File, at: Long): Boolean {
+        val length = minOf(OVERLAP.toLong(), at).toInt()
+        val there = ByteArray(length).also { source.readFully(at - length, it) }
+        val here = ByteArray(length)
+        FileSource(partial).use { it.readFully(at - length, here) }
+        return there.contentEquals(here)
     }
 
     /**
@@ -936,6 +952,9 @@ class FetchedBooks(
 
         /** How much is written between syncs: what a download stopped by force fetches again. */
         const val SYNC_EVERY = 16L * 1024 * 1024
+
+        /** How much of what a fetch had is read again from its file as it carries on: 64 KB. */
+        const val OVERLAP = 64 * 1024
 
         const val PARTIAL = ".partial"
 

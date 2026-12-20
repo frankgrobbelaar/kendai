@@ -95,7 +95,8 @@ class DownloadsCarriedOnTest {
 
         assertEquals(firstRead, synced)
         copy.use { assertArrayEquals(bytes, it.file.readBytes()) }
-        assertEquals(bytes.size.toLong(), nas.read)
+        // Nothing read twice, but the 64 KB before where it carried on, to check they're the same.
+        assertEquals(bytes.size + OVERLAP, nas.read)
         assertFalse(partial.exists())
         assertEquals(setOf(copy.fingerprint), fetched.fingerprints.value)
     }
@@ -164,8 +165,40 @@ class DownloadsCarriedOnTest {
             assertEquals(setOf(copy.fingerprint), fetched.fingerprints.value)
         }
 
+    @Test
+    fun `a download carried on into a file rewritten at the same size and time starts again`() =
+        runTest {
+            val before = put("/Books/Little Nemo.cbz", 3 * MB)
+            val partial = File(temporary.newFolder("job"), "1.partial")
+            val fetched = fetched()
+            val synced = stopped(fetched, "/Books/Little Nemo.cbz", before, partial)
+            // Written again, as cp -p leaves a file, its size and time kept, but for what its
+            // fingerprint reads: only the bytes before where it stopped tell.
+            val after = Random(2).nextBytes(before.size)
+            for (sample in Fingerprint.offsetsOf(after.size.toLong()).map(Long::toInt)) {
+                before.copyInto(after, sample, sample, sample + SAMPLE)
+            }
+            nas.put("/Books/Little Nemo.cbz", after)
+            assertEquals(fingerprintOf(before), fingerprintOf(after))
+
+            fetched
+                .download(
+                    "server:nas/Books/Little Nemo.cbz",
+                    partial,
+                    from = synced,
+                    fingerprint = fingerprintOf(before),
+                )
+                .use { assertArrayEquals(after, it.file.readBytes()) }
+        }
+
     private companion object {
         const val MB = 1024 * 1024
+
+        /** How much a download carried on reads again of what it had. */
+        const val OVERLAP = 64L * 1024
+
+        /** How much of a file each of its fingerprint's samples reads. */
+        const val SAMPLE = 64 * 1024
 
         /** A byte of a 3 MB file that none of its fingerprint's samples reads. */
         const val UNSAMPLED = 500_000

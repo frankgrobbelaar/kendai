@@ -653,7 +653,8 @@ class JobsTest {
         advanceUntilIdle()
 
         assertEquals(Job.Status.Saved, after.job(id).status)
-        assertEquals(3L * MB, nas.read)
+        // Nothing read twice, but the 64 KB before where it carried on, to check they're the same.
+        assertEquals(3L * MB + OVERLAP, nas.read)
         assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
     }
 
@@ -700,7 +701,7 @@ class JobsTest {
             advanceUntilIdle()
 
             assertEquals(Job.Status.Saved, after.job(id).status)
-            assertEquals(3L * MB, nas.read)
+            assertEquals(3L * MB + OVERLAP, nas.read)
             assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
         }
 
@@ -721,7 +722,7 @@ class JobsTest {
         advanceUntilIdle()
 
         assertEquals(Job.Status.Saved, jobs.job(id).status)
-        assertEquals(2L * MB, nas.read - before)
+        assertEquals(2L * MB + OVERLAP, nas.read - before)
         assertEquals(setOf(nemo.fingerprint), offline.fingerprints.value)
     }
 
@@ -809,6 +810,9 @@ class JobsTest {
     private companion object {
         const val DAY = 24 * 60 * 60 * 1000L
         const val MB = 1024 * 1024
+
+        /** How much a download carried on reads again of what it had: 64 KB. */
+        const val OVERLAP = 64 * 1024
     }
 }
 

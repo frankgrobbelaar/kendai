@@ -154,8 +154,8 @@ class KeepOfflineStopsTest {
         advanceUntilIdle()
 
         assertEquals(Job.Status.Saved, jobs.job(id).status)
-        // Kokoro whole, then only what Little Nemo had left.
-        assertEquals(3L * MB, nas.read - before)
+        // Kokoro whole, then only what Little Nemo had left, and the 64 KB before it, to check.
+        assertEquals(3L * MB + 64 * 1024, nas.read - before)
         assertEquals(setOf(kokoro.fingerprint, nemo.fingerprint), offline.fingerprints.value)
         assertEquals(emptyMap<String, Long>(), jobs.job(id).partlyDownloaded)
     }

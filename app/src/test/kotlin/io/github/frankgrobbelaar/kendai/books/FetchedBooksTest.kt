@@ -460,8 +460,8 @@ class FetchedBooksTest {
                     fingerprint = fingerprintOf(kokoro),
                 )
                 .use { assertArrayEquals(kokoro, it.file.readBytes()) }
-            // Kept as it carried on, reading none of it again.
-            assertEquals(2L * MB, nas.read)
+            // Kept as it carried on, reading none of it again but the 64 KB it checks.
+            assertEquals(2L * MB + 64 * 1024, nas.read)
         }
 
     @Test

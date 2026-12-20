@@ -60,7 +60,11 @@ second `FetchedBooks`), until the user frees its room.
   answer would be long coming.
   One carried on whose copy doesn't end as the book the library knows began as another file,
   changed since at the same size and time, as SFTP's times are whole seconds and a FAT share's two,
-  so it starts once more from the start, as a download does.
+  so it starts once more from the start, as a download does. Before either carries on, the 64 KB
+  before where it does are read again from the file and compared with what it had
+  (`FetchedBooks.endsAlike`): a file rewritten at the same size and time, as `cp -p` and `rsync -t`
+  leave one, mostly differs there even where no fingerprint looks, so it starts again rather than
+  making a book of two.
   Anything else a run Android stopped left is cleared at the next start, which leaves what's under
   way alone, and what's left to carry on from goes first when room's needed.
 - **Fast:** the file is read through as a stream (`Source.inputStream`), each of its bytes asked
