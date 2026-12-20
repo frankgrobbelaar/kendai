@@ -605,7 +605,12 @@ Tablets and e-ink come in slices, each released on its own:
 - **A book read aloud, after a jump while it plays,** can be taken back, rarely, to the sentence
   after the one it was reading, until it has read the first sentence where it jumped: Readium's
   speech reader can say the sentence it read on to after the jump is made. A PDF tells that one
-  apart by the turn in each sentence's id, which a book's own pages don't have. Polish.
+  apart by the turn in each sentence's id, which a book's own pages don't have. Readium 3.4.0's
+  speech reader starts the first sentence where it's sent without taking it as its own
+  (`TtsPlayer`'s `resetContext` leaves its utterance as it was), so until that sentence ends it
+  says the one before, then the second sentence there; marking the first itself, here and after a
+  jump while paused, would mean kendai splitting the text where it jumped as the speech reader
+  does, with its own `sentencesIn` over Readium's content iterator. Polish.
 - **The small things from 0.39.0's and 0.39.1's reviews.** Choose folders lists the folder that's
   open, and asks what identifies it, besides the four things at once it asks a server while it
   counts, so a server can be asked up to six things at once. Two jobs that end within 0.2 s of each
