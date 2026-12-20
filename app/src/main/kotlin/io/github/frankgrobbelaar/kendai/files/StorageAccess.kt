@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.core.net.toUri
@@ -19,6 +20,22 @@ val DeviceStorageAccess = StorageAccess { Environment.isExternalStorageManager()
 
 /** The top of the device's shared storage, where suggested folders are looked for. */
 fun deviceStorageRoot(): String = Environment.getExternalStorageDirectory().path
+
+/** One of the device's storage volumes, as Android names it, as "SD card", and where it is. */
+data class DeviceVolume(val name: String, val path: String)
+
+/**
+ * The device's storage volumes mounted now, each as Android names it: its own storage first, then
+ * any SD card or USB drive.
+ */
+fun deviceVolumes(context: Context): List<DeviceVolume> =
+    context
+        .getSystemService(StorageManager::class.java)
+        .storageVolumes
+        .sortedByDescending { it.isPrimary }
+        .mapNotNull { volume ->
+            volume.directory?.let { DeviceVolume(volume.getDescription(context), it.path) }
+        }
 
 /** Opens Android's All files access setting: kendai's own page, or the list where it's missing. */
 fun openAllFilesAccess(context: Context) {

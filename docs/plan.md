@@ -357,9 +357,9 @@ Tablets and e-ink come in slices, each released on its own:
   Georgia11's `7MMF'` and `.JMML.`, are read aloud with a guide, as they look like codes, and a code
   lost is worse than a banner read aloud. Decided on 2026-12-20.
 - **Choosing the device's folders, the rest:**
-  - The top of the storage itself isn't offered, as kendai names a library folder by its own name,
-    and the top's is a number, as 0: offering it means naming it after the device wherever a
-    folder's named.
+  - The top of the storage itself isn't offered, nor an SD card's, as kendai names a library
+    folder by its own name, and the top's is a number, as 0: offering it means naming it after the
+    device wherever a folder's named.
   - In the first run, the chooser opened again doesn't tick what the first run has ticked, and the
     first run keeps only its step through kendai being closed behind its back, so what's chosen in
     it, and left out, is chosen again, as its ticks are. Polish.
@@ -597,7 +597,8 @@ Tablets and e-ink come in slices, each released on its own:
     the formats it writes, where the board says "and comics".
   - Choosing the device's folders, from the first run's Add another folder and Settings › Library
     folders: the server's chooser in the device's words, "Choose folders on this phone", its path
-    from Device, and its failures shown with a folder rather than a server.
+    from Device, and its failures shown with a folder rather than a server; on a phone with an SD
+    card, each of its storages first, named as Android names them, to open but not to choose.
 - **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
   the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
   out why.

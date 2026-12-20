@@ -39,6 +39,9 @@ class FirstRunViewModelTest {
     @get:Rule val main = MainDispatcherRule()
     @get:Rule val folder = TemporaryFolder()
 
+    /** Somewhere else on the device to choose a folder from, such as an SD card. */
+    @get:Rule val card = TemporaryFolder()
+
     private lateinit var database: LibraryDatabase
     private var granted = false
     private lateinit var library: Library
@@ -128,6 +131,29 @@ class FirstRunViewModelTest {
             choices,
         )
     }
+
+    @Test
+    fun `a folder chosen elsewhere, as on an SD card, joins the choices ticked, and is added`() =
+        runTest {
+            granted = true
+            val comics = File(card.root, "Comics").apply { mkdirs() }
+            Samples.text(File(comics, "Nemo.cbz"), "not really a comic")
+            val chosen = comics.toPath().invariantSeparatorsPathString
+            val firstRun = firstRun()
+            firstRun.start()
+            firstRun.state.first { it.choices != null }
+
+            firstRun.chose(FolderChanges(added = setOf(chosen)))
+
+            val state = firstRun.state.first { it.ticked == 2 }
+            assertEquals(
+                FolderChoice(chosen, "Comics", BookCount(1, BookKind.Comic), ticked = true),
+                state.choices?.last(),
+            )
+            firstRun.add()
+            firstRun.state.first { it.progress.done }
+            assertEquals(listOf("$root/Books", chosen).sorted(), library.folders.first().sorted())
+        }
 
     @Test
     fun `adds the ticked folders, then finds their books`() = runTest {

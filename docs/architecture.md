@@ -1718,8 +1718,12 @@ second `FetchedBooks`), until the user frees its room.
   starts at the top of the storage, leaving out its Android folder, as the library doesn't look
   there, and the top's own books, as kendai names a folder by its own name and the top's is a
   number, as 0; it says a folder's gone, kept from kendai or unreadable in the device's words
-  (`ChooseFoldersUiState.onDevice`). The first run's Add another folder opens it in the first run's
-  place, its ViewModel kept in a store of its own that goes as it closes
+  (`ChooseFoldersUiState.onDevice`). A device with more storage than its own, as an SD card, starts
+  above them, with each storage to open, named as Android names it (`deviceVolumes`, from
+  `StorageManager`), counted but not chosen whole, as for the main storage's top; Up from one's top
+  goes back to them, and each one's Android folder is left out, and a folder kept open on a card
+  taken out since opens the top instead. The first run's Add another folder opens it in the first
+  run's place, its ViewModel kept in a store of its own that goes as it closes
   (`rememberViewModelStoreOwner`), and saving hands what's chosen to the first run
   (`ChooseFoldersViewModel.arrange`), which ticks each among its folders, counted without the
   folders left out inside it, and leaves those out as it adds them (`Library.addFolders`). The

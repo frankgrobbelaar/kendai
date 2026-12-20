@@ -91,6 +91,7 @@ What changed in each version of kendai, newest first, in plain words. A release 
   a line a pixel wide.
 - Folders on the phone are chosen in kendai, as a server's are, from the first run's Add another
   folder and Settings › Library folders, so Download can be added, and folders inside one left out.
+  A phone with an SD card starts with each of its storages, named as Android names them.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
   sliding it across; a page zoomed in still pans, and a drag up or down never turns it.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,

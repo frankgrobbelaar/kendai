@@ -14,12 +14,16 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.SavedStateHandle
 import io.github.frankgrobbelaar.kendai.TestKendaiApplication
+import io.github.frankgrobbelaar.kendai.files.DeviceVolume
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import io.github.frankgrobbelaar.kendai.ui.waitForText
 import java.io.File
+import java.nio.file.Files
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -251,6 +255,82 @@ class ChooseFoldersScreenTest {
 
         compose.waitForText("This folder isn't on this phone any more.")
         compose.onNodeWithText("Device › Books").assertExists()
+    }
+
+    @Test
+    fun `a device with an SD card offers each storage at the top, named as Android names it`() {
+        val card = Files.createTempDirectory("kendai-card").invariantSeparatorsPathString
+        File(card, "Comics").mkdirs()
+        File(card, "Comics/Nemo.cbz").writeBytes(byteArrayOf(1))
+        File(card, "Android/data").mkdirs()
+        File(card, "Android/data/Typee.epub").writeBytes(byteArrayOf(2))
+        File(app.root, "Books").mkdirs()
+        File(app.root, "Books/Kokoro.epub").writeBytes(byteArrayOf(3))
+        showDevice(
+            listOf(DeviceVolume("Internal shared storage", app.root), DeviceVolume("SD card", card))
+        )
+
+        compose.waitForText("SD card")
+        compose.onNodeWithText("Internal shared storage").assertExists()
+        compose.onNodeWithText("2 folders").assertExists()
+        // Opened, but not chosen whole, as kendai couldn't name a storage's top.
+        compose.waitForText("1 book")
+        compose.onNodeWithContentDescription("Choose SD card").assertDoesNotExist()
+        compose.onNodeWithText("SD card").performClick()
+        waitForTick("Choose Comics")
+        compose.onNodeWithText("Device › SD card").assertExists()
+        // Nor is the card's Android folder offered, as Android keeps apps' own folders there too.
+        compose.onNodeWithText("Android").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Choose Comics").performClick()
+
+        // Back goes up from the card's top to the storages, then leaves.
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForText("Internal shared storage")
+        assertFalse(left)
+        compose.onNodeWithText("Add 1 folder").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.waitForIdle()
+            added
+        }
+        val folders = runBlocking { app.container.library.folders.first() }
+        assertEquals(listOf("$card/Comics"), folders)
+    }
+
+    @Test
+    fun `a folder on an SD card taken out since isn't opened again, but the top is`() {
+        File(app.root, "Books").mkdirs()
+        File(app.root, "Books/Kokoro.epub").writeBytes(byteArrayOf(1))
+
+        showDevice(saved = SavedStateHandle(mapOf("folder" to "/storage/1234-5678/Comics")))
+
+        waitForTick("Choose Books")
+        compose.onNodeWithText("This folder isn't on this phone any more.").assertDoesNotExist()
+    }
+
+    /** The device's chooser, with its storage [volumes], opened where [saved] says. */
+    private fun showDevice(
+        volumes: List<DeviceVolume> = emptyList(),
+        saved: SavedStateHandle = SavedStateHandle(),
+    ) {
+        val chooser =
+            ChooseFoldersViewModel(
+                serverId = null,
+                servers = app.container.servers,
+                files = app.container.locations,
+                library = app.container.library,
+                saved = saved,
+                volumes = volumes,
+            )
+        compose.setContent {
+            KendaiTheme {
+                ChooseFoldersRoute(
+                    serverId = null,
+                    onFinish = { added = true },
+                    onBack = { left = true },
+                    viewModel = chooser,
+                )
+            }
+        }
     }
 
     /** Waits for the tick described as [choose], shown once its folder's books are counted. */

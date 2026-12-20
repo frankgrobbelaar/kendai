@@ -305,7 +305,8 @@ private fun Choice(
     ) {
         val decided = state.decidedInside(choice.location)
         val books = holding is Holding.Books && holding.count.books > 0
-        if (books || decided || choice.location in state.held) {
+        val tickable = books || decided || choice.location in state.held
+        if (choice.choosable && tickable) {
             val choose = stringResource(R.string.choose_tick, name)
             // TalkBack says why a tick is as it is, where the tick alone doesn't.
             val why = state.whyOf(choice.location)?.let { said(it) }
