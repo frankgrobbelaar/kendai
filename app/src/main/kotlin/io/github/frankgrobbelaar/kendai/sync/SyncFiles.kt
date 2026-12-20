@@ -203,7 +203,10 @@ internal data class DevicesFile(
 /**
  * The [device] with that sync id, as it said [at] then, which it says again as it syncs once a day
  * has passed: called [name], and the [kind] of device it is, in words ([DeviceKind.word]), so a
- * kind only a newer kendai knows is only not known.
+ * kind only a newer kendai knows is only not known. One the user forgot on another device is said a
+ * moment after it last said itself, with the kind [FORGOTTEN]: an older kendai, knowing no such
+ * kind, still lists it, as one whose kind it doesn't know, and keeps it as it is as it writes the
+ * file, as it would a field of its own.
  */
 @Serializable
 internal data class SyncedDevice(
@@ -211,7 +214,14 @@ internal data class SyncedDevice(
     override val at: Long,
     val name: String,
     val kind: String,
-) : Stamped
+) : Stamped {
+    /** Whether the user forgot it, so it's listed no more till it says itself again. */
+    val forgotten: Boolean
+        get() = kind == FORGOTTEN
+}
+
+/** The kind a device the user forgot is said to be ([SyncedDevice.forgotten]). */
+internal const val FORGOTTEN = "forgotten"
 
 /** What reading a sync file found. */
 internal sealed interface Read<out T> {

@@ -47,6 +47,8 @@ data class SyncState(
      * synced in the last 30 days, by this device's clock. None while sync is off.
      */
     val devices: List<UserDevice> = emptyList(),
+    /** The others of [devices], by name, with their sync ids, to forget one. */
+    val others: List<OtherDevice> = emptyList(),
 )
 
 /** A sync that has taken [done] of [total] books. */
@@ -168,7 +170,15 @@ class Sync(
                 SyncState(folder, lastSynced, syncing, problem = problem, ahead = ahead)
             }
             .combine(settings.others) { state, others ->
-                state.copy(devices = if (state.folder == null) emptyList() else devicesOf(others))
+                if (state.folder == null) {
+                    state
+                } else {
+                    val listed = listed(others)
+                    state.copy(
+                        devices = listOf(thisDevice()) + listed.map { it.device },
+                        others = listed,
+                    )
+                }
             }
             .combine(progress) { state, shown -> state.copy(progress = shown) }
             .combine(retry) { state, next -> state.copy(retryAt = next?.at) }
@@ -245,18 +255,27 @@ class Sync(
         }
 
     /**
-     * This device, then the [others] that have synced in the last 30 days by its clock, by name. A
-     * device that has stopped syncing, as one given away or reset has, drops out of the list, but
-     * not out of the folder: were devices taken out there, one whose clock is far ahead would take
-     * the rest out.
+     * Forgets the device with the sync id [device], as one reset, reinstalled or given away, which
+     * would be listed till 30 days after it last synced: it's listed no more here, nor on the
+     * others once they've synced, but comes back if it syncs again.
      */
-    private fun devicesOf(others: List<SyncedDevice>): List<UserDevice> {
+    suspend fun forget(device: String) {
+        settings.forget(device)
+        syncSoon()
+    }
+
+    /**
+     * The [others] that have synced in the last 30 days by this device's clock, by name. A device
+     * that has stopped syncing, as one given away or reset has, drops out of the list, but not out
+     * of the folder: were devices taken out there, one whose clock is far ahead would take the rest
+     * out. One can be forgotten sooner ([forget]).
+     */
+    private fun listed(others: List<SyncedDevice>): List<OtherDevice> {
         val since = clock() - SEEN_WITHIN
-        return listOf(thisDevice()) +
-            others
-                .filter { it.at >= since }
-                .map { UserDevice(it.name, DeviceKind.of(it.kind)) }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        return others
+            .filter { it.at >= since }
+            .map { OtherDevice(it.device, UserDevice(it.name, DeviceKind.of(it.kind)), it.at) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.device.name })
     }
 
     /** Stops the sync running, and syncs through [folder] from now on, if any. */

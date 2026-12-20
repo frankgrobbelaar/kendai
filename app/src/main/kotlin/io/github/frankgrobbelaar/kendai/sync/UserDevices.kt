@@ -24,6 +24,12 @@ enum class DeviceKind(val word: String) {
 data class UserDevice(val name: String, val kind: DeviceKind?)
 
 /**
+ * Another of the user's devices that syncs through the folder: its sync [id], what it said it is
+ * ([device]), and when it last said so, by its clock ([seen]), as it does once a day as it syncs.
+ */
+data class OtherDevice(val id: String, val device: UserDevice, val seen: Long)
+
+/**
  * Where another of the user's devices left a book, as sync brought it: Readium's [locator] for the
  * place, as JSON, when it was kept there ([savedAt]), and the [device] it was left on, as it last
  * said it is, if it has; [alike] if that's the same kind of device as this one.

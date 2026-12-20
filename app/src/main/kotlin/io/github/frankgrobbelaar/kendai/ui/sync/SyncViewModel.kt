@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.files.serverPathOf
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.sync.OtherDevice
 import io.github.frankgrobbelaar.kendai.sync.Sync
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.SyncProgress
@@ -76,6 +77,8 @@ data class SyncUiState(
      * lately, by name.
      */
     val devices: List<UserDevice> = emptyList(),
+    /** The others of [devices], to forget one. */
+    val others: List<OtherDevice> = emptyList(),
 )
 
 /** Settings › Sync: the folder sync goes through, how it's going, Sync now and Stop syncing. */
@@ -95,6 +98,7 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
                     retryAt = sync.retryAt,
                     ahead = sync.ahead || said,
                     devices = sync.devices,
+                    others = sync.others,
                 )
             }
             .stateIn(
@@ -105,6 +109,11 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
 
     fun syncNow() {
         sync.syncSoon()
+    }
+
+    /** Forgets the device with the sync id [device], as one reset, reinstalled or given away. */
+    fun forget(device: String) {
+        viewModelScope.launch { sync.forget(device) }
     }
 
     /** Stops syncing: what's on this device stays, and so does what's in the folder. */

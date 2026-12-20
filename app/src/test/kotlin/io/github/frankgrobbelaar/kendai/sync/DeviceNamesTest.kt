@@ -182,6 +182,52 @@ class DeviceNamesTest {
         }
 
     @Test
+    fun `a device forgotten is listed no more, on any device, but comes back if it syncs again`() =
+        runTest {
+            val phone = device("phone", "Galaxy S24")
+            val tablet = device("tablet", "Galaxy Tab")
+            // A phone reinstalled, under its new id, and its old one.
+            val before = device("before", "Pixel 7")
+            val pixel = device("pixel", "Pixel 7")
+            before.syncs()
+            pixel.syncs()
+            tablet.syncs()
+            phone.syncs()
+            assertEquals(
+                listOf("tablet", "before", "pixel"),
+                phone.sync.state.first().others.map { it.id },
+            )
+
+            phone.sync.forget("before")
+            phone.syncs()
+            tablet.syncs()
+
+            assertEquals(
+                listOf("Galaxy S24", "Galaxy Tab", "Pixel 7"),
+                phone.sync.state.first().devices.map { it.name },
+            )
+            assertEquals(
+                listOf("Galaxy Tab", "Galaxy S24", "Pixel 7"),
+                tablet.sync.state.first().devices.map { it.name },
+            )
+            // Said in words an older kendai reads, and writes again, as they are.
+            assertEquals(
+                SyncedDevice("before", 1_001L, "Pixel 7", "forgotten"),
+                synced.devicesThere().devices.single { it.device == "before" },
+            )
+
+            // It still syncs, after all: it takes that it was forgotten, and says itself again.
+            before.syncs()
+            before.syncs()
+            phone.syncs()
+
+            assertEquals(
+                listOf("tablet", "before", "pixel"),
+                phone.sync.state.first().others.map { it.id },
+            )
+        }
+
+    @Test
     fun `another folder starts with this device alone, and none are listed once sync stops`() =
         runTest {
             val phone = device("phone", "Galaxy S24")

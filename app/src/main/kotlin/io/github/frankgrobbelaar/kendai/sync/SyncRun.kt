@@ -357,9 +357,10 @@ internal class SyncRun(
 
         override suspend fun keep(local: LocalData, file: DevicesFile) = local.keep(file)
 
-        // This device alone says what it is.
+        // This device alone says what it is, but that another forgot it, which the next sync
+        // has it say itself again, as it still syncs.
         override fun fromElsewhere(file: DevicesFile, me: String) =
-            file.copy(devices = file.devices.filterNot { it.device == me })
+            file.copy(devices = file.devices.filterNot { it.device == me && !it.forgotten })
     }
 
     private companion object {

@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,15 +55,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.sync.DeviceKind
+import io.github.frankgrobbelaar.kendai.sync.OtherDevice
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
+import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiIcons
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Menu
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
+import io.github.frankgrobbelaar.kendai.ui.kit.RadioRow
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
 import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
@@ -89,6 +93,7 @@ internal fun SyncRoute(
                 onChoose = onChoose,
                 onAddServer = onAddServer,
                 onSyncNow = viewModel::syncNow,
+                onForget = viewModel::forget,
                 onStop = viewModel::stop,
                 onAheadShow = viewModel::saidAhead,
             ),
@@ -99,8 +104,8 @@ internal fun SyncRoute(
 /**
  * What Sync lets you do: leave ([onBack]), choose a folder on a server ([onChoose]), opening at the
  * one sync goes through if it's on that server, add a server when there's none ([onAddServer]),
- * sync ([onSyncNow]) and stop syncing ([onStop]); and what it shows: that a sync brought in changes
- * dated far ahead ([onAheadShow]).
+ * sync ([onSyncNow]), forget another device, by its sync id ([onForget]), and stop syncing
+ * ([onStop]); and what it shows: that a sync brought in changes dated far ahead ([onAheadShow]).
  */
 @Immutable
 class SyncActions(
@@ -108,23 +113,32 @@ class SyncActions(
     val onChoose: (serverId: String, folder: String?) -> Unit = { _, _ -> },
     val onAddServer: () -> Unit = {},
     val onSyncNow: () -> Unit = {},
+    val onForget: (device: String) -> Unit = {},
     val onStop: () -> Unit = {},
     val onAheadShow: () -> Unit = {},
 )
 
 /**
  * Settings › Sync, as on the design's board: what's kept in step, the server and the folder on it
- * that sync goes through, how it last went, and Sync now; More stops syncing. With no servers, it
- * offers to add one.
+ * that sync goes through, how it last went, and Sync now; More forgets another device and stops
+ * syncing. With no servers, it offers to add one.
  */
 @Composable
 fun SyncScreen(state: SyncUiState, actions: SyncActions, modifier: Modifier = Modifier) {
     val servers = state.servers
+    var forgetting by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
             title = stringResource(R.string.sync_title),
             onBack = actions.onBack,
-            actions = { if (state.folder != null) SyncMenu(onStop = actions.onStop) },
+            actions = {
+                if (state.folder != null) {
+                    SyncMenu(
+                        onForget = { forgetting = true }.takeIf { state.others.isNotEmpty() },
+                        onStop = actions.onStop,
+                    )
+                }
+            },
         )
         when {
             // Nothing until the servers are read, so it doesn't offer to add one while they are.
@@ -143,6 +157,16 @@ fun SyncScreen(state: SyncUiState, actions: SyncActions, modifier: Modifier = Mo
                 )
             else -> Settings(state, servers, actions, Modifier.weight(1f))
         }
+    }
+    if (forgetting && state.others.isNotEmpty()) {
+        ForgetDialog(
+            devices = state.others,
+            onForget = {
+                forgetting = false
+                actions.onForget(it)
+            },
+            onCancel = { forgetting = false },
+        )
     }
 }
 
@@ -472,15 +496,24 @@ private fun Problem(
     }
 }
 
-/** More, while syncing is on: Stop syncing. */
+/** More, while syncing is on: Forget a device, while there's another listed, and Stop syncing. */
 @Composable
-private fun SyncMenu(onStop: () -> Unit, modifier: Modifier = Modifier) {
+private fun SyncMenu(onForget: (() -> Unit)?, onStop: () -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton(onClick = { open = true }) {
             Icon(KendaiIcons.More, contentDescription = stringResource(R.string.more_options))
         }
         Menu(expanded = open, onDismissRequest = { open = false }) {
+            if (onForget != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sync_forget_device)) },
+                    onClick = {
+                        open = false
+                        onForget()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sync_stop)) },
                 onClick = {
@@ -488,6 +521,52 @@ private fun SyncMenu(onStop: () -> Unit, modifier: Modifier = Modifier) {
                     onStop()
                 },
             )
+        }
+    }
+}
+
+/**
+ * Which of the other [devices] to forget, as one reset, reinstalled or given away: each by its name
+ * and when it last synced, so two by one name, as a device reinstalled and what it was before, are
+ * told apart.
+ */
+@Composable
+private fun ForgetDialog(
+    devices: List<OtherDevice>,
+    onForget: (device: String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val now = remember { System.currentTimeMillis() }
+    KendaiDialog(
+        title = stringResource(R.string.sync_forget_title),
+        onDismiss = onCancel,
+        buttons = {
+            LinkButton(text = stringResource(R.string.cancel), onClick = onCancel)
+            InkButton(
+                text = stringResource(R.string.sync_forget),
+                onClick = { chosen?.let(onForget) },
+                enabled = chosen != null,
+            )
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.sync_forget_body),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Column {
+            devices.forEach { device ->
+                RadioRow(
+                    label =
+                        stringResource(
+                            R.string.sync_forget_which,
+                            device.device.name,
+                            agoOf(device.seen, now),
+                        ),
+                    selected = device.id == chosen,
+                    onClick = { chosen = device.id },
+                )
+            }
         }
     }
 }

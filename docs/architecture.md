@@ -2030,7 +2030,15 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   back leaves what it said till the clock catches up. No device is ever taken out of the file, as
   one whose clock is far ahead would take out the rest; Settings › Sync lists this device, then by
   name those that have synced in the last 30 days by its clock, and counts them; a book read further
-  on another device names it however long ago that last synced. The file is kept with sync's
+  on another device names it however long ago that last synced, unless it was forgotten. More ›
+  Forget a device takes one off the list sooner, as one reset, reinstalled or given away
+  (`Sync.forget`): it's said again a moment after it last said itself, with the kind `forgotten`,
+  which the others take as they take any newer word of a device, and list it no more. An older
+  kendai, knowing no such kind, still lists it, as one whose kind it doesn't know, and writes it
+  again as it is. A device forgotten that still syncs takes that from the file, though it takes
+  nothing else said of it there, and says itself again at its next sync, so it's back; and all the
+  devices' syncs keep what they make of the file with what they kept, so one forgotten as a sync
+  runs stays forgotten. A device reinstalled isn't told from a new one by itself. The file is kept with sync's
   settings (`SyncSettings`), and forgotten when sync moves to another folder or stops, as the
   devices that sync through one folder needn't through another; kept so it can't be read, it's none,
   as every reader asks, till the next sync keeps it again. Kendai 0.30 knew no such file, so it

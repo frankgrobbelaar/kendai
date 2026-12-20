@@ -145,6 +145,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   minutes later, then a little later each time, up to an hour apart. Settings › Sync says when the
   next try is. A server that turned kendai's login down isn't tried again by itself, as only its
   details in Settings › Servers can mend that.
+- Settings › Sync can forget a device you no longer sync, as one reset, reinstalled or given away,
+  from its More menu: it's off the list on all your devices once they sync, rather than for 30
+  days. Two devices by one name are told apart by when each last synced.
 - Sync: the same place bookmarked on two devices before they synced is one bookmark after it,
   keeping the name either was given, the newer if both were.
   Groups holding too many books to sync are said to, rather than counted as a book too big.

@@ -319,7 +319,8 @@ Tablets and e-ink come in slices, each released on its own:
   Details edited on two devices before they first
   synced, all stamped as never changed, sync as one edit, the device whose id comes later winning
   whole; a field-by-field union could keep both. A device reinstalled syncs under a new id, the
-  places of its old one staying in the files for good. Files left alone,
+  places of its old one staying in the files for good; Settings › Sync can forget the old one, which
+  kendai doesn't tell from a new device by itself, as the owner decided on 2026-12-20. Files left alone,
   unreadable or from a newer kendai, are read again at every sync, with the rest of their book's,
   and one that isn't JSON kendai can read is read twice, the second time for its version; a note
   kept of them could spare that. A book too big to sync, or dated past 2100, is noted with its file
@@ -341,7 +342,8 @@ Tablets and e-ink come in slices, each released on its own:
 - **Syncing as you read, the small things**, from the review of Sync's second slice. Android 14
   freezes an app soon after it goes into the background, which can cut short the sync that starts
   then; kendai has no WorkManager, so that waits till something else needs one. A device
-  reinstalled syncs under a new id, so it's listed twice, by the same name, for 30 days; and a
+  reinstalled syncs under a new id, so it's listed twice, by the same name, till the old one's
+  forgotten in Settings › Sync, or for 30 days; and a
   foldable flips between phone and tablet, writing its entry in the devices' file again each time,
   which wants a foldable to choose and try what it should say it is. A device with no place of its
   own stamps its first opening after the newest place elsewhere, so opening a book there makes its

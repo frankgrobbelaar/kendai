@@ -2,8 +2,11 @@ package io.github.frankgrobbelaar.kendai.ui.sync
 
 import android.text.format.DateFormat
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import io.github.frankgrobbelaar.kendai.sync.DeviceKind
+import io.github.frankgrobbelaar.kendai.sync.OtherDevice
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -15,6 +18,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+
+/** A day, in milliseconds. */
+private const val DAY = 24L * 60 * 60 * 1000
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp")
@@ -74,6 +80,36 @@ class SyncScreenTest {
 
         compose.onNodeWithText("Last synced just now · 2 devices").assertExists()
         compose.onNodeWithText("Galaxy S24 (this phone) and Galaxy Tab").assertExists()
+    }
+
+    @Test
+    fun `More forgets one of the other devices, each told apart by when it last synced`() {
+        var forgot: String? = null
+        val now = System.currentTimeMillis()
+        val pixel = UserDevice("Pixel 7", DeviceKind.Phone)
+        val state =
+            SyncUiState(
+                servers = emptyList(),
+                folder = SyncFolder("server:nas/Books", "NAS", listOf("Books")),
+                lastSynced = now,
+                devices = listOf(UserDevice("Galaxy S24", DeviceKind.Phone), pixel, pixel),
+                others =
+                    listOf(
+                        OtherDevice("before", pixel, now - 3 * DAY),
+                        OtherDevice("pixel", pixel, now - 60_000L),
+                    ),
+            )
+        compose.setContent {
+            KendaiTheme { SyncScreen(state, SyncActions(onForget = { forgot = it })) }
+        }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Forget a device").performClick()
+        compose.onNodeWithText("Pixel 7 · synced 3 days ago").performClick()
+        compose.onNodeWithText("Pixel 7 · synced 1 minute ago").assertExists()
+        compose.onNodeWithText("Forget").performClick()
+
+        assertEquals("before", forgot)
     }
 
     @Test

@@ -116,9 +116,9 @@ internal class LocalData(
     /**
      * The devices that sync through the folder, as the last sync left them, with this one said
      * again as it is [now] once a day has gone by on its clock, so the others see it still syncs,
-     * or as soon as it's called something else or is another kind of device. A clock put back
-     * leaves what it said last as it is till the clock catches up, rather than said again each
-     * sync.
+     * or as soon as it's called something else or is another kind of device, or another device
+     * forgot it. A clock put back leaves what it said last as it is till the clock catches up,
+     * rather than said again each sync.
      */
     suspend fun devices(now: Long): DevicesFile {
         val kept = settings.devices() ?: DevicesFile(SYNC_VERSION)

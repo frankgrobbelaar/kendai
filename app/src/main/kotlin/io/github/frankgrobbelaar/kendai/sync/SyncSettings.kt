@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.frankgrobbelaar.kendai.library.momentAfter
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -34,10 +35,15 @@ class SyncSettings(
      */
     val ahead: Flow<Boolean> = store.data.map { it[AHEAD] == true }
 
-    /** The other devices that sync through the folder, as they last said of themselves ([keep]). */
+    /**
+     * The other devices that sync through the folder, as they last said of themselves ([keep]), but
+     * those forgotten ([forget]).
+     */
     internal val others: Flow<List<SyncedDevice>> =
         store.data.map { kept ->
-            devicesIn(kept, quietly = true)?.devices.orEmpty().filter { it.device != kept[DEVICE] }
+            devicesIn(kept, quietly = true)?.devices.orEmpty().filter {
+                it.device != kept[DEVICE] && !it.forgotten
+            }
         }
 
     /**
@@ -91,11 +97,31 @@ class SyncSettings(
     }
 
     /**
-     * Keeps [devices], what a sync through [folder] made of the devices' file, unless sync has
-     * moved on since: the devices that sync through one folder needn't through another.
+     * Keeps [devices], what a sync through [folder] made of the devices' file, with what's kept
+     * already, unless sync has moved on since: the devices that sync through one folder needn't
+     * through another. Taken together, so a device forgotten as the sync ran stays forgotten.
      */
     internal suspend fun keep(folder: String, devices: DevicesFile) {
-        store.edit { if (it[FOLDER] == folder) it[KEPT_DEVICES] = textOf(devices) }
+        store.edit {
+            if (it[FOLDER] != folder) return@edit
+            val kept = devicesIn(it, quietly = true)
+            it[KEPT_DEVICES] = textOf(mergedDevices(listOfNotNull(kept, devices)))
+        }
+    }
+
+    /**
+     * Forgets the device with the sync id [device], as one reset, reinstalled or given away: it's
+     * said to be forgotten a moment after it last said itself, so it's listed no more here, nor on
+     * the others once they've synced, till it says itself again.
+     */
+    internal suspend fun forget(device: String) {
+        store.edit { kept ->
+            val devices = devicesIn(kept, quietly = true) ?: return@edit
+            val said = devices.devices.find { it.device == device && !it.forgotten } ?: return@edit
+            val forgotten = said.copy(at = momentAfter(said.at), kind = FORGOTTEN)
+            kept[KEPT_DEVICES] =
+                textOf(mergedDevices(listOf(devices, DevicesFile(SYNC_VERSION, listOf(forgotten)))))
+        }
     }
 
     /** Notes that a sync through [folder] finished [at] then, unless sync has moved on since. */
