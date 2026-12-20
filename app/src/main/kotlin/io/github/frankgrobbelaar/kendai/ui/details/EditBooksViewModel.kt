@@ -349,7 +349,13 @@ internal constructor(
      * Keeps [form]'s edits, with the [cover] kept for it, and adds a job for each file [written].
      */
     private suspend fun keep(form: EditForm, cover: String?, written: Map<String, NewDetails>) {
-        edits.save(form.editsAfter(cover))
+        try {
+            edits.save(form.editsAfter(cover))
+        } catch (e: SQLiteException) {
+            // The cover kept for them goes too, rather than stay where nothing names it.
+            cover?.let { edits.forgetUnnamed(it) }
+            throw e
+        }
         for ((fingerprint, details) in written) {
             val book = form.books.first { it.fingerprint == fingerprint }
             jobs.cleanUp(

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /**
@@ -21,17 +22,37 @@ class Covers(private val folder: File) {
 
     /**
      * Keeps [picture] as it was picked for the cover called [name], as Clean up would write it into
-     * the book. Written aside first, so a half-written one is never written into a book. Throws an
-     * [IOException] if it can't be kept, as when the device is full.
+     * the book. Written aside first, and synced, so a half-written one is never written into a
+     * book, even after the power goes. Throws an [IOException] if it can't be kept, as when the
+     * device is full, and nothing of it stays.
      */
     fun keepPicked(name: String, picture: ByteArray) {
         folder.mkdirs()
         val partial = File(folder, "$name.picked.part")
-        partial.writeBytes(picture)
-        if (!partial.renameTo(pickedOf(name))) {
+        try {
+            FileOutputStream(partial).use {
+                it.write(picture)
+                it.fd.sync()
+            }
+            if (!partial.renameTo(pickedOf(name))) {
+                throw IOException("The picture picked couldn't be kept")
+            }
+        } finally {
+            // Gone once it's kept: this clears what's left of one that couldn't be.
             partial.delete()
-            throw IOException("The picture picked couldn't be kept")
         }
+    }
+
+    /**
+     * Whether the picture the cover called [name] was picked as is kept ([keepPicked]), and
+     * decodes, so it can be written into a book: one cut short isn't.
+     */
+    fun hasWholePicked(name: String): Boolean {
+        val file = pickedOf(name)
+        val options = BitmapFactory.Options().apply { inSampleSize = CHECK_SAMPLE }
+        val decoded = if (file.isFile) BitmapFactory.decodeFile(file.path, options) else null
+        decoded?.recycle()
+        return decoded != null
     }
 
     /**
@@ -57,11 +78,19 @@ class Covers(private val folder: File) {
 
     /**
      * Deletes the cover called [name], which nothing shows any more, with the picture it was picked
-     * as. One that can't be deleted is left where nothing shows it.
+     * as, and what's left of either written aside; and anything here left half-written long ago, as
+     * when the power went as it was written. One that can't be deleted is left where nothing shows
+     * it.
      */
     fun forget(name: String) {
         fileOf(name).delete()
         pickedOf(name).delete()
+        File(folder, "$name.part").delete()
+        File(folder, "$name.picked.part").delete()
+        val stale = System.currentTimeMillis() - STALE_MILLIS
+        folder
+            .listFiles { file -> file.name.endsWith(".part") && file.lastModified() < stale }
+            ?.forEach { it.delete() }
     }
 
     /**
@@ -125,5 +154,11 @@ class Covers(private val folder: File) {
         const val LONGEST = 4096
         const val QUALITY = 85
         const val HALF_TURN = 180
+
+        /** How small a picture picked is decoded to check it's whole: an eighth of each side. */
+        const val CHECK_SAMPLE = 8
+
+        /** How long ago a file written aside was last written to, to be left half-written. */
+        const val STALE_MILLIS = 60 * 60_000L
     }
 }

@@ -6,9 +6,11 @@ import androidx.exifinterface.media.ExifInterface
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +38,44 @@ class CoversTest {
 
         assertTrue(covers.keep("moby", png(600, 900)))
         assertTrue(covers.fileOf("moby").isFile)
+    }
+
+    @Test
+    fun `a picture picked that can't be written down leaves nothing of it`() {
+        val kept = File(folder.root, "covers")
+        val covers = Covers(kept)
+        // As when it can't be written: here, a folder where it'd be written aside.
+        File(kept, "moby-1.picked.part").mkdirs()
+
+        assertThrows(IOException::class.java) { covers.keepPicked("moby-1", png(10, 10)) }
+
+        assertEquals(emptyList<String>(), kept.list().orEmpty().toList())
+    }
+
+    @Test
+    fun `a picture picked that's cut short isn't taken for one to write into a book`() {
+        val covers = Covers(File(folder.root, "covers"))
+        covers.keepPicked("moby-1", png(600, 900))
+        assertTrue(covers.hasWholePicked("moby-1"))
+
+        covers.pickedOf("moby-1").writeBytes(png(600, 900).copyOf(20))
+
+        assertFalse(covers.hasWholePicked("moby-1"))
+        assertFalse(covers.hasWholePicked("emma-1"))
+    }
+
+    @Test
+    fun `what was left written aside long ago goes as covers are forgotten`() {
+        val kept = File(folder.root, "covers").apply { mkdirs() }
+        val covers = Covers(kept)
+        val old = File(kept, "moby-1.picked.part").apply { writeText("cut short") }
+        check(old.setLastModified(System.currentTimeMillis() - 2 * 60 * 60_000L))
+        val writing = File(kept, "kokoro.part").apply { writeText("being written") }
+
+        covers.forget("emma-1")
+
+        assertFalse(old.exists())
+        assertTrue(writing.exists())
     }
 
     @Test

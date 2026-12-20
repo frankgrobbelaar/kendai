@@ -355,6 +355,25 @@ class EditBooksViewModelTest {
     }
 
     @Test
+    fun `a cover kept for edits that can't be saved goes with them`() = runTest {
+        val dao = FullEditsDao()
+        val edits = Edits(dao, covers, io = StandardTestDispatcher(testScheduler))
+        val png = EpubSamples.png(Color.RED, size = 64)
+        val file = temporary.newFile("cover.png").apply { writeBytes(png) }
+        val screen = screen(emma, edits = edits, picked = PickedCover.Kept(file))
+        screen.form()
+        screen.pickPicture("content://media/picker/0/1")
+        screen.state.first { it.form?.typed?.cover is CoverPick.Picture }
+
+        dao.full = true
+        screen.save()
+        screen.state.first { it.failed }
+
+        // Neither the cover nor the picture it was picked as stays, as nothing names them.
+        assertEquals(emptyList<String>(), File(temporary.root, "covers").list().orEmpty().toList())
+    }
+
+    @Test
     fun `a picture that can't be a cover says why`() = runTest {
         val screen = screen(emma, picked = PickedCover.Refused(PictureProblem.TooBig))
         screen.form()

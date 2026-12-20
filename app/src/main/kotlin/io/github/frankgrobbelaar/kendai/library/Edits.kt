@@ -219,15 +219,25 @@ class Edits(
     /**
      * The pictures the covers of [edits] were picked as, kept to be written into their books' files
      * later, by the books' fingerprints: none for a cover from a page, or kept before pictures
-     * were.
+     * were, or one that doesn't decode ([Covers.hasWholePicked]).
      */
     suspend fun pickedCovers(edits: Collection<EditEntity>): Map<String, String> =
         withContext(io) {
             edits
-                .mapNotNull { edit -> edit.cover?.let { edit.fingerprint to covers.pickedOf(it) } }
-                .filter { (_, file) -> file.isFile }
-                .associate { (fingerprint, file) -> fingerprint to file.path }
+                .mapNotNull { edit ->
+                    edit.cover?.takeIf(covers::hasWholePicked)?.let {
+                        edit.fingerprint to covers.pickedOf(it).path
+                    }
+                }
+                .toMap()
         }
+
+    /**
+     * Deletes the cover called [name], kept for edits that couldn't be saved, unless a book's edits
+     * name it after all.
+     */
+    suspend fun forgetUnnamed(name: String) =
+        withContext(io) { if (!dao.names(name)) covers.forget(name) }
 
     /**
      * Gives the book [to], converted or cleaned up from the book [from], [from]'s edits, unless it
