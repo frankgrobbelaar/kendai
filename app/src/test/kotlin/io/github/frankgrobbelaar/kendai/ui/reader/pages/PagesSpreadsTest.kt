@@ -13,6 +13,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import io.github.frankgrobbelaar.kendai.TapSides
+import io.github.frankgrobbelaar.kendai.books.FakePdf
+import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PageLink
+import io.github.frankgrobbelaar.kendai.books.PageSpot
 import io.github.frankgrobbelaar.kendai.places.PageLayout
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
@@ -167,7 +171,56 @@ class PagesSpreadsTest : PagesScreenHarness() {
         assertEquals(listOf(true), splits)
     }
 
+    /**
+     * Follows the link on the first page of a book read right to left, its double pages split, to a
+     * place on the double page after it, [across] as far across as it says.
+     */
+    private fun followToDoublePage(across: Float?) {
+        val pdf =
+            FakePdf(
+                List(3) { emptyList() },
+                links = mapOf(0 to listOf(PageLink.ToPage(LINK, page = 1, index = 0))),
+                spots = mapOf((0 to 0) to PageSpot(across, down = 0.5f)),
+            )
+        val reading =
+            pdf()
+                .copy(
+                    aspects = persistentListOf(UPRIGHT, DOUBLE, UPRIGHT),
+                    layout = PageLayout(twoPages = false, rightToLeft = true),
+                    splitWide = true,
+                    links = PageLinks(pdf),
+                )
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Link to page 2").performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `split, a link lands on the half of a double page where it goes, in a book read right to left`() {
+        followToDoublePage(across = 0.25f)
+
+        // Its left half, which is read second.
+        compose.onNodeWithContentDescription("Page 2, second half").assertExists()
+    }
+
+    @Test
+    fun `split, a link that doesn't say how far across lands on the half of a double page read first`() {
+        followToDoublePage(across = null)
+
+        // Its right half, in a book read right to left.
+        compose.onNodeWithContentDescription("Page 2, first half").assertExists()
+    }
+
     private companion object {
+        /** Where a link to a page is drawn on the first page. */
+        val LINK = PageBox(0.3f, 0.4f, 0.7f, 0.45f)
+
         const val UPRIGHT = 0.7f
         const val DOUBLE = 1.4f
     }

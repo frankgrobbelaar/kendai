@@ -88,10 +88,10 @@ internal interface PdfText {
     suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T?
 
     /**
-     * How far down page [to] the link [index] on page [from], as PDFium lists a page's links, goes,
-     * as a share of the page as it's drawn, its top 0; null if the link says only the page.
+     * Where on page [to] the link [index] on page [from], as PDFium lists a page's links, goes, as
+     * the page is drawn; null if the link says only the page.
      */
-    suspend fun spotOf(from: Int, index: Int, to: Int): Float? = null
+    suspend fun spotOf(from: Int, index: Int, to: Int): PageSpot? = null
 }
 
 /**

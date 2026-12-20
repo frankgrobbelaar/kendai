@@ -61,6 +61,7 @@ import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PageLink
+import io.github.frankgrobbelaar.kendai.books.PageSpot
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -117,6 +118,7 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiDark
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiEink
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -554,6 +556,9 @@ private const val SIDES = 4
 /** The reader's jumps to a page, counting from 0, which [mover] makes and [actions] keeps. */
 @Stable
 private class PageJumps(private val mover: PageMover, private val actions: PagesActions) {
+    /** The link being followed, while it waits to be told where on its page it goes. */
+    private var following: Job? = null
+
     /**
      * Jumps to [page], with the [words] drawn there in view, as a search's find's or a highlight's,
      * and the find it was, if a search [found] it.
@@ -565,12 +570,20 @@ private class PageJumps(private val mover: PageMover, private val actions: Pages
 
     /**
      * Follows [link], on page [from], to its page, where on it [links] say it goes, if they can say
-     * soon: a jump, which Back undoes.
+     * soon, and to its half, if it's split: a jump, which Back undoes. A link tapped while one
+     * waits is let be, as it's most often the same one tapped again.
      */
-    fun follow(from: Int, link: PageLink.ToPage, links: PageLinks, scope: CoroutineScope) {
-        scope.launch {
-            val spot = links.spotOf(from, link)
-            jumpTo(link.page, words = spot?.let { PageBox(0f, it, 1f, it) })
+    fun follow(
+        from: Int,
+        link: PageLink.ToPage,
+        links: PageLinks,
+        scope: CoroutineScope,
+        rightToLeft: Boolean,
+    ) {
+        if (following?.isActive == true) return
+        following = scope.launch {
+            val spot = links.spotOf(from, link, scope)
+            jumpTo(link.page, words = spot?.let { landing(it, rightToLeft) })
         }
     }
 
@@ -579,6 +592,17 @@ private class PageJumps(private val mover: PageMover, private val actions: Pages
         val from = actions.back() ?: return
         mover.goTo(from)
     }
+}
+
+/**
+ * Where on its page a link's [spot] is, as words to bring into view: a point, at the page's start
+ * across if the spot doesn't say, its left, or its right in a book read [rightToLeft], and at its
+ * top if it doesn't say how far down.
+ */
+private fun landing(spot: PageSpot, rightToLeft: Boolean): PageBox {
+    val across = spot.across ?: if (rightToLeft) 1f else 0f
+    val down = spot.down ?: 0f
+    return PageBox(across, down, across, down)
 }
 
 /** The reader's jumps, through [mover]; Back undoes the latest while [canGoBack]. */
@@ -634,9 +658,12 @@ private fun Pages(
     // A link to a page is a jump, which Back undoes, to where on the page it goes, if it says.
     val scope = rememberCoroutineScope()
     val links = state.links
+    val rightToLeft = state.rightToLeft
     val onLink =
-        remember(jumps, links, scope) {
-            { from: Int, link: PageLink.ToPage -> jumps.follow(from, link, links, scope) }
+        remember(jumps, links, scope, rightToLeft) {
+            { from: Int, link: PageLink.ToPage ->
+                jumps.follow(from, link, links, scope, rightToLeft)
+            }
         }
     val onHighlight: (id: String) -> Unit = remember(highlighter) { { highlighter?.openNote(it) } }
     val overlay =

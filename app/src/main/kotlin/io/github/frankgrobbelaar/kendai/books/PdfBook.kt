@@ -96,7 +96,7 @@ private constructor(
         }
     }
 
-    override suspend fun spotOf(from: Int, index: Int, to: Int): Float? =
+    override suspend fun spotOf(from: Int, index: Int, to: Int): PageSpot? =
         withContext(Dispatchers.IO) { spots.spotOf(from, index, to) }
 
     override suspend fun close() {

@@ -21,7 +21,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   whole page, and the page's actions choose the words from there a sentence or a line at a time:
   the next, the one before, one more, or all of them. TalkBack says the words as they change.
 - A link in a PDF to a place on another page takes you to that place, a third of the way down the
-  screen, rather than to the top of its page.
+  screen and across to it, or to its half of a double page shown in halves, rather than to the top
+  of its page.
 - On a tablet, the contents or the search beside the page shrink toward their side as you swipe
   back, and close as you let go, or grow back if you don't.
 - A PDF scrolled two pages to a row stays on the page you were on as the panel beside it opens or

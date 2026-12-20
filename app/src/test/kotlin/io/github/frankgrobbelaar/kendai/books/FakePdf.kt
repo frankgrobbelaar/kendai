@@ -20,8 +20,8 @@ internal class FakePdf(
     override val title: String? = null,
     private val broken: Set<Int> = emptySet(),
     private val links: Map<Int, List<PageLink>> = emptyMap(),
-    /** How far down its page each link goes, by the page it's on and its index there. */
-    private val spots: Map<Pair<Int, Int>, Float> = emptyMap(),
+    /** Where on its page each link goes, by the page it's on and its index there. */
+    private val spots: Map<Pair<Int, Int>, PageSpot> = emptyMap(),
 ) : PagedBook, PdfText {
     var closed = false
         private set
@@ -35,6 +35,13 @@ internal class FakePdf(
     /** What reading a page's text waits for, as PDFium can keep a page waiting. */
     var beforeRead: suspend (index: Int) -> Unit = {}
 
+    /** What reading where a link goes waits for, as PDFBox can keep it waiting. */
+    var beforeSpot: suspend () -> Unit = {}
+
+    /** How many times where a link goes was asked for. */
+    var spotsAsked = 0
+        private set
+
     override val pageCount = pages.size
     override val aspects: List<Float> = List(pages.size) { A4 }
     override val outline = emptyList<OutlineEntry>()
@@ -43,7 +50,11 @@ internal class FakePdf(
     /** Page [index]'s text, as PDFium reads it. */
     fun textOf(index: Int): String = pages[index].joinToString("\r\n") { it.text }
 
-    override suspend fun spotOf(from: Int, index: Int, to: Int): Float? = spots[from to index]
+    override suspend fun spotOf(from: Int, index: Int, to: Int): PageSpot? {
+        spotsAsked++
+        beforeSpot()
+        return spots[from to index]
+    }
 
     override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? {
         if (closed) return null

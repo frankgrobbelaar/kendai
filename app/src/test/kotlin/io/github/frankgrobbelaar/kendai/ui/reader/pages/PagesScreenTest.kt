@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.books.FakePdf
 import io.github.frankgrobbelaar.kendai.books.PageBox
 import io.github.frankgrobbelaar.kendai.books.PageLink
+import io.github.frankgrobbelaar.kendai.books.PageSpot
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.speech.PdfSentence
@@ -42,6 +43,9 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudUi
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import java.util.Locale
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -515,7 +519,7 @@ class PagesScreenTest : PagesScreenHarness() {
                 FakePdf(
                     List(SCROLLING_PAGES) { emptyList() },
                     links = mapOf(0 to listOf(PageLink.ToPage(LINK, page = 2, index = 0))),
-                    spots = mapOf((0 to 0) to FAR_DOWN),
+                    spots = mapOf((0 to 0) to PageSpot(across = null, down = FAR_DOWN)),
                 )
             )
         compose.setContent {
@@ -538,6 +542,47 @@ class PagesScreenTest : PagesScreenHarness() {
         assertEquals(2, moves.last().page)
         // Not the page's top, but down it, where the link goes.
         assertTrue(moves.last().y > 0.2f)
+    }
+
+    @Test
+    fun `a link whose place is slow to read goes to its page's top in a second, once however often it's tapped`() {
+        val gate = CompletableDeferred<Unit>()
+        val pdf =
+            FakePdf(
+                List(SCROLLING_PAGES) { emptyList() },
+                links = mapOf(0 to listOf(PageLink.ToPage(LINK, page = 2, index = 0))),
+                spots = mapOf((0 to 0) to PageSpot(across = null, down = FAR_DOWN)),
+            )
+        // As PDFBox reads a big PDF, which the wait running out doesn't stop.
+        pdf.beforeSpot = { withContext(NonCancellable) { gate.await() } }
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(
+                    state = scrollingPdf().copy(links = PageLinks(pdf)),
+                    actions = actions,
+                    leaving = false,
+                    onBack = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val link = compose.onNodeWithContentDescription("Link to page 3")
+        link.performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+        // Tapped again while it waits, as when nothing seems to happen.
+        link.performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS + SPOT_WAIT_MILLIS)
+        compose.waitForIdle()
+
+        assertEquals(listOf(2), jumps)
+        assertEquals(2, moves.last().page)
+        assertEquals(0f, moves.last().y, PLACE_TOLERANCE)
+        // Read at last, it's let go, as the reader is there already.
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(listOf(2), jumps)
+        assertEquals(1, pdf.spotsAsked)
     }
 
     @Test
@@ -641,6 +686,9 @@ class PagesScreenTest : PagesScreenHarness() {
 
         /** Where a link goes on its page: so far down, the page scrolls to bring it into view. */
         const val FAR_DOWN = 0.9f
+
+        /** How long a link waits to be told where on its page it goes. */
+        const val SPOT_WAIT_MILLIS = 1_000L
 
         /** How far the reader drags the pages, and spreads two fingers to pinch them, in pixels. */
         const val DRAG = 120f

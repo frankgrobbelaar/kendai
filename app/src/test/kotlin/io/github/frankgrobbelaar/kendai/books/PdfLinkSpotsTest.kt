@@ -53,11 +53,7 @@ class PdfLinkSpotsTest {
             repeat(3) { document.addPage(PDPage(PDRectangle.LETTER)) }
             val (first, second, third) = document.pages.toList()
             third.rotation = 90
-            val soil =
-                PDPageXYZDestination().apply {
-                    page = second
-                    top = 594
-                }
+            val soil = placeOn(second, top = 594)
             document.documentCatalog.names =
                 PDDocumentNameDictionary(document.documentCatalog).apply {
                     dests = PDDestinationNameTreeNode().apply { names = mapOf("soil" to soil) }
@@ -65,12 +61,7 @@ class PdfLinkSpotsTest {
             first.annotations =
                 listOf(
                     PDAnnotationText().placed(),
-                    link(
-                        PDPageXYZDestination().apply {
-                            page = second
-                            top = 396
-                        }
-                    ),
+                    link(placeOn(second, top = 396)),
                     PDAnnotationLink().placed().apply {
                         action =
                             PDActionGoTo().apply {
@@ -83,12 +74,9 @@ class PdfLinkSpotsTest {
                     },
                     link(PDNamedDestination("soil")),
                     link(PDPageFitDestination().apply { page = second }),
-                    link(
-                        PDPageXYZDestination().apply {
-                            page = third
-                            left = 153
-                        }
-                    ),
+                    link(placeOn(third, left = 153)),
+                    link(placeOn(second, left = 459, top = 198)),
+                    link(placeOn(third, left = 153, top = 198)),
                 )
             password?.let {
                 document.protect(
@@ -147,6 +135,16 @@ class PdfLinkSpotsTest {
             )
         }
 
+    /**
+     * A place on [page], [left] and [top] points from its bottom-left corner, where they're said.
+     */
+    private fun placeOn(page: PDPage, left: Int? = null, top: Int? = null) =
+        PDPageXYZDestination().apply {
+            this.page = page
+            left?.let { this.left = it }
+            top?.let { this.top = it }
+        }
+
     private fun link(destination: PDDestination) =
         PDAnnotationLink().placed().apply { this.destination = destination }
 
@@ -159,7 +157,11 @@ class PdfLinkSpotsTest {
      * for nowhere said.
      */
     private fun spot(pdf: File, index: Int, to: Int, from: Int = 0, password: String? = null) =
-        PdfLinkSpots(pdf, password).use { it.spotOf(from, index, to) } ?: -1f
+        spotAt(pdf, index, to, from, password)?.down ?: -1f
+
+    /** Where on page [to] link [index] on page [from] of [pdf], opened with [password], goes. */
+    private fun spotAt(pdf: File, index: Int, to: Int, from: Int = 0, password: String? = null) =
+        PdfLinkSpots(pdf, password).use { it.spotOf(from, index, to) }
 
     @Test
     fun `a link goes to where the place it names is on its page, from the page's top`() {
@@ -177,11 +179,27 @@ class PdfLinkSpotsTest {
     }
 
     @Test
+    fun `a link goes across to where the place's left is too, as the page is drawn, if it says`() {
+        val guide = guide()
+        val upright = spotAt(guide, index = 5, to = 1)
+        val turned = spotAt(guide, index = 6, to = 2)
+
+        assertEquals(0.75f, upright?.across ?: -1f, CLOSE)
+        assertEquals(0.75f, upright?.down ?: -1f, CLOSE)
+        // On its side, the page's bottom is drawn at its left, so how far up the place is goes
+        // across.
+        assertEquals(0.25f, turned?.across ?: -1f, CLOSE)
+        assertEquals(0.25f, turned?.down ?: -1f, CLOSE)
+        // A place that says only how far down says nothing of across.
+        assertNull(spotAt(guide, index = 0, to = 1)?.across)
+    }
+
+    @Test
     fun `a link to a whole page, or that isn't there, goes to the page's top`() {
         val guide = guide()
 
         assertEquals(-1f, spot(guide, index = 3, to = 1))
-        assertEquals(-1f, spot(guide, index = 5, to = 1))
+        assertEquals(-1f, spot(guide, index = 7, to = 1))
         assertEquals(-1f, spot(guide, index = 0, to = 1, from = 1))
         assertEquals(-1f, spot(File(folder.root, "gone.pdf"), index = 0, to = 1))
     }
@@ -198,8 +216,8 @@ class PdfLinkSpotsTest {
     fun `the PDF stays open for the links after the first, and closed, it says nothing`() {
         val spots = PdfLinkSpots(guide(), null)
 
-        assertEquals(0.5f, spots.spotOf(0, 0, 1) ?: -1f, CLOSE)
-        assertEquals(0.75f, spots.spotOf(0, 1, 1) ?: -1f, CLOSE)
+        assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
+        assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
         spots.close()
         assertNull(spots.spotOf(0, 0, 1))
     }
@@ -252,12 +270,12 @@ class PdfLinkSpotsTest {
         runTest {
             val spots = PdfLinkSpots(guide(), null, IDLE, StandardTestDispatcher(testScheduler))
 
-            assertEquals(0.5f, spots.spotOf(0, 0, 1) ?: -1f, CLOSE)
+            assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
             advanceTimeBy(IDLE - 1)
             assertTrue(spots.isOpen)
             advanceTimeBy(2)
             assertFalse(spots.isOpen)
-            assertEquals(0.75f, spots.spotOf(0, 1, 1) ?: -1f, CLOSE)
+            assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
             spots.close()
         }
 
@@ -267,10 +285,10 @@ class PdfLinkSpotsTest {
             val locked = guide(password = "loam")
             val spots = PdfLinkSpots(locked, "loam", IDLE, StandardTestDispatcher(testScheduler))
 
-            assertEquals(0.5f, spots.spotOf(0, 0, 1) ?: -1f, CLOSE)
+            assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
             advanceTimeBy(IDLE * 2)
             assertTrue(spots.isOpen)
-            assertEquals(0.75f, spots.spotOf(0, 1, 1) ?: -1f, CLOSE)
+            assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
             spots.close()
         }
 

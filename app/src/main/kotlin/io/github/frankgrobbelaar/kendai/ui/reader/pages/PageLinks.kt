@@ -8,8 +8,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import io.github.frankgrobbelaar.kendai.books.PageLink
+import io.github.frankgrobbelaar.kendai.books.PageSpot
 import io.github.frankgrobbelaar.kendai.books.PdfText
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -19,6 +23,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Stable
 class PageLinks internal constructor(private val pdf: PdfText?) {
     private val kept = LruCache<Int, List<PageLink>>(KEPT_PAGES)
+
+    /** Where a link goes, while it's being read: they're read one at a time. */
+    private var reading: Deferred<PageSpot?>? = null
 
     /** Page [page]'s links, if they've been read and are still kept. */
     internal fun kept(page: Int): List<PageLink>? = if (pdf == null) emptyList() else kept[page]
@@ -38,11 +45,21 @@ class PageLinks internal constructor(private val pdf: PdfText?) {
     }
 
     /**
-     * How far down its page [link], on page [from], goes, as a share of the page, if the PDF says,
-     * and that's read before the reader has waited [SPOT_MILLIS] for it.
+     * Where on its page [link], on page [from], goes, if the PDF says, and that's read before the
+     * reader has waited [SPOT_MILLIS] for it. It's read in [scope], apart from the wait, as reading
+     * it can't be stopped, and a spot read after that is let go. While one is being read, no other
+     * is asked for, and there's none.
      */
-    internal suspend fun spotOf(from: Int, link: PageLink.ToPage): Float? =
-        withTimeoutOrNull(SPOT_MILLIS) { pdf?.spotOf(from, link.index, link.page) }
+    internal suspend fun spotOf(
+        from: Int,
+        link: PageLink.ToPage,
+        scope: CoroutineScope,
+    ): PageSpot? {
+        if (reading?.isActive == true) return null
+        val spot = scope.async { pdf?.spotOf(from, link.index, link.page) }
+        reading = spot
+        return withTimeoutOrNull(SPOT_MILLIS) { spot.await() }
+    }
 
     private companion object {
         /** Far more pages than are ever on the screen at once. */

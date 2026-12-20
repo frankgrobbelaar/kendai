@@ -33,6 +33,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
+ * A spot on a page, as shares of it as it's drawn: how far [across] it is from its left, and [down]
+ * from its top, each null if what says where it is doesn't say.
+ */
+internal data class PageSpot(val across: Float?, val down: Float?)
+
+/**
  * Where the links in the PDF in [file] go on the pages they go to: PDFium says only which page, so
  * PDFBox reads the place on it from the file. It's opened once a link's asked for and kept open for
  * the next, as following one link is often followed by another, until none has been asked for in
@@ -61,13 +67,12 @@ internal class PdfLinkSpots(
         @Synchronized get() = document != null
 
     /**
-     * How far down page [to] the link [index] on page [from] goes, as a share of the page as it's
-     * drawn, its top 0; the links counted from 0 as PDFium lists a page's, in the order the page
-     * has them. Null for a link that says only the page, or once PDFBox can't read the PDF,
-     * whatever stopped it.
+     * Where on page [to] the link [index] on page [from] goes, as the page is drawn; the links
+     * counted from 0 as PDFium lists a page's, in the order the page has them. Null for a link that
+     * says only the page, or once PDFBox can't read the PDF, whatever stopped it.
      */
     @Synchronized
-    fun spotOf(from: Int, index: Int, to: Int): Float? {
+    fun spotOf(from: Int, index: Int, to: Int): PageSpot? {
         val spot =
             try {
                 opened()?.let { document ->
@@ -127,7 +132,7 @@ internal class PdfLinkSpots(
     }
 
     /** Lets the PDF go for good, as PDFBox can't read it: no spot. */
-    private fun givenUp(): Float? {
+    private fun givenUp(): PageSpot? {
         unreadable = true
         release()
         return null
@@ -218,29 +223,41 @@ private fun mayHold(node: COSDictionary, name: String): Boolean {
 }
 
 /**
- * How far down [page], as it's drawn, turned as it says, [place] is: where its top is, or for a
- * page drawn on its side, where its left is. Null if it doesn't say.
+ * Where on [page], as it's drawn, turned as it says, [place] is: how far across, from its left, and
+ * down, from its top, as shares of it, each as far as the place says. Null if it says neither.
  */
-private fun spotOn(page: PDPage, place: PDPageDestination): Float? {
-    val (top, left) =
+private fun spotOn(page: PDPage, place: PDPageDestination): PageSpot? {
+    val (left, top) =
         when (place) {
-            is PDPageXYZDestination -> place.top to place.left
-            is PDPageFitWidthDestination -> place.top to UNSAID
-            is PDPageFitRectangleDestination -> place.top to place.left
-            is PDPageFitHeightDestination -> UNSAID to place.left
+            is PDPageXYZDestination -> place.left to place.top
+            is PDPageFitWidthDestination -> UNSAID to place.top
+            is PDPageFitRectangleDestination -> place.left to place.top
+            is PDPageFitHeightDestination -> place.left to UNSAID
             else -> return null
         }
     val box = page.cropBox
-    val spot =
+    // A page turned a quarter has its bottom left drawn at the top left, so how far up a place is
+    // goes across, and how far across goes down; and so on round.
+    val (across, down) =
         when (page.rotation.mod(FULL_TURN)) {
-            0 -> top.said { (box.upperRightY - it) / box.height }
-            QUARTER_TURN -> left.said { (it - box.lowerLeftX) / box.width }
-            HALF_TURN -> top.said { (it - box.lowerLeftY) / box.height }
-            THREE_QUARTER_TURN -> left.said { (box.upperRightX - it) / box.width }
-            else -> null
+            QUARTER_TURN ->
+                top.said { (it - box.lowerLeftY) / box.height } to
+                    left.said { (it - box.lowerLeftX) / box.width }
+            HALF_TURN ->
+                left.said { (box.upperRightX - it) / box.width } to
+                    top.said { (it - box.lowerLeftY) / box.height }
+            THREE_QUARTER_TURN ->
+                top.said { (box.upperRightY - it) / box.height } to
+                    left.said { (box.upperRightX - it) / box.width }
+            else ->
+                left.said { (it - box.lowerLeftX) / box.width } to
+                    top.said { (box.upperRightY - it) / box.height }
         }
-    return spot?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+    return PageSpot(across?.share(), down?.share()).takeIf { it.across != null || it.down != null }
 }
+
+/** This share of a page, within it, if it's a number. */
+private fun Float.share(): Float? = takeIf { it.isFinite() }?.coerceIn(0f, 1f)
 
 /** [share] of this, if a place says it: PDFBox gives a side a place leaves unsaid as -1. */
 private inline fun Int.said(share: (Float) -> Float): Float? = takeIf {

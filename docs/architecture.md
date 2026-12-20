@@ -512,9 +512,14 @@ second `FetchedBooks`), until the user frees its room.
   in a book, as kendai never goes online. PDFium says only which page a link goes to, so PDFBox reads
   where on it, as the link's tapped (`PdfLinkSpots`): the link is found by its place among its
   page's links, which PDFBox lists in the order PDFium does, and its place, written on it, in its
-  action, or named in the PDF's names, says its top, or its left on a page drawn on its side. The
-  pages go there as they go to a search's find, a third of the way down the screen; to the page's
-  top if the place says only the page, or PDFBox hasn't said within a second. PDFBox opens the PDF
+  action, or named in the PDF's names, says how far down the page it is and how far across, as the
+  page is drawn, turned as it says. The pages go there as they go to a search's find, a third of the
+  way down the screen, and across to it, on a zoomed page or to its half of a wide one split in two;
+  a place that doesn't say how far across is at the page's start, its left, or its right in a book
+  read right to left. They go to the page's top if the place says only the page, or PDFBox hasn't
+  said within a second: it's read apart from the jump, as PDFBox can't be stopped, one link at a
+  time, and a place read later is let go. A link tapped while another waits is let be, as it's most
+  often the same one tapped again. PDFBox opens the PDF
   the first time a link's followed, with the streams it reads kept in a file rather than in memory,
   and keeps it open for the next until none has been followed for 30 seconds; a PDF locked with a
   password stays open with the book instead, as the password, in memory only, is let go once it's
