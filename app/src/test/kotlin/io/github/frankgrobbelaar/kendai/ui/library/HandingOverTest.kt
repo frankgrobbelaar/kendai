@@ -156,8 +156,8 @@ class HandingOverTest {
         assertEquals(Intent.ACTION_VIEW, view.action)
         assertEquals(link, view.data)
         assertEquals("application/epub+zip", view.type)
-        assertTrue(view.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-        assertEquals(emptyList<String>(), alternatesIn(chooser))
+        assertTrue(readsOnly(view))
+        assertEquals(emptyList<Intent>(), alternatesIn(chooser))
         assertNull(ShadowToast.getTextOfLatestToast())
     }
 
@@ -171,7 +171,10 @@ class HandingOverTest {
 
         val chooser = started.single()
         assertEquals("application/vnd.comicbook+zip", viewIn(chooser).type)
-        assertEquals(listOf("application/x-cbz"), alternatesIn(chooser))
+        val older = alternatesIn(chooser)
+        assertEquals(listOf("application/x-cbz"), older.map { it.type })
+        // The app chosen may read the comic, as by its own type, and no more.
+        assertTrue(older.all(::readsOnly))
     }
 
     @Test
@@ -271,12 +274,25 @@ class HandingOverTest {
     private fun viewIn(chooser: Intent): Intent =
         checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
 
-    /** The types the [chooser] offers the apps for besides its own. */
-    private fun alternatesIn(chooser: Intent): List<String?> =
+    /** What else the [chooser] offers the apps for, as for the book's other types. */
+    private fun alternatesIn(chooser: Intent): List<Intent> =
         chooser
             .getParcelableArrayExtra(Intent.EXTRA_ALTERNATE_INTENTS, Intent::class.java)
             .orEmpty()
-            .map { it.type }
+            .toList()
+
+    /**
+     * Whether [intent] lets the app it goes to read its link, and no more: neither write to it, nor
+     * keep reading it, nor read what's beside it.
+     */
+    private fun readsOnly(intent: Intent): Boolean {
+        val more =
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        return intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0 &&
+            intent.flags and more == 0
+    }
 
     private companion object {
         const val WAIT_MILLIS = 5_000L
