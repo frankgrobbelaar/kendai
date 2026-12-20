@@ -3035,12 +3035,21 @@ UTF-8.
     names it and the start.
   - What the tags and the book's CSS say of an element, as far as MOBI 6 can show it, is its
     `MobiStyle`, which `MobiStyles` works out for each chapter from the style sheets it links to,
-    its own `<style>`s and each element's `style`: the rules whose selectors pick elements, as
-    jsoup reads them, `p + p`, `li:first-child` and `[lang]` as well as element names, classes and
-    ids, weighed and ordered as CSS does, with `!important`. A pseudo-element, such as
-    `::first-line`, a state, such as `:hover`, and at-rules' blocks, `@media`'s included, are
-    passed over. A shorthand (`margin`, `padding`, `list-style`, `text-decoration`, `border` and
-    the older `page-break-before` and `-after`) is read as the longhands it sets, so whichever
+    its own `<style>`s and each element's `style`: the rules whose selectors are CSS's own and
+    pick elements, `p + p`, `li:first-child`, `:nth-child(2n+1)`, `:not(.a)` and `[lang]` as well
+    as element names, classes and ids, joined by CSS's combinators, weighed and ordered as CSS
+    does, with `!important`. Only those go to jsoup, checked against CSS's grammar first and no
+    longer than 256 letters: jsoup's own pseudo-classes, such as `:matches()`, which runs a pattern
+    over each element's text, and `:has()`, which looks through all that's inside, could keep a
+    conversion busy for ever, so they're passed over, as `:is()` and the like are. A word in a list
+    (`~=`) and a language with its dialects (`|=`) are matched as CSS matches them, with a pattern
+    of kendai's own, as jsoup's `~=` would take the book's for one. Styling says how far the
+    conversion has got every 64 elements, so a long chapter stops when the job does. A
+    pseudo-element, such as `::first-line`, a state, such as `:hover`, and at-rules' blocks,
+    `@media`'s included, are passed over, but for `@media amzn-mobi`'s, whose rules are those a
+    Kindle reading a MOBI follows, read in their places. A shorthand (`margin`, `padding`,
+    `list-style`, `text-decoration`, `border`, `font-variant` and the older `page-break-before`
+    and `-after`) is read as the longhands it sets, so whichever
     declaration CSS picks wins. HTML's own attributes and tags for a look count as the
     CSS they stand for, below the book's rules and an element's `style`, as CSS 2.1 counts them:
     `align` on a paragraph, a `div` or a heading as `text-align`, `<center>` as a centred block,

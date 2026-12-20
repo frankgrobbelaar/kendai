@@ -116,8 +116,8 @@ class MobiStylesTest {
     fun `siblings, first children and attributes pick elements, hidden ones go, small capitals shrink`() {
         val css =
             """
-            p { text-indent: 0; margin: 0; }
             p + p { text-indent: 1em; }
+            p { text-indent: 0; margin: 0; }
             li:first-child { font-weight: bold; }
             [lang] { font-style: italic; }
             .sc { font-variant: small-caps; }
@@ -193,6 +193,97 @@ class MobiStylesTest {
         assertEquals(1f, styles.of(other).above)
         assertEquals(2f, styles.of(other).below)
         assertEquals(2, styles.of(other).levels())
+    }
+
+    @Test
+    fun `only CSS's own selectors are followed, so a book's CSS can't run patterns over its text`() {
+        val passedOver =
+            listOf(
+                "*:matches((a+)+$)",
+                "p:matchesOwn(x)",
+                "p:matchText",
+                "p:has(span)",
+                "p:contains(a)",
+                "p:containsOwn(a)",
+                "p:containsData(a)",
+                "p:lt(2)",
+                "p:eq(1)",
+                "p:is(.a)",
+                "p:not(:has(a))",
+                "[class!=a]",
+                "[^data]",
+                "[title~=\"a b\"]",
+                "[title~=(a+)+$]",
+                "a:hover",
+                "p::first-line",
+                "p" + ".a".repeat(200),
+            )
+        for (selector in passedOver) {
+            assertTrue(selector, MobiSheet("$selector { display: none; }").rules.isEmpty())
+        }
+        val followed =
+            listOf(
+                "*",
+                "div.a > p:first-child",
+                "li:nth-child(2n + 1)",
+                "li:nth-last-of-type( -n+3 )",
+                "p:not(.a)",
+                "h1 ~ p",
+                "h1+p",
+                "a[href^='#']",
+                "#top",
+                "[lang|=en]",
+                "[class~=\"note\"]",
+                "p:empty",
+            )
+        for (selector in followed) {
+            assertEquals(selector, 1, MobiSheet("$selector { display: none; }").rules.size)
+        }
+    }
+
+    @Test
+    fun `a word in a list is a whole word, and a language takes in its dialects`() {
+        val page =
+            Jsoup.parse(
+                "<p class='footnote'>a</p><p class='a note'>b</p>" +
+                    "<p lang='en-GB'>c</p><p lang='eng'>d</p>"
+            )
+        val sheet =
+            MobiSheet("[class~=\"note\"] { display: none; } [lang|=en] { font-style: italic; }")
+        val styles = MobiStyles(listOf(sheet))
+        val (footnote, note, british, other) = page.select("p")
+
+        assertEquals(null, styles.of(footnote).display)
+        assertEquals("none", styles.of(note).display)
+        assertTrue(styles.of(british).italic)
+        assertFalse(styles.of(other).italic)
+    }
+
+    @Test
+    fun `font-variant sets small capitals as its longhand does, and amzn-mobi's rules count`() {
+        val page =
+            Jsoup.parse(
+                "<p class='sc'>a</p><p class='sc plain'>b</p><p class='fallback'>c</p>" +
+                    "<p class='fancy'>d</p>"
+            )
+        val sheet =
+            MobiSheet(
+                """
+                .sc { font-variant: small-caps; }
+                p.sc { font-variant-caps: small-caps; }
+                p.plain { font-variant: normal; }
+                .fallback { display: none; }
+                @media amzn-mobi { .fallback { display: block; } .fancy { display: none; } }
+                @media amzn-kf8 { .fallback { display: none; } .fancy { display: block; } }
+                """
+            )
+        val styles = MobiStyles(listOf(sheet))
+        val (small, plain, fallback, fancy) = page.select("p")
+
+        assertTrue(styles.of(small).smallCaps)
+        assertFalse(styles.of(plain).smallCaps)
+        assertEquals("block", styles.of(fallback).display)
+        assertEquals("none", styles.of(fancy).display)
     }
 
     /** The MOBI made from a book of one chapter, [body], with [css] for its styles. */

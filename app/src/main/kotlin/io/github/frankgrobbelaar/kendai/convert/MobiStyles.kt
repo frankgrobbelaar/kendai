@@ -20,19 +20,25 @@ private val FONT_PIXELS = intArrayOf(10, 13, 16, 18, 24, 32, 48)
 
 /**
  * What a chapter's CSS says of its elements, as far as a MOBI can show it ([MobiStyle]). It follows
- * the rules whose selectors pick elements, as jsoup reads them (`p.note`, `div.letter p`, `ol >
- * li`, `p + p`, `li:first-child`, `[lang]`, `h1, h2`), weighed and ordered as CSS weighs and orders
- * them, and each element's own `style`. A pseudo-element, such as `::first-line`, a state, such as
- * `:hover`, and at-rules such as `@media` are passed over. HTML's own attributes and tags for a
- * look count as the CSS they stand for, below any of the book's rules, as CSS has them; books made
- * from MOBIs are full of them.
+ * the rules whose selectors are CSS's own and pick elements ([MobiSheet]: `p.note`, `div.letter p`,
+ * `ol > li`, `p + p`, `li:first-child`, `[lang]`, `h1, h2`), weighed and ordered as CSS weighs and
+ * orders them, and each element's own `style`. A pseudo-element, such as `::first-line`, a state,
+ * such as `:hover`, and at-rules such as `@media` are passed over, but for `@media amzn-mobi`,
+ * whose rules a Kindle reading a MOBI follows. HTML's own attributes and tags for a look count as
+ * the CSS they stand for, below any of the book's rules, as CSS has them; books made from MOBIs are
+ * full of them. [onStyled] is told of each element as it's styled, so a long chapter can be stopped
+ * part-way.
  */
-internal class MobiStyles(private val sheets: List<MobiSheet>) {
+internal class MobiStyles(
+    private val sheets: List<MobiSheet>,
+    private val onStyled: () -> Unit = {},
+) {
     private val styles = IdentityHashMap<Element, MobiStyle>()
 
     /** How [element] looks: what its tag and CSS say, over what it takes from its parent. */
     fun of(element: Element): MobiStyle =
         styles.getOrPut(element) {
+            onStyled()
             val outer = element.parent()?.let(::of) ?: MobiStyle()
             outer.inside(element.normalName(), declarationsOf(element), remOf(element))
         }
@@ -114,20 +120,40 @@ internal class MobiStyles(private val sheets: List<MobiSheet>) {
     }
 }
 
-/** A style sheet's rules, with only the selectors [MobiStyles] follows ([evaluatorOf]). */
+/**
+ * A style sheet's rules, with only the selectors [MobiStyles] follows ([evaluatorOf]): CSS's own,
+ * which jsoup reads as CSS does, and no longer than [LONGEST] letters. jsoup's own selectors, which
+ * CSS doesn't have, such as `:matches()`, which runs a pattern over each element's text, and
+ * `:has()`, which looks through every element inside one, are passed over, so a book's CSS can't
+ * keep a conversion busy for ever; so are `:is()` and the like, which CSS has but jsoup reads its
+ * own way.
+ */
 internal class MobiSheet(css: String) {
     class Rule(val selector: Evaluator, val specificity: Int, val declarations: List<Declaration>)
 
     class Declaration(val property: String, val value: String, val important: Boolean)
 
-    val rules: List<Rule> =
+    val rules: List<Rule> = rulesIn(css)
+
+    /**
+     * The rules in [css], those in an `@media` block for Kindles reading MOBIs (`amzn-mobi`) among
+     * them, in their places, as a Kindle reads them; other at-rules' blocks, as `@font-face` and
+     * `@media` for other readers have, hold no rules for a MOBI's elements.
+     */
+    private fun rulesIn(css: String): List<Rule> =
         blocksOf(css).flatMap { (prelude, body) ->
-            // An at-rule's block, as `@media` or `@font-face` has, holds no rules for elements.
-            if (prelude.startsWith("@")) return@flatMap emptyList()
-            val declarations = declarationsIn(body)
-            prelude.split(',').mapNotNull { part ->
-                val selector = part.trim()
-                evaluatorOf(selector)?.let { Rule(it, specificityOf(selector), declarations) }
+            when {
+                isForMobi(prelude) -> rulesIn(body)
+                prelude.startsWith("@") -> emptyList()
+                else -> {
+                    val declarations = declarationsIn(body)
+                    prelude.split(',').mapNotNull { part ->
+                        val selector = part.trim()
+                        evaluatorOf(selector)?.let {
+                            Rule(it, specificityOf(selector), declarations)
+                        }
+                    }
+                }
             }
         }
 
@@ -146,8 +172,9 @@ internal class MobiSheet(css: String) {
         /**
          * A shorthand as the properties kendai reads that it sets, so that whichever declaration
          * CSS picks wins: margins and padding as their sides, and `list-style`, `text-decoration`,
-         * `border` and the older `page-break-before` and `-after` as the one of each that matters.
-         * What a shorthand leaves out it sets as CSS starts: no lines or border, a disc for a list.
+         * `border`, `font-variant` and the older `page-break-before` and `-after` as the one of
+         * each that matters. What a shorthand leaves out it sets as CSS starts: no lines or border,
+         * a disc for a list, capitals as they are.
          */
         private fun spread(property: String, value: String): List<Pair<String, String>> {
             val values = value.split(SPACES)
@@ -163,6 +190,11 @@ internal class MobiSheet(css: String) {
                     )
                 "border" ->
                     listOf("border-style" to (values.firstOrNull { it in BORDERS } ?: "none"))
+                "font-variant" ->
+                    listOf(
+                        "font-variant-caps" to
+                            if ("small-caps" in values) "small-caps" else "normal"
+                    )
                 "page-break-before",
                 "page-break-after" ->
                     listOf(
@@ -183,6 +215,13 @@ internal class MobiSheet(css: String) {
             return listOf("top" to top, "right" to right, "bottom" to bottom, "left" to left).map {
                 "$property-${it.first}" to it.second
             }
+        }
+
+        /** Whether [prelude] starts an `@media` block for Kindles reading MOBIs. */
+        private fun isForMobi(prelude: String): Boolean {
+            val media = prelude.lowercase()
+            return media.startsWith("@media") &&
+                media.removePrefix("@media").split(',').any { it.trim() == "amzn-mobi" }
         }
 
         /**
@@ -220,23 +259,44 @@ internal class MobiSheet(css: String) {
         }
 
         /**
-         * What [selector] picks, as jsoup reads it, or null if it picks nothing on a page, as a
-         * pseudo-element, such as `::first-line` or `:before`, or a state, such as `:hover`, which
-         * jsoup doesn't read, and a selector it can't read at all.
+         * What [selector] picks, as CSS reads it, or null if it isn't one of CSS's own that picks
+         * elements on a page ([CSS_SELECTOR]): a pseudo-element, such as `::first-line` or
+         * `:before`, a state, such as `:hover`, or anything else, jsoup's own included. A word in a
+         * list (`~=`) and a language with its dialects (`|=`) are matched as CSS matches them, as a
+         * pattern of kendai's own: jsoup's `~=` takes the book's.
          */
-        private fun evaluatorOf(selector: String): Evaluator? =
-            if (selector.isEmpty() || "::" in selector) {
-                null
-            } else {
-                try {
-                    Selector.evaluatorOf(selector)
-                } catch (_: Selector.SelectorParseException) {
-                    null
-                } catch (_: IllegalArgumentException) {
-                    // A part left empty, as in `p:not()`, which jsoup checks for as it reads.
-                    null
-                }
+        private fun evaluatorOf(selector: String): Evaluator? {
+            if (selector.length > LONGEST || !CSS_SELECTOR.matches(selector)) return null
+            val words = WORDS.findAll(selector).toList()
+            val patterns = words.map { patternOf(it) ?: return null }
+            var read = selector
+            for ((word, pattern) in words.zip(patterns).asReversed()) {
+                read = read.replaceRange(word.range, pattern)
             }
+            // jsoup reads an `an+b` only without spaces in it, as `2n+1`.
+            read = NTH_ARGUMENT.replace(read) { it.value.replace(SPACES, "") }
+            return try {
+                Selector.evaluatorOf(read)
+            } catch (_: Selector.SelectorParseException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                // A part left empty, which jsoup checks for as it reads.
+                null
+            }
+        }
+
+        /**
+         * [word], an attribute selector with `~=` or `|=`, as jsoup's `~=` with a pattern of
+         * kendai's own that does as CSS does; null if what it looks for isn't a word, which it
+         * leaves out rather than take as a pattern.
+         */
+        private fun patternOf(word: MatchResult): String? {
+            val (key, operator, quoted) = word.destructured
+            val value = quoted.trim('"', '\'')
+            if (!NAME.matches(value)) return null
+            val pattern = if (operator == "~") """(?:^|\s)$value(?:\s|$)""" else "^$value(?:-|$)"
+            return "[$key~=$pattern]"
+        }
 
         /**
          * How much [selector] weighs, as CSS weighs it: ids above classes, attributes and
@@ -254,6 +314,39 @@ internal class MobiSheet(css: String) {
 
         private const val ID = 10_000
         private const val CLASS = 100
+
+        /** The most letters a selector kendai follows has; real books' are far shorter. */
+        private const val LONGEST = 256
+        private const val IDENT = """-?(?:[_a-zA-Z]|[^\x00-\x7F])(?:[\w-]|[^\x00-\x7F])*"""
+        private const val QUOTE = """"[^"\\\[\]\n]*"|'[^'\\\[\]\n]*'"""
+        private const val ATTRIBUTE_SELECTOR =
+            """\[\s*$IDENT\s*(?:[~|^$*]?=\s*(?:$IDENT|$QUOTE)\s*)?]"""
+
+        /** An `an+b` in an `nth-` pseudo-class, as `2n+1`, `-n+3`, `odd` or `4`. */
+        private const val NTH = """(?:odd|even|[+-]?\d*n(?:\s*[+-]\s*\d+)?|[+-]?\d+)"""
+        private const val PSEUDO_CLASS =
+            """:(?:(?:first|last|only)-(?:child|of-type)|root|empty|""" +
+                """nth-(?:last-)?(?:child|of-type)\(\s*$NTH\s*\))"""
+        private const val HASH = """#(?:[\w-]|[^\x00-\x7F])+"""
+        private const val SIMPLE = """(?:$HASH|\.$IDENT|$ATTRIBUTE_SELECTOR|$PSEUDO_CLASS)"""
+        private const val NEGATION = """:not\(\s*(?:(?:$IDENT|\*)$SIMPLE*|$SIMPLE+)\s*\)"""
+        private const val COMPOUND =
+            """(?:(?:$IDENT|\*)(?:$SIMPLE|$NEGATION)*|(?:$SIMPLE|$NEGATION)+)"""
+
+        /**
+         * A selector of CSS's own: element names, classes, ids, attributes, the pseudo-classes for
+         * an element's place among its siblings, `:root`, `:empty` and `:not()` of those, joined by
+         * CSS's combinators.
+         */
+        private val CSS_SELECTOR =
+            Regex("""$COMPOUND(?:(?:\s*[>+~]\s*|\s+)$COMPOUND)*""", RegexOption.IGNORE_CASE)
+
+        private val NTH_ARGUMENT =
+            Regex("""(?<=-child\(|-of-type\()[^)]*""", RegexOption.IGNORE_CASE)
+
+        /** An attribute selector looking for a word in a list, or a language and its dialects. */
+        private val WORDS = Regex("""\[\s*($IDENT)\s*([~|])=\s*($IDENT|$QUOTE)\s*]""")
+        private val NAME = Regex("""(?:[\w-]|[^\x00-\x7F])+""")
         private val COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
         private val IMPORTANT = Regex("""!\s*important$""")
         private val SPACES = Regex("""\s+""")
@@ -391,8 +484,7 @@ internal data class MobiStyle(
             align = d.read("text-align", ALIGNMENTS::get) ?: align,
             indent = d.read("text-indent", ::emsOf) ?: indent,
             listStyle = d["list-style-type"] ?: listStyle,
-            smallCaps =
-                (d["font-variant-caps"] ?: d["font-variant"])?.let(::isSmallCaps) ?: smallCaps,
+            smallCaps = d.read("font-variant-caps", ::isSmallCaps) ?: smallCaps,
         )
     }
 

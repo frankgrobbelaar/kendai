@@ -32,6 +32,10 @@ internal class MobiMarkup(
     private val sheets = mutableMapOf<String, MobiSheet>()
     private var styles = MobiStyles(emptyList())
     private var path = ""
+
+    /** How far through the book it's got, and how many elements it has styled. */
+    private var done = 0f
+    private var styled = 0
     private var visible = 0
     private var visibleSinceBreak = false
     private var lineStart = true
@@ -54,7 +58,8 @@ internal class MobiMarkup(
     /** The text of the whole book: its contents, then each chapter, with its marks in. */
     fun write(): String {
         epub.chapters.forEachIndexed { i, chapter ->
-            progress(i.toFloat() / epub.chapters.size)
+            done = i.toFloat() / epub.chapters.size
+            progress(done)
             chapter(chapter)
         }
         val contents = contentsPage()
@@ -81,7 +86,7 @@ internal class MobiMarkup(
         val bytes = epub.bytesOf(chapterPath) ?: return
         val page = Jsoup.parse(ByteArrayInputStream(bytes), null, "")
         path = chapterPath
-        styles = MobiStyles(sheetsOf(page))
+        styles = MobiStyles(sheetsOf(page), ::onStyled)
         spaceBelow = null
         if (visibleSinceBreak) pageBreak()
         out.append(MobiOffsets.anchor(key(chapterPath, "")))
@@ -102,6 +107,14 @@ internal class MobiMarkup(
                 }
             }
         }
+
+    /**
+     * Says again how far it's got every so often as a chapter's elements are styled, so a
+     * conversion stopped in a long chapter with a long style sheet stops there.
+     */
+    private fun onStyled() {
+        if (++styled % SAY_EVERY == 0) progress(done)
+    }
 
     private fun pageBreak() {
         out.append(PAGE_BREAK)
@@ -573,6 +586,9 @@ internal class MobiMarkup(
         const val NO_MARKERS = "none"
         const val HIDDEN = "none"
         const val BLOCK = "block"
+
+        /** How many elements are styled between each time it says how far it's got. */
+        const val SAY_EVERY = 64
         val KEPT_INLINES = setOf("sup", "sub")
         val CELLS = setOf("td", "th")
         val ROW_GROUPS = setOf("thead", "tbody", "tfoot")
