@@ -3,6 +3,10 @@ package io.github.frankgrobbelaar.kendai.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -164,13 +168,19 @@ class ReadingDefaultsScreenTest {
         show(ReadingDefaultsUiState(voice = DefaultVoice(Locale.ENGLISH)))
 
         compose.onNodeWithText("Voice").performScrollTo().performClick()
+        // TalkBack hears the words change, from looking to the voices found.
+        val polite =
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
         compose
             .onNodeWithText("Looking for the voices on this phone that read English…")
-            .assertExists()
+            .assert(polite)
 
         val voices = listOf(1, 2).map { VoiceChoice("en-x-$it-local", Locale.UK, it) }
         state = state.copy(voice = DefaultVoice(Locale.ENGLISH, voices, voices[0], found = true))
         compose.onNodeWithText("Voice 2").assertExists()
+        compose
+            .onNodeWithText("The voices on this phone that read English", substring = true)
+            .assert(polite)
     }
 
     @Test

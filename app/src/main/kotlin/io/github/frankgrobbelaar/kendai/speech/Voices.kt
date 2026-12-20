@@ -6,6 +6,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -24,20 +26,22 @@ class Voices private constructor(private val engine: TextToSpeech) {
 
     /**
      * The voices on the phone that read [language]: those of its own country first, then the
-     * device's, then the rest, each locale's numbered in a lasting order.
+     * device's, then the rest, each locale's numbered in a lasting order. The engine is asked away
+     * from the main thread, as it's a call to another app.
      */
-    fun reading(language: Locale): List<VoiceChoice> =
-        order(
-            engine.voices.orEmpty().filter { it.isUsable && speaks(it.locale, language) },
-            language,
-        )
+    suspend fun reading(language: Locale): List<VoiceChoice> {
+        val voices = withContext(Dispatchers.IO) { engine.voices.orEmpty() }
+        return order(voices.filter { it.isUsable && speaks(it.locale, language) }, language)
+    }
 
     /**
      * The voice to read [language] in when none was chosen: the engine's own default, if it's one
      * of [choices], else the first of them.
      */
-    fun default(choices: List<VoiceChoice>): VoiceChoice? =
-        choices.firstOrNull { it.id == engine.defaultVoice?.name } ?: choices.firstOrNull()
+    suspend fun default(choices: List<VoiceChoice>): VoiceChoice? {
+        val default = withContext(Dispatchers.IO) { engine.defaultVoice?.name }
+        return choices.firstOrNull { it.id == default } ?: choices.firstOrNull()
+    }
 
     /** Says [text] in [voice], instead of whatever sample was playing. */
     fun sample(voice: VoiceChoice, text: String) {

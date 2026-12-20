@@ -190,6 +190,7 @@ class ReadAloud(
                 reader = readerOf(navigator),
                 voices = voices,
                 language = language,
+                found = choices,
                 voice = voice,
                 speed = chosen.speed,
                 settings = settings,

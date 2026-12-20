@@ -125,6 +125,7 @@ class SpeechTest {
                 reader = reader,
                 voices = checkNotNull(opening.await()),
                 language = Locale.UK,
+                found = emptyList(),
                 voice = VoiceChoice("en-gb-x-rjs-local", Locale.UK, 1),
                 speed = 1.0,
                 settings = KendaiSettings(MemoryStore()),

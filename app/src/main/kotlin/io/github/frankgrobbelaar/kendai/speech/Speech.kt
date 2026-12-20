@@ -64,6 +64,8 @@ internal constructor(
     private val voices: Voices,
     /** The book's language, whose voices are offered. */
     private val language: Locale,
+    /** The device's voices for [language], as they were found as it started. */
+    found: List<VoiceChoice>,
     voice: VoiceChoice,
     speed: Double,
     private val settings: KendaiSettings,
@@ -82,7 +84,7 @@ internal constructor(
     private val tuning = MutableStateFlow(Tuning(voice, speed))
     private val minutesLeft = MutableStateFlow<Int?>(null)
     private val skipCount = MutableStateFlow(0)
-    private val choices = MutableStateFlow(voices.reading(language))
+    private val choices = MutableStateFlow(found)
     private var sleeping: Job? = null
 
     /**
@@ -281,7 +283,7 @@ internal constructor(
 
     /** Looks again for the device's voices, as after more were added in Android's settings. */
     fun refreshVoices() {
-        choices.value = voices.reading(language)
+        scope.launch { choices.value = voices.reading(language) }
     }
 
     /** Pauses the book [minutes] from now, or not at all for null. */

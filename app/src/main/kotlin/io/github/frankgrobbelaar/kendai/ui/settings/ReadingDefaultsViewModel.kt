@@ -77,8 +77,8 @@ class ReadingDefaultsViewModel(
     private val language = Locale.getDefault()
     private var voices: Voices? = null
 
-    /** Opening the device's speech engine, while it's under way. */
-    private var opening: Job? = null
+    /** Opening the device's speech engine, or finding its voices, while that's under way. */
+    private var looking: Job? = null
 
     /** The device's voices for its language, once they're found. */
     private val found = MutableStateFlow<Found?>(null)
@@ -139,21 +139,12 @@ class ReadingDefaultsViewModel(
      * none, as one may have been installed, and finds its voices once it's open.
      */
     fun checkVoices() {
-        when {
-            opening?.isActive == true -> Unit
-            voices != null -> refreshVoices()
-            else -> opening = viewModelScope.launch {
-                    voices = openVoices()
-                    refreshVoices()
-                }
+        if (looking?.isActive == true) return
+        looking = viewModelScope.launch {
+            val engine = voices ?: openVoices().also { voices = it }
+            val choices = engine?.reading(language).orEmpty()
+            found.value = Found(choices, engine?.default(choices), engine != null)
         }
-    }
-
-    /** Finds the device's voices again, as some may have been added in Android's settings. */
-    private fun refreshVoices() {
-        val engine = voices
-        val choices = engine?.reading(language).orEmpty()
-        found.value = Found(choices, engine?.default(choices), engine != null)
     }
 
     private fun voiceOf(chosen: String?, found: Found?): DefaultVoice =

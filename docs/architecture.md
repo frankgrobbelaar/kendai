@@ -2234,7 +2234,11 @@ author a book doesn't name, which the phone's media controls can then show as "n
   so the voice sheet numbers them and plays a sample of each, pausing the book, which reads on as
   the sheet closes. The speed is kept for every book, and the voice for each language. A language
   with no voice on the phone says so, with a way into Android's text-to-speech settings, and so
-  does a page with no text after it, as a last page that's only a picture.
+  does a page with no text after it, as a last page that's only a picture. The voices are found
+  again as the sheet opens, and as Settings › Reading defaults comes back, as more may have been
+  added in Android's settings: the engine is asked away from the main thread, as it's a call to
+  another app, and the sheet's words, "Looking for the voices…" until they're found, are a polite
+  live region, so TalkBack hears them found.
 - **Where it starts.** Reading starts at the page on the screen. A script in the web view showing
   it (`PageOnScreen.kt`) counts the letters before the first line that's mostly on the screen, and
   `startOf` (`PageInView.kt`) finds the paragraph holding that letter in the chapter's HTML, with

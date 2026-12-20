@@ -47,8 +47,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   empty page.
 - Settings › Reading defaults chooses the voice books in the phone's language are read aloud in,
   each heard first, as the reader's voice sheet does. Its sheet opens at once, saying the voices
-  are being looked for until they're found, and a voice or speech engine installed meanwhile is
-  found as you come back.
+  are being looked for until they're found, which TalkBack says too, and a voice or speech engine
+  installed meanwhile is found as you come back.
 - A comic's double page can be read a half at a time on an upright phone: Split double pages, in
   the page bar while pages turn one by one, shows each half in turn, as big as fits. It's off to
   start with, and holds for every comic and PDF. A comic whose last page is a double page is read

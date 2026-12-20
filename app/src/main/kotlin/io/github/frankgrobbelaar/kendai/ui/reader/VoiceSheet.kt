@@ -30,7 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
@@ -117,7 +120,11 @@ internal fun VoiceChooser(
                     ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp),
+                // TalkBack hears the voices found, as the words change, rather than nothing.
+                modifier =
+                    Modifier.padding(end = 12.dp).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
             )
             Column(Modifier.selectableGroup()) {
                 for (voice in voices.orEmpty()) {
