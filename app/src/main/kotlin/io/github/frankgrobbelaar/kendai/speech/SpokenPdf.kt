@@ -15,6 +15,7 @@ import io.github.frankgrobbelaar.kendai.convert.PdfPart
 import io.github.frankgrobbelaar.kendai.convert.escape
 import io.github.frankgrobbelaar.kendai.convert.isAllowedInXml
 import java.io.IOException
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -86,7 +87,7 @@ internal class SpokenPdf(
     private val pdf: PdfText,
     title: String,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
-) {
+) : KnownSentences<PdfSentence> {
     /** How many of the PDF's pages each part holds. */
     private val partSize = ((pdf.pageCount + PARTS - 1) / PARTS).coerceIn(1, MOST_PART_PAGES)
 
@@ -161,6 +162,27 @@ internal class SpokenPdf(
     }
 
     /**
+     * The sentence [by] sentences on from [sentence], or back for less than none, as the speech
+     * reader skips them, through as many as [MOST_EMPTY_PAGES] pages without text at a time; as far
+     * as it gets, if the PDF's text starts or ends sooner.
+     */
+    override suspend fun sentenceFrom(sentence: PdfSentence, by: Int): PdfSentence {
+        var at = sentence
+        repeat(abs(by)) {
+            at = (if (by < 0) sentenceBefore(at) else startAt(at.page, at.index + 1)) ?: return at
+        }
+        return at
+    }
+
+    /** The sentence before [sentence]: on its page, or the last on a page before it with text. */
+    private suspend fun sentenceBefore(sentence: PdfSentence): PdfSentence? {
+        if (sentence.index > 0) return startAt(sentence.page, sentence.index - 1)
+        val before = sentence.page - 1 downTo maxOf(0, sentence.page - MOST_EMPTY_PAGES)
+        val page = before.firstOrNull { spokenPages.on(it).sentences.isNotEmpty() } ?: return null
+        return startAt(page, spokenPages.on(page).sentences.lastIndex)
+    }
+
+    /**
      * Reading starts, or the reader jumps: a sentence the speech reader read before isn't found any
      * more ([sentenceOn]), even one being found now, and pages read ahead for it aren't any more.
      */
@@ -174,7 +196,7 @@ internal class SpokenPdf(
      * [MOST_EMPTY_PAGES] before it empty, so it doesn't look back through a long run of pages
      * without text, a page at a time, before it starts.
      */
-    fun readFrom(sentence: PdfSentence): Locator {
+    override fun readFrom(sentence: PdfSentence): Locator {
         stopped = false
         return Locator(
             href = parts[partOf(sentence.page)],
@@ -235,7 +257,7 @@ internal class SpokenPdf(
      * where it's drawn there. Null if it's not one of the PDF's sentences, or it's from an earlier
      * turn than the one reading is in once it's found.
      */
-    suspend fun sentenceOn(sentence: Locator): PdfSentence? {
+    override suspend fun sentenceOn(sentence: Locator): PdfSentence? {
         val id = SentenceId.of(sentence) ?: return null
         if (id.page !in 0 until pdf.pageCount) return null
         if (parts[partOf(id.page)] != sentence.href.removeFragment()) return null

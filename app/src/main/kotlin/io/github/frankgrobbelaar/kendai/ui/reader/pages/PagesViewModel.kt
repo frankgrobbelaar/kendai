@@ -70,6 +70,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
 import io.github.frankgrobbelaar.kendai.ui.reader.Searching
+import io.github.frankgrobbelaar.kendai.ui.reader.SentenceSkips
 import io.github.frankgrobbelaar.kendai.ui.reader.atTheEnd
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.exportText
@@ -482,6 +483,10 @@ class PagesViewModel(
      * to is followed even while it's paused.
      */
     private var skipsSeen = 0
+
+    /** Sentences skipped, which the PDF finds itself after a jump while the voice is paused. */
+    private val sentenceSkips =
+        SentenceSkips(viewModelScope, ::speech, { spoken }) { heard(it, follow = true) }
 
     /** This opening of the book, for the screen to tell from the one before Android stopped it. */
     private val thisOpening = Random.nextLong()
@@ -927,6 +932,7 @@ class PagesViewModel(
         val speech = speech() ?: return
         speech.hold()
         voiceJump?.cancel()
+        sentenceSkips.forget()
         pdf.newTurn()
         movedTo = null
         skipsSeen = speech.skips
@@ -949,13 +955,9 @@ class PagesViewModel(
         speech()?.playOrPause()
     }
 
-    fun previousSentence() {
-        speech()?.previous()
-    }
+    fun previousSentence() = sentenceSkips.skip(-1)
 
-    fun nextSentence() {
-        speech()?.next()
-    }
+    fun nextSentence() = sentenceSkips.skip(1)
 
     fun setReadingSpeed(speed: Double) {
         speech()?.setSpeed(speed)

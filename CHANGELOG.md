@@ -226,8 +226,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   It rained.", the next starting with a word sentences often start with.
 - Read-aloud, paused, keeps a jump for when it plays, and the sentences skipped after it, so its
   first sentence there is read once however soon Play comes, from kendai, the notification, the
-  lock screen or a headset; and a voice that failed on the last sentence no longer shows it failed
-  once you jump away.
+  lock screen or a headset; a PDF or a guide marks each sentence skipped to meanwhile at once; and
+  a voice that failed on the last sentence no longer shows it failed once you jump away.
 - A PDF read aloud that the library keeps no cover for, as one opened from outside its folders,
   has its first page as its picture in the notification and the phone's media controls.
 

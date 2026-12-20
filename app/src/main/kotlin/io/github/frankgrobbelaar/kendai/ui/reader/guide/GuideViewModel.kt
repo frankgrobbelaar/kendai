@@ -59,6 +59,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchActions
 import io.github.frankgrobbelaar.kendai.ui.reader.SearchUi
 import io.github.frankgrobbelaar.kendai.ui.reader.Searching
+import io.github.frankgrobbelaar.kendai.ui.reader.SentenceSkips
 import io.github.frankgrobbelaar.kendai.ui.reader.excerptOf
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
@@ -339,6 +340,10 @@ class GuideViewModel(
      * by Readium once the voice has started there, it's no move.
      */
     private var movedTo: GuideSentence? = null
+
+    /** Sentences skipped, which the guide finds itself after a jump while the voice is paused. */
+    private val sentenceSkips =
+        SentenceSkips(viewModelScope, ::speech, { spoken }) { heard(it, follow = true) }
 
     /** The sentence the voice was reading where each jump started, for Back to read on from. */
     private val readBefore = mutableMapOf<GuidePlace, GuideSentence>()
@@ -675,6 +680,7 @@ class GuideViewModel(
         val speech = speech() ?: return
         speech.hold()
         voiceJump?.cancel()
+        sentenceSkips.forget()
         guide.newTurn()
         movedTo = null
         reading { it.copy(voice = null) }
@@ -698,13 +704,9 @@ class GuideViewModel(
         speech()?.playOrPause()
     }
 
-    fun previousSentence() {
-        speech()?.previous()
-    }
+    fun previousSentence() = sentenceSkips.skip(-1)
 
-    fun nextSentence() {
-        speech()?.next()
-    }
+    fun nextSentence() = sentenceSkips.skip(1)
 
     fun setReadingSpeed(speed: Double) {
         speech()?.setSpeed(speed)

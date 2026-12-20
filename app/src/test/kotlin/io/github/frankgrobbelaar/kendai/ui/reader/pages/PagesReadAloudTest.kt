@@ -536,6 +536,25 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         assertEquals(move + 1, reader.now.voice?.move)
     }
 
+    @Test
+    fun `a sentence skipped back to after a jump while paused is followed to the page before`() =
+        readingTest {
+            aVoice()
+            val reader = reader(shortPages())
+            reader.reading()
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
+            pause(reader)
+            reader.jumped(6, null)
+            readAloudUntil { reader.now.voice?.sentence?.page == 6 }
+            val move = checkNotNull(reader.now.voice).move
+
+            reader.previousSentence()
+
+            readAloudUntil { reader.now.voice?.sentence?.page == 5 }
+            assertEquals(move + 1, reader.now.voice?.move)
+        }
+
     /** Where a PDF read aloud without a reader works through its text: the test's thread. */
     private fun TestScope.compute() = StandardTestDispatcher(testScheduler)
 

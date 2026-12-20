@@ -522,6 +522,32 @@ class GuideReadAloudTest {
     }
 
     @Test
+    fun `sentences skipped to after a jump while paused are followed, and read from once it plays`() =
+        readingTest {
+            aVoice()
+            val reader = reader()
+            reader.reading()
+            startReading(reader)
+            reader.playOrPause()
+            readAloudUntil { (reader.now.readAloud as? ReadAloudUi.On)?.speech?.playing == false }
+            reader.jumped(GuidePlace(line = 3), null)
+            readAloudUntil { reader.now.voice?.sentence == GARDEN_SENTENCES[1] }
+            val move = checkNotNull(reader.now.voice).move
+
+            reader.nextSentence()
+            reader.nextSentence()
+            reader.previousSentence()
+
+            readAloudUntil { reader.now.voice?.sentence == GARDEN_SENTENCES[2] }
+            assertTrue(checkNotNull(reader.now.voice).move > move)
+            // Read from there once, not from where the reader jumped.
+            val before = said().size
+            reader.playOrPause()
+            readAloudUntil { reader.now.readAloud == null }
+            assertEquals(GARDEN_SAID.drop(2), said().drop(before))
+        }
+
+    @Test
     fun `the voice's moves are counted on after Android stops kendai in the background`() =
         readingTest {
             aVoice()

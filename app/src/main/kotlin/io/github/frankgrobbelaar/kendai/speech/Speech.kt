@@ -124,6 +124,14 @@ internal constructor(
     private var skippedAfterJump = 0
 
     /**
+     * Where the reader jumped while the book was paused, which the book reads from once it plays
+     * ([jumpedTo]); null if it didn't, or once it plays. A reader that knows the sentences there
+     * finds one skipped to itself, and reads on from that instead ([readOn]).
+     */
+    val waitingJump: Locator?
+        get() = jumpedTo?.takeIf { !playingNow }
+
+    /**
      * The speech reader as a media player, for the media session, its notification and headsets,
      * whose Play is the reader's ([play]).
      */
@@ -221,7 +229,7 @@ internal constructor(
      */
     private fun skip(sentences: Int) {
         skipCount.update { it + 1 }
-        if (jumpedTo != null && !playingNow) {
+        if (waitingJump != null) {
             skippedAfterJump += sentences
             return
         }

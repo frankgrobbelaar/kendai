@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.books.GuideIndex
 import io.github.frankgrobbelaar.kendai.books.hasWords
 import io.github.frankgrobbelaar.kendai.convert.escape
 import java.io.IOException
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ internal class SpokenGuide(
     title: String,
     /** Reads the guide's lines from the first until the second, counting from 0. */
     private val read: suspend (from: Int, to: Int) -> List<String>,
-) {
+) : KnownSentences<GuideSentence> {
     constructor(
         guide: Guide,
         title: String,
@@ -164,6 +165,41 @@ internal class SpokenGuide(
     }
 
     /**
+     * The sentence [by] sentences on from [sentence], or back for less than none, as the speech
+     * reader skips them; as far as it gets, if the guide starts or ends sooner, or can't be read.
+     */
+    override suspend fun sentenceFrom(sentence: GuideSentence, by: Int): GuideSentence {
+        var at = sentence
+        try {
+            repeat(abs(by)) { at = (if (by < 0) before(at) else after(at)) ?: return at }
+        } catch (e: IOException) {
+            Log.w(
+                TAG,
+                "The guide can't be read aloud from line ${at.line + 1}: ${e.javaClass.name}",
+            )
+        }
+        return at
+    }
+
+    /** The sentence after [sentence], in its part or the first after it with any; null if none. */
+    private suspend fun after(sentence: GuideSentence): GuideSentence? {
+        val part = partOf(sentence.line)
+        val said = sentencesOf(part)
+        return said.getOrNull(said.indexOfFirst { it.where == sentence } + 1)?.where
+            ?: (part + 1 until parts.size).firstNotNullOfOrNull {
+                sentencesOf(it).firstOrNull()?.where
+            }
+    }
+
+    /** The sentence before [sentence], in its part or the last before it with any; null if none. */
+    private suspend fun before(sentence: GuideSentence): GuideSentence? {
+        val part = partOf(sentence.line)
+        val said = sentencesOf(part)
+        return said.getOrNull(said.indexOfFirst { it.where == sentence } - 1)?.where
+            ?: (part - 1 downTo 0).firstNotNullOfOrNull { sentencesOf(it).lastOrNull()?.where }
+    }
+
+    /**
      * Reading starts, or the reader jumps: a sentence the speech reader read before isn't found any
      * more ([sentenceOn]), even one being found now, and a part read ahead for it isn't any more.
      */
@@ -175,7 +211,7 @@ internal class SpokenGuide(
     }
 
     /** Where the speech reader starts to read [sentence], in this turn. */
-    fun readFrom(sentence: GuideSentence): Locator {
+    override fun readFrom(sentence: GuideSentence): Locator {
         stopped = false
         val id = SentenceId(turn, sentence.line, sentence.column).id
         return Locator(
@@ -199,7 +235,7 @@ internal class SpokenGuide(
      * not one of the guide's sentences, or it's from an earlier turn than the one reading is in
      * once it's found, or the guide can't be read.
      */
-    suspend fun sentenceOn(sentence: Locator): GuideSentence? {
+    override suspend fun sentenceOn(sentence: Locator): GuideSentence? {
         val id = SentenceId.of(sentence) ?: return null
         if (id.line !in 0 until index.lines) return null
         val part = partOf(id.line)
