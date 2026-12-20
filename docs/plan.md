@@ -589,10 +589,12 @@ Tablets and e-ink come in slices, each released on its own:
   as it pauses or stops, rather than waiting for the S24 to show whether it needs one; and the
   sleep timer can stop at the end of the chapter being read ("End of chapter").
 - **Read-aloud in a book written top to bottom, scrolling,** follows the voice with Readium's own
-  jumps, which hide the page a moment, and making room for the bar can lose the place: kendai
-  treats scrolling as up and down. Readium scrolls such a book sideways; following its axis rather
-  than whether it scrolls would mend both. Polish, with a vertical Japanese book and a voice for it
-  to try.
+  jumps, which hide the page a moment, and making room for the bar can lose the place: kendai treats
+  scrolling as up and down, and Readium scrolls such a book across. Following Readium's axis rather
+  than whether it scrolls would mend both, and is half-built, in a patch kept off the repository
+  (reading-readaloud-axis.patch). Left: opting in to the experimental Readium API that says the
+  axis, the reader's page made short enough for detekt, the tests and docs, and a try with a
+  vertical Japanese book and a voice for it.
 - **A book read aloud, after a jump while paused,** keeps marking the sentence it was on until it
   plays again, as Readium's speech reader says where it is only once it speaks. A PDF's mark moves
   at once, as kendai knows the sentence it reads first there; a book's could too. Left for later,
