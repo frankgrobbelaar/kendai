@@ -1,10 +1,8 @@
 package io.github.frankgrobbelaar.kendai.jobs
 
 import android.util.Log
-import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.OpenBooks
-import io.github.frankgrobbelaar.kendai.books.failureOf
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
 import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
@@ -18,7 +16,6 @@ import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.convert.noSpace
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystem
-import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.parentOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
@@ -49,6 +46,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -56,14 +54,15 @@ import kotlinx.coroutines.withContext
  * The jobs: converting books, cleaning up a book with the [cleaner], keeping books on servers
  * [offline], or deleting, renaming, moving or copying books' files with the [changer], one job at a
  * time in the order they were started, but for deleting and renaming files on the device, which run
- * beside the rest ([Lane]). A job can be paused, resumed or cancelled, and one that stopped can be
- * tried again. A converted or cleaned-up job waits for [save]; a book kept offline is kept as it
- * comes, and a file changed is changed as it comes, which [filed] is told. [onBusy] is told
- * whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved or
- * thrown away. A server's book is converted or cleaned up from its copy on the phone, kept offline
- * or [fetched], and saved on its server through [files], next to it or in its place. A PDF locked
- * with a password opens with its own among the [passwords], given as its job starts or asked for
- * once the job has the PDF on the phone.
+ * beside the rest ([Lane]), and a conversion waiting for a password, which steps aside meanwhile
+ * ([Hold]). A job can be paused, resumed or cancelled, and one that stopped can be tried again. A
+ * converted or cleaned-up job waits for [save]; a book kept offline is kept as it comes, and a file
+ * changed is changed as it comes, which [filed] is told. [onBusy] is told whenever there's work, so
+ * kendai can stay alive for it, and [onGone] when a job is saved or thrown away. A server's book is
+ * converted or cleaned up from its copy on the phone, kept offline or [fetched], and saved on its
+ * server through [files], next to it or in its place. A PDF locked with a password opens with its
+ * own among the [passwords], given as its job starts or asked for once the job has the PDF on the
+ * phone.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
  * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week,
@@ -117,6 +116,17 @@ class Jobs(
     private val stops = ConcurrentHashMap<Long, Stop>()
     private val saver = Saver()
 
+    private val downloads =
+        DownloadJobs(
+            offline,
+            clock,
+            ::filesOf,
+            show = ::show,
+            change = ::change,
+            keep = ::keep,
+            onChanged,
+        )
+
     private val changes =
         ChangeJobs(
             changer,
@@ -133,8 +143,17 @@ class Jobs(
     /** Held while a job is started or stopped, so the two never cross. */
     private val lock = Any()
 
-    /** What each job running is doing, by its id: a job in each [Lane] at most. */
+    /**
+     * What each job running is doing, by its id: a job at work in each [Lane] at most, and any
+     * waiting for a password.
+     */
     private val running = mutableMapOf<Long, Deferred<Job>>()
+
+    /** Each lane's turn, which the job at work in it holds. */
+    private val turns = Lane.entries.associateWith { Semaphore(1) }
+
+    /** Each running job's hold on its lane's turn, by its id. */
+    private val holds = ConcurrentHashMap<Long, Hold>()
 
     /** Every job, oldest first. */
     val all: StateFlow<List<Job>> = jobs.asStateFlow()
@@ -439,11 +458,20 @@ class Jobs(
         folder.listFiles()?.filter { it.name !in owned }?.forEach { it.deleteRecursively() }
     }
 
-    /** Runs the jobs waiting in [lane], each as it can start, one at a time, until none can. */
-    private suspend fun work(lane: Lane) {
-        while (true) {
-            val (job, work) = synchronized(lock) { startNext(lane) } ?: return
-            execute(job, work)
+    /**
+     * Starts the jobs waiting in [lane], each as it can start, one at a time, until none can: each
+     * holds the lane's turn while it runs, and the next starts once it lets go, as it ends, or as
+     * it waits for a password.
+     */
+    private fun work(lane: Lane) {
+        val turn = turns.getValue(lane)
+        while (turn.tryAcquire()) {
+            val (job, work) = synchronized(lock) { startNext(lane) } ?: return turn.release()
+            holds[job.id] =
+                Hold(turn, ::wakeAll) { waits ->
+                    show(job.id) { it.copy(progress = it.progress.copy(waitingTurn = waits)) }
+                }
+            scope.launch { execute(job, work) }
         }
     }
 
@@ -476,6 +504,7 @@ class Jobs(
             // A pause or cancel that came as the job finished came too late.
             stops.remove(job.id)
             synchronized(lock) { running -= job.id }
+            holds.remove(job.id)?.letGo()
             // A job waiting for it, in either lane, may start now.
             wakeAll()
         }
@@ -486,7 +515,10 @@ class Jobs(
      * done, so the jobs after it still run.
      */
     private suspend fun runOrStop(start: Job): Job =
-        orElse(start, failed = { stopped(jobs.value.find { it.id == start.id } ?: start, it) }) {
+        orElse(
+            start,
+            failed = { (jobs.value.find { it.id == start.id } ?: start).stoppedBy(it, clock()) },
+        ) {
             run(start)
         }
 
@@ -547,30 +579,13 @@ class Jobs(
         return null
     }
 
-    /**
-     * [job] stopped by [e]: the books it has left count as damaged, or too big for memory, or for a
-     * change, as not changed.
-     */
-    private fun stopped(job: Job, e: Throwable): Job {
-        val why = if (e is OutOfMemoryError) ConvertFailure.TooBig else ConvertFailure.Damaged
-        val stopped =
-            job.copy(status = Job.Status.Stopped, finishedAt = clock(), progress = Progress())
-        return if (job.change != null) {
-            stopped.copy(
-                unchanged = job.unchanged + job.left.associate { it.path to ChangeFailure.Failed }
-            )
-        } else {
-            stopped.copy(failures = job.failures + job.left.associate { it.path to why })
-        }
-    }
-
     private suspend fun run(start: Job): Job {
         val into = start.into
         val cleanup = start.cleanup
         val change = start.change
         return when {
             change != null -> changes.run(start, change)
-            into == null -> runDownload(start)
+            into == null -> downloads.run(start)
             cleanup != null -> runCleanup(start, into, cleanup)
             else -> runConversion(start, into)
         }
@@ -640,94 +655,6 @@ class Jobs(
     }
 
     /**
-     * Keeps what's [left] of a job's books offline, book by book, writing down each one kept, and
-     * how much of the one on its way is safely on the phone. A book that's gone from the server, or
-     * can't be read there, is passed over; any other trouble stops the job, leaving what it got of
-     * the book for Try again or a resume to carry on from.
-     */
-    private suspend fun runDownload(start: Job): Job {
-        var job = start.copy(status = Job.Status.Running)
-        val own = filesOf(job.id).apply { mkdirs() }
-        val progress = ProgressClock(start, clock)
-        for (book in start.left) {
-            val index = job.books.indexOf(book)
-            val partial = File(own, "${index + 1}$PARTIAL")
-            val why = fetchFailureOf {
-                val made =
-                    downloadOne(job, index, partial, progress) { bytes ->
-                        job =
-                            job.copy(partlyDownloaded = job.partlyDownloaded + (book.path to bytes))
-                    }
-                job =
-                    job.copy(
-                        made = job.made + (book.path to made),
-                        partlyDownloaded = job.partlyDownloaded - book.path,
-                    )
-            }
-            if (why != null) {
-                job = job.copy(notKept = job.notKept + (book.path to why))
-                if (!why.aboutTheFile) {
-                    return job.copy(
-                        status = Job.Status.Stopped,
-                        finishedAt = clock(),
-                        progress = Progress(),
-                    )
-                }
-                partial.delete()
-                job = job.copy(partlyDownloaded = job.partlyDownloaded - book.path)
-            }
-            val done = job.copy(progress = progress.done(index))
-            show(start.id) { done }
-            keep()
-        }
-        val status = if (job.made.isEmpty()) Job.Status.Stopped else Job.Status.Saved
-        return job.copy(status = status, finishedAt = clock(), progress = Progress())
-    }
-
-    /**
-     * Downloads [job]'s book at [index] into [partial] to keep, carrying on from what of it's
-     * [Job.partlyDownloaded], and shows how far it's got: what it's kept as. [synced] is told how
-     * much is safely on the phone, as is the journal.
-     */
-    private suspend fun downloadOne(
-        job: Job,
-        index: Int,
-        partial: File,
-        progress: ProgressClock,
-        synced: (Long) -> Unit,
-    ): Made {
-        val path = job.books[index].path
-        return offline
-            .download(
-                path,
-                partial,
-                from = job.partlyDownloaded[path] ?: 0,
-                fingerprint = job.books[index].fingerprint,
-                size = job.books[index].size,
-                modified = job.books[index].modified,
-                progress = { done, size ->
-                    val fraction = if (size == 0L) 1f else done.toFloat() / size
-                    progress.at(index, fraction)?.let { now ->
-                        show(job.id) { it.copy(progress = now) }
-                    }
-                },
-                synced = { bytes ->
-                    synced(bytes)
-                    change(job.id) {
-                        it.copy(partlyDownloaded = it.partlyDownloaded + (path to bytes))
-                    }
-                },
-            )
-            .use { copy ->
-                val book = job.books[index]
-                // Changed on the server since the library looked: kept as it is now, which the
-                // library finds as it looks again.
-                if (copy.fingerprint != book.fingerprint) serverIdOf(book.path)?.let(onChanged)
-                Made(copy.file.path, copy.file.length())
-            }
-    }
-
-    /**
      * Converts [job]'s book at [index] [into] [made], with its password if it's a PDF locked with
      * one, or a guide from the older encoding it was written in, as [clock] goes, telling
      * [converted] how far it's got: [job] with the book made, and known by the fingerprint of the
@@ -748,7 +675,11 @@ class Jobs(
             val encoding = job.encoding
             val fingerprint =
                 onDevice(job, index, clock, chosen = encoding != null) { file, fingerprint ->
-                    val password = clock.waiting { passwords.of(job, index, file, ::show) }
+                    // While it's asked for, the job lets go of its lane, so the next job runs.
+                    val hold = holds.getValue(job.id)
+                    val password = clock.waiting {
+                        hold.around { passwords.of(job, index, file, ::show, hold::letGo) }
+                    }
                     if (encoding != null) converter.recode(file, encoding, made, converted)
                     else converter.convert(file, into, made, password, converted)
                     fingerprint
@@ -956,7 +887,6 @@ class Jobs(
     private companion object {
         const val TAG = "Jobs"
         const val JOURNAL = "jobs.json"
-        const val PARTIAL = ".partial"
     }
 }
 
@@ -972,9 +902,9 @@ private fun whyConvertingFailed(e: IOException): ConvertFailure =
 
 /**
  * Where a job runs. Each lane runs one job at a time, in the order they were started, but for one
- * waiting for a job in the other lane: deleting and renaming files on the device, which take a
- * moment, in a lane of their own, so they never wait behind a long job, such as a Clean up; every
- * other job in the main one.
+ * waiting for a job in the other lane, or for a password, which the next runs beside: deleting and
+ * renaming files on the device, which take a moment, in a lane of their own, so they never wait
+ * behind a long job, such as a Clean up; every other job in the main one.
  */
 private enum class Lane {
     Main,
@@ -984,6 +914,43 @@ private enum class Lane {
         fun of(job: Job): Lane {
             val quick = job.change == FileChange.Delete || job.change is FileChange.Rename
             return if (quick && job.books.none { serverIdOf(it.path) != null }) Quick else Main
+        }
+    }
+}
+
+/**
+ * A running job's hold on its lane's [turn]: it lets go of it while it waits for a password, so the
+ * lane's next job can start, as it says ([freed]), and takes it back, in turn, to carry on, saying
+ * it [waits] for it meanwhile.
+ */
+private class Hold(
+    private val turn: Semaphore,
+    private val freed: () -> Unit,
+    private val waits: (Boolean) -> Unit,
+) {
+    private var held = true
+
+    /**
+     * Does [block], which may let go of the turn ([letGo]), then takes the turn back, once the job
+     * holding it lets go; a job stopping meanwhile stops at once, without it.
+     */
+    suspend fun <T> around(block: suspend () -> T): T =
+        try {
+            block()
+        } finally {
+            if (!held) {
+                waits(true)
+                turn.acquire()
+                held = true
+                waits(false)
+            }
+        }
+
+    fun letGo() {
+        if (held) {
+            held = false
+            turn.release()
+            freed()
         }
     }
 }
@@ -1018,6 +985,23 @@ private val Job.placesIn: Set<String>
 private fun Job.replacesNow(open: Map<String, Int>): Boolean =
     replaces && status == Job.Status.Ready && !saving && books.none { it.fingerprint in open }
 
+/**
+ * This job stopped by [e], [at] that time: the books it has left count as damaged, or too big for
+ * memory, or for a change, as not changed.
+ */
+private fun Job.stoppedBy(e: Throwable, at: Long): Job {
+    val why = if (e is OutOfMemoryError) ConvertFailure.TooBig else ConvertFailure.Damaged
+    val stopped = copy(status = Job.Status.Stopped, finishedAt = at, progress = Progress())
+    return if (change != null) {
+        stopped.copy(unchanged = unchanged + left.associate { it.path to ChangeFailure.Failed })
+    } else {
+        stopped.copy(failures = failures + left.associate { it.path to why })
+    }
+}
+
+/** What a book's file is called in its job's folder while it's on its way from its server. */
+internal const val PARTIAL = ".partial"
+
 /** How long a finished job is kept. */
 private const val KEPT_MILLIS = 7 * 24 * 60 * 60 * 1000L
 
@@ -1041,26 +1025,6 @@ private fun broughtBack(written: List<Job>, now: Long): List<Job> = written.mapN
         else -> job.copy(status = Job.Status.Paused, made = made, finishedAt = null)
     }
 }
-
-/** Why [block], fetching a server's book, failed, or null if it didn't. */
-private inline fun fetchFailureOf(block: () -> Unit): FetchFailure? =
-    try {
-        block()
-        null
-    } catch (e: FileSystemException) {
-        failureOf(e)
-    } catch (e: IOException) {
-        failureOf(e)
-    }
-
-/**
- * Whether this is trouble with the one file, so a job keeping books offline goes on with its
- * others; anything else, as the server out of reach or the phone out of room, would stop them all
- * too.
- */
-private val FetchFailure.aboutTheFile: Boolean
-    get() =
-        this == FetchFailure.Gone || this == FetchFailure.Locked || this == FetchFailure.Unreadable
 
 /** What saving a converted or cleaned-up book tells the rest of kendai. */
 fun interface Shelf {

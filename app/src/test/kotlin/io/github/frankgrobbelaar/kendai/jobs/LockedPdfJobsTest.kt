@@ -157,6 +157,51 @@ class LockedPdfJobsTest {
     }
 
     @Test
+    fun `a job waiting for a password lets the next job run, and takes its turn back once typed`() =
+        runTest {
+            val jobs = jobs()
+            val ledger = locked("Ledger.pdf", "open sesame")
+            val bytes = "Mardi".toByteArray()
+            nas.put("/Books/Mardi.epub", bytes)
+            val mardi =
+                JobBook(
+                    "server:nas/Books/Mardi.epub",
+                    "Mardi",
+                    Fingerprint.of(CountingSource(bytes)),
+                    bytes.size.toLong(),
+                )
+            val kokoro = File(books, "Kokoro.fb2").apply { writeText("Kokoro") }
+
+            val asking = jobs.convert(listOf(ledger), BookFormat.Epub)
+            val keeping = jobs.keepOffline(listOf(mardi), from = "NAS")
+            advanceUntilIdle()
+            // Kept offline while the conversion waits for its password.
+            assertTrue(jobs.job(asking).progress.locked)
+            assertEquals(Job.Status.Saved, jobs.job(keeping).status)
+
+            converter.holdOn = "Kokoro.fb2"
+            val next =
+                jobs.convert(
+                    listOf(JobBook(kokoro.path, "Kokoro", Fingerprint.of(kokoro))),
+                    BookFormat.Epub,
+                )
+            advanceUntilIdle()
+            assertTrue(jobs.passwords.unlock(asking, "open sesame"))
+            advanceUntilIdle()
+            // Typed while the next conversion runs: it waits its turn.
+            assertEquals(Job.Status.Running, jobs.job(next).status)
+            assertEquals(Job.Status.Running, jobs.job(asking).status)
+            assertFalse(jobs.job(asking).progress.locked)
+            assertTrue(jobs.job(asking).progress.waitingTurn)
+
+            converter.release()
+            advanceUntilIdle()
+            assertEquals(Job.Status.Ready, jobs.job(next).status)
+            assertEquals(Job.Status.Ready, jobs.job(asking).status)
+            assertEquals(setOf(ledger.path), jobs.job(asking).made.keys)
+        }
+
+    @Test
     fun `a job paused while it asks asks again as it carries on`() = runTest {
         val jobs = jobs()
         val ledger = locked("Ledger.pdf", "open sesame")

@@ -180,7 +180,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Groups holding too many books to sync are said to, rather than counted as a book too big.
 - Converting a PDF locked with a password asks for its password, as the reader does to open it,
   and tries it before the PDF is converted: as you start, for a PDF on the phone, or once its job
-  has fetched it from its server, on the Jobs screen, where the job waits for it. The password is
+  has fetched it from its server, on the Jobs screen, where the job waits for it while the jobs
+  after it run, and carries on once it's typed, after the one running then. The password is
   kept only while the job needs it, never saved, so a conversion carried on after kendai was closed
   asks for it again, and a book that failed keeps it only while its job offers Try again. Books
   converted while a password is asked for wait their turn, rather than taking the place of those

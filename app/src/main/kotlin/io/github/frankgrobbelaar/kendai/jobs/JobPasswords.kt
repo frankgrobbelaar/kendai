@@ -30,14 +30,16 @@ class JobPasswords(private val locks: PdfLocks = PdfiumLocks) {
     /**
      * The password to convert [job]'s book at [index] with, its [file] on the phone: the one given
      * for it, or, for a PDF converted to EPUB that's locked with one, the one typed for it, the job
-     * waiting meanwhile, which it [show]s as it is now; none for any other. A PDF left without one
-     * fails, saying it's locked with a password.
+     * waiting meanwhile, which it [show]s as it is now, and is told as it starts to wait
+     * ([asking]); none for any other. A PDF left without one fails, saying it's locked with a
+     * password.
      */
     internal suspend fun of(
         job: Job,
         index: Int,
         file: File,
         show: (id: Long, change: (Job) -> Job) -> Unit,
+        asking: () -> Unit = {},
     ): String? {
         val path = job.books[index].path
         val known = given[job.id]?.get(path)
@@ -47,6 +49,7 @@ class JobPasswords(private val locks: PdfLocks = PdfiumLocks) {
         asked[job.id] = ask
         show(job.id) { it.copy(progress = it.progress.copy(book = index, locked = true)) }
         try {
+            asking()
             val typed = ask.answer.await() ?: throw ConvertException(ConvertFailure.Password)
             // Kept for the job carried on after a pause, until the book is converted.
             given.merge(job.id, mapOf(path to typed)) { kept, more -> kept + more }

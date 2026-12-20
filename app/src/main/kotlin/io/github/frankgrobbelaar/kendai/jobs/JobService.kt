@@ -283,9 +283,17 @@ class JobService : Service() {
     }
 }
 
-/** The job a notification is about: the one running, else one being saved or about to start. */
-private fun inHand(all: List<Job>): Job? =
-    all.firstOrNull { it.status == Job.Status.Running } ?: all.firstOrNull { it.busy }
+/**
+ * The job a notification is about: one running that waits for a password, as that waits for the
+ * user, else the one at work, else one being saved or about to start.
+ */
+private fun inHand(all: List<Job>): Job? {
+    val running = all.filter { it.status == Job.Status.Running }
+    return running.firstOrNull { it.progress.locked }
+        ?: running.firstOrNull { !it.progress.waitingTurn }
+        ?: running.firstOrNull()
+        ?: all.firstOrNull { it.busy }
+}
 
 /** Running, waiting its turn or being saved: what keeps the service going. */
 private val Job.busy: Boolean

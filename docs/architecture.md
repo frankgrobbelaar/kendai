@@ -274,8 +274,9 @@ second `FetchedBooks`), until the user frees its room.
     as only a stopped job offers Try again, which they're kept for until the job is forgotten.
   - **A job asks** for the password of a PDF it has none for, once the PDF is on the phone: a
     server's, which only its copy, fetched by the job, says is locked, or one in a job carried on
-    after kendai was closed, which forgot the passwords given. The job waits, its card and its
-    notification saying it waits for the PDF's password (`Progress.locked`), the time it waits left
+    after kendai was closed, which forgot the passwords given. The job waits, stepping aside so the
+    next job in its lane runs meanwhile (see `Jobs`, below), its card and its notification saying
+    it waits for the PDF's password (`Progress.locked`), the time it waits left
     out of the pace its time left is guessed from (`ProgressClock.waiting`), and the Jobs screen
     asks in the same sheet, with the same words; a password is tried on the copy before the job
     carries on with it, and is then kept as one given is. Back leaves the PDF unconverted, saying
@@ -2133,7 +2134,11 @@ moving and copying books' files run as jobs.
   after another into a folder of its own in kendai's files, or downloading them into the books kept
   offline (see Opening a book), but for deleting and renaming files on the device, which take a
   moment and run in a lane of their own beside the rest, so they never wait behind a long job, such
-  as a Clean up. Two jobs never change one book's file at once: a job waits while another is running
+  as a Clean up. A job holds its lane's turn while it runs (`Hold`), but for while a conversion
+  waits for a PDF's password: it lets go of it then, so the next job in its lane starts, as
+  keeping a folder offline does while nobody's there to type the password, and once the password's
+  typed it takes the turn back, waiting, its card saying it waits its turn (`Progress.waitingTurn`),
+  while another job has it. Two jobs never change one book's file at once: a job waits while another is running
   on one of its books' files, or one started before it is waiting to. Nor do two put files in one
   folder at once, as two picking a free name there could pick the same one: a rename waits while a
   move or copy into its folder runs, and the other way round. A job paused or cancelled lets one
@@ -2173,7 +2178,7 @@ moving and copying books' files run as jobs.
   added, so it's there however long the job waits. A pause carries on from the page it reached,
   as the pages it made are kept in the job's folder (`MadePages`).
 - **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
-  the server). Each book downloads into a partial file in the job's folder and is kept as soon as
+  the server), run by `DownloadJobs`. Each book downloads into a partial file in the job's folder and is kept as soon as
   it's whole, so cancelling stops what's left and keeps what's kept. How much of each book on its
   way is safely on the phone (`Job.partlyDownloaded`, by the book's path) goes in the journal every
   16 MB and as it stops, so a pause, Try again or a job brought back after a restart carries each
@@ -2257,8 +2262,9 @@ moving and copying books' files run as jobs.
   test (`JobsJournalTest`) holds every name the journal has written: one renamed keeps its old name
   with `@SerialName`, or the jobs written with it couldn't be read.
 - **`JobService`**, a data sync foreground service as in tansu, keeps kendai running while a job
-  runs, waits or is being saved, with the progress of the job running, the one started first when
-  one runs in each lane, in a notification with Pause (but for a file change) and Cancel, changed at
+  runs, waits or is being saved, with the progress of the job running: one waiting for a password
+  first, as it waits for the user, else the one at work, the one started first when one runs in
+  each lane, in a notification with Pause (but for a file change) and Cancel, changed at
   most once a second; and while a book comes from its server to be opened, with its progress, when
   no job is running. It stops once nothing is left to do, leaving a notification saying how the last
   job ended, unless kendai is on the screen; there, the Jobs tab's badge counts every job that isn't

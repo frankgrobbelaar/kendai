@@ -221,6 +221,8 @@ object JobWords {
 
     private fun running(job: Job, resources: Resources): String {
         val progress = job.progress
+        // Its password typed, while another job has its lane.
+        if (progress.waitingTurn) return resources.getString(R.string.job_waiting)
         if (progress.waiting || progress.locked) {
             return resources.getString(
                 if (progress.locked) R.string.job_waits_for_password
