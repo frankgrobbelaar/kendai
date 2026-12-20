@@ -264,7 +264,9 @@ second `FetchedBooks`), until the user frees its room.
     reader; Back leaves that PDF out, and a conversion left with no books doesn't start. Another
     conversion asked for meanwhile waits its turn, and conversions are asked about in the order
     they were asked for; while PDFs are being opened for it, the library says how many are left,
-    once that's taken half a second, in a snackbar (`Converting.opening`). `Converting` is kendai's
+    once that's taken half a second, in a snackbar (`Converting.opening`). A conversion whose PDFs
+    fail to open, as they shouldn't, goes, and what failed is reported, so those after it don't
+    wait for it; a password whose trying fails is asked for again. `Converting` is kendai's
     (`AppContainer`), on the main thread, so a conversion asking for a password outlives the
     library's screen, and is asked about again when it's back. The job is handed the passwords by
     their books' paths, and `Jobs` keeps them in memory only (`JobPasswords`), never in its

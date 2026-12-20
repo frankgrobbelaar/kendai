@@ -4,6 +4,7 @@ import io.github.frankgrobbelaar.kendai.convert.PdfLocks
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -33,8 +34,13 @@ class ConvertingTest {
     /** What's asked of the PDFs, held until the test lets it go, while [holding]. */
     private var holding: CompletableDeferred<Unit>? = null
 
+    /** The paths of PDFs that fail to open, as none should, and what failed, as it's reported. */
+    private val failing = mutableSetOf<String>()
+    private val failed = mutableListOf<Throwable>()
+
     private val locks = PdfLocks { path, password ->
         holding?.await()
+        check(path !in failing) { "PDFium failed" }
         locked[path]?.let { it == password } ?: true
     }
 
@@ -42,8 +48,13 @@ class ConvertingTest {
 
     private fun TestScope.converting() =
         // On the test's scheduler, which runs it to where it waits, as the screen's scope would.
+        // What fails is reported, as kendai's scope reports it.
         Converting(
-            CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+            CoroutineScope(
+                SupervisorJob() +
+                    StandardTestDispatcher(testScheduler) +
+                    CoroutineExceptionHandler { _, e -> failed += e }
+            ),
             locks,
         ) { books, into, passwords ->
             val titles = books.associate { it.path to it.title }
@@ -129,6 +140,43 @@ class ConvertingTest {
         assertEquals(0, converting.opening.value)
         assertEquals(PasswordAsk("Ledger"), converting.password.value)
         assertEquals(listOf("Notes", "Kokoro"), started.single().first)
+    }
+
+    @Test
+    fun `a conversion whose PDFs fail to open goes, and those after it go on`() = runTest {
+        val converting = converting()
+        failing += "/Books/Notes.pdf"
+
+        converting.convert(listOf(book("Notes.pdf"), book("Kokoro.fb2")), BookFormat.Epub)
+        converting.convert(listOf(book("Ledger.pdf")), BookFormat.Epub)
+        converting.convert(listOf(book("Kokoro.fb2")), BookFormat.Mobi)
+        advanceUntilIdle()
+        assertEquals(PasswordAsk("Ledger"), converting.password.value)
+        converting.unlock("open sesame")
+        advanceUntilIdle()
+
+        assertEquals("PDFium failed", failed.single().message)
+        assertEquals(0, converting.opening.value)
+        assertEquals(listOf("Ledger", "Kokoro"), started.map { it.first.single() })
+    }
+
+    @Test
+    fun `a password that fails to be tried is asked for again`() = runTest {
+        val converting = converting()
+        converting.convert(listOf(book("Ledger.pdf"), book("Kokoro.fb2")), BookFormat.Epub)
+        advanceUntilIdle()
+
+        failing += "/Books/Ledger.pdf"
+        converting.unlock("open sesame")
+        advanceUntilIdle()
+        assertEquals(PasswordAsk("Ledger"), converting.password.value)
+        failing.clear()
+        converting.unlock("open sesame")
+        advanceUntilIdle()
+
+        assertEquals("PDFium failed", failed.single().message)
+        assertNull(converting.password.value)
+        assertEquals(listOf("Ledger", "Kokoro"), started.single().first)
     }
 
     @Test

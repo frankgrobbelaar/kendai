@@ -26,9 +26,9 @@ data class PasswordAsk(val title: String, val wrong: Boolean = false, val trying
  * next is asked for, and handed to the job, which keeps it in memory only. A PDF whose password
  * isn't given is left out, and a conversion with no books left isn't started. Conversions asked for
  * meanwhile wait their turn, in the order they were asked for, while the PDFs they convert are
- * opened ([opening]). It's kendai's, not the library screen's, so a conversion waiting on a
- * password waits for the library to come back; but it's in memory only, so if kendai closes
- * meanwhile, it isn't.
+ * opened ([opening]); one whose PDFs fail to open, as they shouldn't, goes, so those after it don't
+ * wait for it. It's kendai's, not the library screen's, so a conversion waiting on a password waits
+ * for the library to come back; but it's in memory only, so if kendai closes meanwhile, it isn't.
  */
 class Converting(
     private val scope: CoroutineScope,
@@ -61,8 +61,14 @@ class Converting(
         turns += turn
         toOpen.update { it + pdfs.size }
         scope.launch {
-            turn.asking = Asking(books, into, lockedOf(pdfs))
-            if (turns.firstOrNull() === turn) next()
+            try {
+                turn.asking = Asking(books, into, lockedOf(pdfs))
+            } finally {
+                // Should opening its PDFs fail, the conversion goes, and those after it go on.
+                val first = turns.firstOrNull() === turn
+                if (turn.asking == null) turns.remove(turn)
+                if (first) next()
+            }
         }
     }
 
@@ -75,18 +81,26 @@ class Converting(
         val book = now.locked.first()
         asked.value = PasswordAsk(book.title, trying = true)
         scope.launch {
-            val opens = locks.opens(book.path, password)
-            // Left out meanwhile.
-            if (turn.asking !== now) return@launch
-            if (opens) {
-                turn.asking =
-                    now.copy(
-                        locked = now.locked.drop(1),
-                        given = now.given + (book.path to password),
-                    )
-                next()
-            } else {
-                asked.value = PasswordAsk(book.title, wrong = true)
+            var tried = false
+            try {
+                val opens = locks.opens(book.path, password)
+                tried = true
+                // Left out meanwhile.
+                if (turn.asking !== now) return@launch
+                if (opens) {
+                    turn.asking =
+                        now.copy(
+                            locked = now.locked.drop(1),
+                            given = now.given + (book.path to password),
+                        )
+                    next()
+                } else {
+                    asked.value = PasswordAsk(book.title, wrong = true)
+                }
+            } finally {
+                // Should trying it fail, the password's asked for again, rather than tried for
+                // ever.
+                if (!tried && turn.asking === now) asked.value = PasswordAsk(book.title)
             }
         }
     }
