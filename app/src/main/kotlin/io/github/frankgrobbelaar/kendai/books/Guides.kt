@@ -18,6 +18,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -50,6 +51,12 @@ class Guides(
      * the next isn't said to be kept until one is.
      */
     @Volatile private var keptLast = true
+
+    /**
+     * The fingerprints of the guides being read through now, each as many times as it is: their
+     * copies have no index till it's kept, and aren't swept away meanwhile ([keep]).
+     */
+    private val readingThrough = ConcurrentHashMap<String, Int>()
 
     /**
      * Opens the guide at [path], known by its [fingerprint]. The first time, it's read through,
@@ -124,6 +131,28 @@ class Guides(
             return GuideText(known, it)
         }
         onReading(canKeep())
+        readingThrough.merge(fingerprint, 1, Int::plus)
+        try {
+            return readThrough(file, copy, copied, kept, onProgress)
+        } finally {
+            readingThrough.computeIfPresent(fingerprint) { _, count ->
+                (count - 1).takeIf { it > 0 }
+            }
+        }
+    }
+
+    /**
+     * Reads the guide in [file] through for its index, kept as [kept], from its [copy] in UTF-8 if
+     * it's read from one, made now unless it's [copied] already, telling [onProgress] how far it's
+     * got.
+     */
+    private suspend fun readThrough(
+        file: File,
+        copy: File,
+        copied: Boolean,
+        kept: File,
+        onProgress: (Float) -> Unit,
+    ): GuideText {
         val reading = currentCoroutineContext()
         val from = copiedFrom(file)
         // Making the copy takes the first share of the time.
@@ -181,7 +210,11 @@ class Guides(
         }
     }
 
-    /** Keeps [index] as [kept], and only the indexes of the guides read last, and their copies. */
+    /**
+     * Keeps [index] as [kept], and only the indexes of the guides read last, and their copies: not
+     * a copy without an index, as one whose guide was left as it was read through, unless it's
+     * being read through now.
+     */
     private fun keep(index: GuideIndex, kept: File) {
         folder.mkdirs()
         val part = File(folder, kept.name + PART)
@@ -194,15 +227,14 @@ class Guides(
         }
         val files = folder.listFiles().orEmpty()
         files.filter { it.name.endsWith(PART) }.forEach { it.delete() }
+        val indexes =
+            files.filter { it.name.endsWith(INDEX) }.sortedByDescending { it.lastModified() }
+        indexes.drop(KEPT).forEach { it.delete() }
+        val wanted =
+            indexes.take(KEPT).map { it.name.removeSuffix(INDEX) }.toSet() + readingThrough.keys
         files
-            .filter { it.name.endsWith(INDEX) }
-            .sortedByDescending { it.lastModified() }
-            .drop(KEPT)
-            .forEach {
-                it.delete()
-                // And its guide's copy, if it has one.
-                File(folder, it.name.removeSuffix(INDEX) + COPY).delete()
-            }
+            .filter { it.name.endsWith(COPY) && it.name.removeSuffix(COPY) !in wanted }
+            .forEach { it.delete() }
     }
 
     /**

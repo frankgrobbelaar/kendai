@@ -402,6 +402,23 @@ class GuidesTest {
         }
 
     @Test
+    fun `a copy whose guide was left as it was read through goes as the next guide's index is kept`() =
+        runTest {
+            val wide = write("Wide.txt", SampleGuides.starfall(LONG_TURNS), Charsets.UTF_16)
+            lateinit var opening: Job
+            opening = launch {
+                // Left once its copy is made, as it's read through for its lines.
+                guides.open(wide.path, "wide") { now -> if (now > 0.6f) opening.cancel() }
+            }
+            opening.join()
+            assertTrue(File(cache, "wide.utf8").isFile)
+
+            open(write("Next.txt", "The next guide."), fingerprint = "next").close()
+
+            assertEquals(setOf("next.index"), cache.list().orEmpty().toSet())
+        }
+
+    @Test
     fun `a guide of more lines than kendai can keep track of doesn't open, saying it's too big`() =
         runTest {
             val few = Guides(cache, mostLines = 100)
