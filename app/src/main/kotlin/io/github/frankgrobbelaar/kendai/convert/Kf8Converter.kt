@@ -155,7 +155,7 @@ internal class Kf8Converter(
 
     /** [page]'s head, body attributes and body, repaired by jsoup if they aren't XML. */
     private fun partsOf(page: String): PageParts {
-        val body = BODY.find(page)
+        val body = BODY.findClosed(page, "</body>")
         val html = HTML.find(page)?.groupValues?.get(1).orEmpty()
         // A namespace or a direction the file's <html> gave holds for its body.
         val inherited = HTML_INHERITED.findAll(html).map { it.value.trim() }.toList()
@@ -293,31 +293,28 @@ internal class Kf8Converter(
         val EMBED = Regex("""kindle:embed:([0-9A-V]{4})(?:\?mime=[^"')\s]*)?""")
         val FLOW = Regex("""kindle:flow:([0-9A-V]{4})(?:\?mime=([^"')\s]*))?""")
         val SVG_PICTURE =
-            Regex("""<img\b[^>]*?\bsrc="kindle:flow:([0-9A-V]{4})\?mime=image/svg\+xml"[^>]*>""")
-        val XML_DECLARATION = Regex("""<\?xml[^>]*\?>""")
-        val TAG = Regex("<[A-Za-z][^>]*>")
+            Regex("""<img\b[^<>]*?\bsrc="kindle:flow:([0-9A-V]{4})\?mime=image/svg\+xml"[^<>]*>""")
+        val XML_DECLARATION = Regex("""<\?xml[^<>]*\?>""")
+        val TAG = Regex("<[A-Za-z][^<>]*>")
         val AID = Regex("""\said="[^"]*"""")
-        val TITLE =
-            Regex(
-                "<title[^>]*>(.*?)</title>",
-                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
-            )
-        val HTML = Regex("<html\\b([^>]*)>", RegexOption.IGNORE_CASE)
+        // Tags are read only up to the next one, and what's in an element only up to a tag of its
+        // own name ([inside]), so a damaged book's text never has to be read again from each of
+        // many starts.
+        val TITLE = Regex("<title[^<>]*>(${inside("title")})</title>", RegexOption.IGNORE_CASE)
+        val HTML = Regex("<html\\b([^<>]*)>", RegexOption.IGNORE_CASE)
         val HTML_INHERITED = Regex("""\s(?:xmlns:[\w-]+|dir)="[^"]*"""")
-        val HEAD =
-            Regex(
-                "<head\\b[^>]*>(.*?)</head>",
-                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
-            )
+        val HEAD = Regex("<head\\b[^<>]*>(${inside("head")})</head>", RegexOption.IGNORE_CASE)
+
+        /** The body, to the last end tag, found up to there ([findClosed]). */
         val BODY =
             Regex(
-                "<body\\b([^>]*)>(.*)</body>",
+                "<body\\b([^<>]*)>(.*)</body>",
                 setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
             )
         val HEAD_KEPT =
             Regex(
-                """<style\b[^>]*>.*?</style>|<link\b[^>]*>|<meta\b[^>]*>""",
-                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+                """<style\b[^<>]*>${inside("style")}</style>|<link\b[^<>]*>|<meta\b[^<>]*>""",
+                RegexOption.IGNORE_CASE,
             )
         val STYLESHEET = Regex("""rel="[^"]*stylesheet""", RegexOption.IGNORE_CASE)
         val VIEWPORT = Regex("""name="viewport"""", RegexOption.IGNORE_CASE)
@@ -503,9 +500,6 @@ internal fun headingOf(body: String): String? =
 private const val BASE = 32
 private const val CHAPTER_DIGITS = 3
 private val HEADING =
-    Regex(
-        "<h[1-6]\\b[^>]*>(.*?)</h[1-6]>",
-        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
-    )
-private val TAGS = Regex("<[^>]*>")
+    Regex("<h[1-6]\\b[^<>]*>(${inside("h[1-6]")})</h[1-6]>", RegexOption.IGNORE_CASE)
+private val TAGS = Regex("<[^<>]*>")
 private val SPACES = Regex("\\s+")

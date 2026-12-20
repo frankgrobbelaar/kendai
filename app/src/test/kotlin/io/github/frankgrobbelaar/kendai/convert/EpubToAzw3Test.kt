@@ -388,6 +388,20 @@ class EpubToAzw3Test {
         assertFalse(own, own.contains("format"))
     }
 
+    @Test(timeout = 30_000)
+    fun `a sheet that starts many links it never ends converts at once`() {
+        val sheet = "p { margin: 0 } " + "url(".repeat(400_000)
+        val epub =
+            EpubSamples.write(
+                file("Links.epub"),
+                listOf(Page("one.xhtml", "<p>Words.</p>", head = "<style>$sheet</style>")),
+            )
+
+        val book = readBack(epub)
+
+        assertEquals("Words.", textOf(book.chapters.single()))
+    }
+
     @Test
     fun `a fixed-layout book says so, with the size its pages were made at and its orientation`() {
         val viewport = """<meta name="viewport" content="width=1072, height=1448"/>"""

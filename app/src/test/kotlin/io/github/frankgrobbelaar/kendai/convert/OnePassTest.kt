@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.convert
 
 import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -65,5 +66,42 @@ class OnePassTest {
 
         assertEquals(REPORT_EVERY, replaced)
         assertEquals(REPORT_EVERY, found)
+    }
+
+    @Test
+    fun `what's in an element is found up to its end tag, past tags of other names`() {
+        val title = Regex("<title>(${inside("title")})</title>", RegexOption.IGNORE_CASE)
+        val heading = Regex("<h[1-6]>(${inside("h[1-6]")})</h[1-6]>")
+
+        assertEquals(
+            "A <i>tale</i>\nof <titles>",
+            title.find("<TITLE>A <i>tale</i>\nof <titles></Title>")?.groupValues?.get(1),
+        )
+        assertEquals("Two", heading.find("<h1>One<h2>Two</h2></h1>")?.groupValues?.get(1))
+        assertNull(title.find("<title>Never ended"))
+    }
+
+    @Test
+    fun `a pattern up to an end tag finds what it would, looked for only up to the last`() {
+        val bold = Regex("<b>(.*)</b>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+        assertEquals("1</b>2", bold.findClosed("x<b>1</b>2</B>3<b>4", "</b>")?.groupValues?.get(1))
+        assertNull(bold.findClosed("x<b>1<b>2", "</b>"))
+    }
+
+    @Test(timeout = 30_000)
+    fun `a text of many tags started and never ended is read at once`() {
+        val titles = "<title>a".repeat(STARTS)
+        val bodies = "<body>a".repeat(STARTS)
+
+        assertNull(Regex("<title>(${inside("title")})</title>").find(titles))
+        assertNull(
+            Regex("<body>(.*)</body>", RegexOption.DOT_MATCHES_ALL).findClosed(bodies, "</body>")
+        )
+    }
+
+    private companion object {
+        /** Starts enough that reading on from each to the end would take minutes. */
+        const val STARTS = 1_000_000
     }
 }

@@ -320,15 +320,14 @@ internal class MobiConverter(
          */
         const val SPLIT_LENGTH = 100_000
         val FILEPOS = Regex("""filepos\s*=\s*["']?0*(\d{1,10})""", RegexOption.IGNORE_CASE)
-        val PAGE_BREAK_TAG = Regex("""</?mbp:pagebreak\b[^>]*>""", RegexOption.IGNORE_CASE)
-        val GUIDE =
-            Regex(
-                "<guide\\b.*?</guide>",
-                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
-            )
+        // Tags are read only up to the next one, and the guide only up to a tag of its own name
+        // ([inside]), so a damaged book's text never has to be read again from each of many
+        // starts.
+        val PAGE_BREAK_TAG = Regex("""</?mbp:pagebreak\b[^<>]*>""", RegexOption.IGNORE_CASE)
+        val GUIDE = Regex("<guide\\b${inside("guide")}</guide>", RegexOption.IGNORE_CASE)
         val GUIDE_TOC =
             Regex(
-                """<reference\b[^>]*type\s*=\s*["']?toc["']?[^>]*filepos\s*=\s*["']?0*(\d{1,10})""",
+                """<reference\b[^<>]*type\s*=\s*["']?toc["']?[^<>]*filepos\s*=\s*["']?0*(\d{1,10})""",
                 RegexOption.IGNORE_CASE,
             )
         val RECORD_ATTRIBUTES = listOf("recindex", "hirecindex", "lorecindex")

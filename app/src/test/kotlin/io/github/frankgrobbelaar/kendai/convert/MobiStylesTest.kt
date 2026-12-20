@@ -303,6 +303,19 @@ class MobiStylesTest {
         assertEquals(null, styles.of(deep).display)
     }
 
+    @Test(timeout = 30_000)
+    fun `comments go, one never closed to the end, and a sheet of many never closed is read at once`() {
+        val page = Jsoup.parse("<p class='a'>a</p><p class='b'>b</p><p class='c'>c</p>")
+        val css =
+            ".a { display: none } /* .b { display: none } */ .c { display: none } " +
+                "/* .a { display: block }"
+        val styles = MobiStyles(listOf(MobiSheet(css)))
+        val damaged = MobiSheet(".b { display: none }" + "/*a".repeat(300_000))
+
+        assertEquals(listOf("none", null, "none"), page.select("p").map { styles.of(it).display })
+        assertEquals(1, damaged.rules.size)
+    }
+
     /** The MOBI made from a book of one chapter, [body], with [css] for its styles. */
     private fun mobiOf(body: String, css: String, contents: String? = null): File {
         val epub =

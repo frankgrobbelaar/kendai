@@ -124,9 +124,13 @@ internal class Kf8Flows(private val epub: EpubSource, private val resources: Mob
         const val CSS = "text/css"
         const val SVG = "image/svg+xml"
         val EXTERNAL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
-        val IMPORT = Regex("""@import\s+(?:url\(\s*(['"]?)([^'")]*)\1\s*\)|(['"])([^'"]*)\3)""")
+        // A link stops at a bracket, its own or the next's, so a sheet that only starts them is
+        // read once, rather than again from each start.
+        val IMPORT = Regex("""@import\s+(?:url\(\s*(['"]?)([^'"()]*)\1\s*\)|(['"])([^'"]*)\3)""")
+
         /** A link in a sheet, and what a font's source says of its format after it. */
-        val URL = Regex("""url\(\s*(['"]?)([^'")]*)\1\s*\)(\s*format\(\s*(['"]?)[^'")]*\4\s*\))?""")
+        val URL =
+            Regex("""url\(\s*(['"]?)([^'"()]*)\1\s*\)(\s*format\(\s*(['"]?)[^'"()]*\4\s*\))?""")
 
         /** The group of [URL] that holds what a font's source says of its format. */
         const val FORMAT = 3

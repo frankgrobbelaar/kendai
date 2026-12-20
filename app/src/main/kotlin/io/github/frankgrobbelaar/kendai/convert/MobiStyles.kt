@@ -232,7 +232,7 @@ internal class MobiSheet(css: String) {
          * do at-rules without a block, such as `@import`.
          */
         private fun blocksOf(css: String): List<Pair<String, String>> {
-            val text = COMMENT.replace(css.removePrefix("\uFEFF"), "")
+            val text = withoutComments(css.removePrefix("\uFEFF"))
             val blocks = mutableListOf<Pair<String, String>>()
             var start = 0
             while (true) {
@@ -244,6 +244,23 @@ internal class MobiSheet(css: String) {
                 start = close + 1
             }
             return blocks
+        }
+
+        /**
+         * [css] without its comments, in one pass: one left open runs to the end, as CSS reads it.
+         * A pattern that looks ahead for each comment's end would look through the rest of the
+         * sheet again for each of many comments never closed, as a damaged book's can have.
+         */
+        private fun withoutComments(css: String): String {
+            val text = StringBuilder(css.length)
+            var start = 0
+            while (true) {
+                val open = css.indexOf("/*", start)
+                if (open < 0) return text.append(css, start, css.length).toString()
+                text.append(css, start, open)
+                start = css.indexOf("*/", open + 2).takeIf { it >= 0 }?.plus(2) ?: break
+            }
+            return text.toString()
         }
 
         /** Where the brace that closes the one at [open] is, or the end of [text] if none does. */
@@ -353,7 +370,6 @@ internal class MobiSheet(css: String) {
         /** An attribute selector looking for a word in a list, or a language and its dialects. */
         private val WORDS = Regex("""\[\s*($IDENT)\s*([~|])=\s*($IDENT|$QUOTE)\s*]""")
         private val NAME = Regex("""(?:[\w-]|[^\x00-\x7F])+""")
-        private val COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
         private val IMPORTANT = Regex("""!\s*important$""")
         private val SPACES = Regex("""\s+""")
         private val LIST_PLACES = setOf("inside", "outside")

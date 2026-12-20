@@ -92,6 +92,21 @@ class KindleConverterTest {
         assertTrue("$stopped", stopped is CancellationException)
     }
 
+    @Test(timeout = 30_000)
+    fun `an older MOBI book whose text starts many guides it never ends converts at once`() {
+        val starts = "<!-- ${"<guide ".repeat(STARTS)}-->"
+        val text = KindleSamples.mobiText().replace("<p>Contents", "$starts<p>Contents")
+        KindleSamples.mobi(
+            file("Starts.mobi"),
+            compression = KindleRecords.UNCOMPRESSED,
+            text = text,
+        )
+
+        val book = mobiBook(file("Starts.mobi"))
+
+        assertEquals(listOf("1", "Chapter One", "Chapter Two"), book.chapters.map { it.title })
+    }
+
     @Test
     fun `Mobipocket's own markup becomes the web's`() {
         val places = KindleSamples.mobi(file("Tale.mobi"))
@@ -436,3 +451,6 @@ class KindleConverterTest {
 
 /** As many of a sample MOBI's long paragraphs as make more than 64K characters to look through. */
 private const val LONG_PARAGRAPHS = 20
+
+/** Tags started and never ended: enough that reading on from each to the end would take minutes. */
+private const val STARTS = 300_000

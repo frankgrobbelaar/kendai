@@ -448,7 +448,13 @@ second `FetchedBooks`), until the user frees its room.
     document's sheet, page, chapter or drawing, or an older Kindle book's text, tells how far it's
     got between matches, every thousand of them or every 64K characters, and Cancel stops it there.
     The passes over a newer Kindle book's chapters don't, so Cancel stops it once they're done, as
-    it's packed, and nor do those over a PDF page's text, so Cancel stops after the page.
+    it's packed, and nor do those over a PDF page's text, so Cancel stops after the page. No
+    pattern looks on past where what it looks for has to end, so a damaged book starting many tags,
+    comments or links it never ends isn't read again from each start, which took time in the
+    square of its length too: a tag is read only up to the next `<`, what's in an element only up
+    to a tag of its own name (`inside`), a link in a sheet only up to the next bracket, and a newer
+    Kindle book's body only if it ends, up to its last end tag (`findClosed`); a sheet converted
+    for a MOBI loses its comments in one scan, one left open taking the rest, as CSS has it.
   - Each id is made one XHTML can have, on one element: an empty one goes, spaces become hyphens,
     and of ids alike the first keeps its name and the others are numbered after it, as `n-1`, each
     id's numbers carrying on where they got to, so thousands alike take no longer than thousands

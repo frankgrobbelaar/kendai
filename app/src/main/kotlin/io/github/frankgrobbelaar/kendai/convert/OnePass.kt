@@ -53,6 +53,25 @@ internal inline fun Regex.forEachIn(
     ticks.end(input.length)
 }
 
+/**
+ * A pattern's part for what's in an element named [name], up to its end tag: anything but a tag of
+ * that name, which it stops at, an end tag or another start. Unlike `.*?`, which would look through
+ * the rest of the text for an end tag that never comes, again from each of many starts, as in a
+ * damaged book, it never reads past the next start, so a pass reads the text about once. [name] is
+ * itself a pattern, as `h[1-6]` is.
+ */
+internal fun inside(name: String): String = """[^<]*+(?:<(?!/?$name\b)[^<]*+)*+"""
+
+/**
+ * The first match of this in [input], each of which ends with [close], as an element's end tag ends
+ * it: looked for only up to the last [close], so a pattern looking ahead for one doesn't read the
+ * rest of the text again from each of many starts after it, as a damaged book's can have.
+ */
+internal fun Regex.findClosed(input: String, close: String): MatchResult? {
+    val last = input.lastIndexOf(close, ignoreCase = true)
+    return if (last < 0) null else find(input.substring(0, last + close.length))
+}
+
 /** A match a pass is at, which holds only until the pass goes on. */
 @JvmInline
 internal value class Matched(private val matcher: Matcher) {
