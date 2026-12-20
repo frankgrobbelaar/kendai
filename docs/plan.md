@@ -501,32 +501,17 @@ Tablets and e-ink come in slices, each released on its own:
   to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which
   page a link goes to. Polish, if real guides need it.
-- **Share, open with, show in folder, clear reading data and export, beyond the spec:**
-  - A book on a server is fetched for Share and Open with while the library waits, with its
-    progress and Cancel, as the reader fetches one, not as a job in Jobs: it's wanted only while
-    the user waits, and a job would wait behind long ones, such as a Clean up. Its copy stays in
-    the cache with the books opened from servers, kept a day for the app, over the cache's 1 GB if
-    it must; after that the oldest give up their room for new ones, so an app that reads it more
-    than a day later may find it gone. A job, if that's seen.
-  - Open with asks Android to open the file, so the app set to open its kind of file opens it
-    without asking, and Android offers a choice only when none is set. Polish, if a choice every
-    time suits better.
-  - Export says where each highlight is by its page in a PDF or a comic, and else how far through
-    the book, as "12% through", not by its chapter, as the reader's Export does: the library doesn't
-    open books, which their chapters' names need. It writes plain text, as the reader's does.
-  - Clear reading data is offered while the books have highlights, bookmarks or a place; a book
-    only marked by hand is made new with Mark new. It forgets the status marked by hand too, so the
-    books are new everywhere. Its highlights stay as taken away, as the reader's do, for sync,
-    without their words or notes.
-  - Show in folder isn't offered in the folder view, but in its search, as the book's folder is the
-    one open. For a book with several files it shows the one chosen, the first; Details links each.
-  - Several books shared go as one share, typed by what they have in common, as "application/*".
-  - Show in folder from Details leaves Details and the search, so Back goes up the folders and then
-    out. Kept so.
+- **Share and Open with, if it's seen:**
+  - A book on a server is fetched for Share and Open with while the library waits, not as a job in
+    Jobs, as it's wanted only while the user waits, and a job would wait behind long ones, such as
+    a Clean up; its copy is kept a day for the other app, so one that reads it later may find it
+    gone. A job, if that's seen.
   - Open with asks for a CBZ or CBR by its older type, `application/x-cbz` or `x-cbr`, only when no
     app opens it by its own, so an app that takes any file, `*/*`, or any `application/*`, as a
     file manager may, answers first, and a comic reader that knows only the older type isn't
     offered. Polish, if it's seen.
+  - For the owner: Open with opens the file in the app set for its kind of file without asking,
+    and Android offers a choice only when none is set. A choice every time, if that suits better.
 - **Delete, rename, and move or copy, the rest:**
   - For the owner: naming several books with their series and numbers too, beside "Author – Title"
     and the title alone; and whether Move or copy, which takes one of a book's files and leaves the

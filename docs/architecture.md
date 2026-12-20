@@ -1308,25 +1308,25 @@ second `FetchedBooks`), until the user frees its room.
   folder in the folder view offers to hide it (`FolderMenu`); a sheet left open over an older view
   hides nothing. These are the view model's `Marking`, apart from its other actions.
 - **Reading data** (`ReadingData.kt`) is what reading leaves of a book, by its fingerprint: its
-  place, the status it was marked by hand, its bookmarks, and its highlights with their notes.
-  While books are chosen, the library watches how much each book has, in one query over the
-  highlights not taken away, the bookmarks and the places (`ReadingDataDao.tallies`), a note
-  counting only if it's more than spaces, so the actions sheet offers Export highlights and notes
-  while one of them has highlights, and Clear reading data while one has any of it, each book
-  counted once however many of its files are chosen (`ChosenReading`). Clear reading data asks
-  once, with those counts, then waits for a reader still saving a book's last place (`OpenBooks`),
-  and in one transaction, 500 books at a time, deletes their places, statuses marked by hand and
-  bookmarks, and marks their highlights taken away, as the reader does, for sync, keeping nothing
-  of their words or notes: each note is blanked, and each locator, which holds the words and the
-  text either side, emptied (`FORGOTTEN`). All that says a book's been read comes from its place
-  and its mark, so it's new everywhere at once: out of Continue reading, without progress on its
-  cover, and new to the search's status filter. Groups, favourites, hidden books, edits and layouts
-  stay. Export (`ExportDialog`) reads the highlights once, as it opens, as they're kept, each
-  book's in reading order, those on one page of a PDF or a comic, which all start as far through
-  the book, by where on the page they start, and the books in the view's order: so what it says is
-  what it writes, naming the books it leaves out, those without highlights and those whose
-  highlights can't be read back. Until they're read, the library's counts stand in. It writes them
-  as plain text, off the main thread, a part for each book, as the reader's Export writes one
+  place, the status it was marked by hand, its bookmarks, and its highlights with their notes. While
+  books are chosen, the library watches how much each book has, in one query over the highlights not
+  taken away, the bookmarks and the places (`ReadingDataDao.tallies`), a note counting only if it's
+  more than spaces, so the actions sheet offers Export highlights and notes while one of them has
+  highlights, and Clear reading data while one has any of it, each book counted once however many of
+  its files are chosen (`ChosenReading`): a book only marked by hand is made new with Mark new.
+  Clear reading data asks once, with those counts, then waits for a reader still saving a book's
+  last place (`OpenBooks`), and in one transaction, 500 books at a time, deletes their places,
+  statuses marked by hand and bookmarks, and marks their highlights taken away, as the reader does,
+  for sync, keeping nothing of their words or notes: each note is blanked, and each locator, which
+  holds the words and the text either side, emptied (`FORGOTTEN`). All that says a book's been read
+  comes from its place and its mark, so it's new everywhere at once: out of Continue reading,
+  without progress on its cover, and new to the search's status filter. Groups, favourites, hidden
+  books, edits and layouts stay. Export (`ExportDialog`) reads the highlights once, as it opens, as
+  they're kept, each book's in reading order, those on one page of a PDF or a comic, which all start
+  as far through the book, by where on the page they start, and the books in the view's order: so
+  what it says is what it writes, naming the books it leaves out, those without highlights and those
+  whose highlights can't be read back. Until they're read, the library's counts stand in. It writes
+  them as plain text, off the main thread, a part for each book, as the reader's Export writes one
   (`exportText`): where each is, by its page in a PDF or a comic, or how far through the book, as
   the library doesn't open books to name their chapters, then its words and note. Save writes it
   through Android's file picker, as the reader's does (`saveText`), and Share sends it as the
@@ -1357,7 +1357,9 @@ second `FetchedBooks`), until the user frees its room.
   `LibraryUiState.pointed`) until another choice is made: once it's listed, the folder's grid
   scrolls to it, past the folders and, as covers, the room above them (`indexIn`), unless it's in
   sight, and lets it go. Details' Where links each file to it, through the way from Details back to
-  the library (`Crossings.onShowInFolder`).
+  the library (`Crossings.onShowInFolder`), leaving Details and the search, so Back goes up the
+  folders and then out. It isn't offered in the folder view, as the book's folder is the one open,
+  but in its search, and for a book with several files it shows the one chosen, the first.
 - **Authors, Series and Kinds** (`Categories.kt`, `CategoryViews.kt`) are chips after Folders, each
   worked out only while it shows, as the books change, or for Authors their authors
   (`categoryShelfOf`). An author is a name as its books write it, matched however it's spaced or
