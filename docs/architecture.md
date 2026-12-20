@@ -3104,18 +3104,21 @@ asks for a language, and fixing details.
     deflated whole, as some JPEGs deflate by half: Rainy Days.cbr's pages, 1.5 MB in all, deflate to
     694 KB. Trying a picture's start alone costs little, as most don't deflate. Each page the crop
     keeps whole, and that isn't split, turned or drawn again, keeps its picture byte for byte; by
-    default only the pages the crop cuts are drawn again. With Shrink, a page whose shorter side is
-    over 2,400 pixels is drawn again with 2,400 (`SHRUNK_SIDE`): the largest screens kendai reads
-    on, 13.3-inch e-ink readers of 2,400 by 3,200, show that many across a page, more than the
-    biggest tablets, about 1,850 by 2,960, so it still looks sharp on them; a long strip keeps its
-    length. A page Shrink alone changes keeps its picture if the new one wouldn't be smaller in the
-    CBZ, deflated or stored as each would be (`CbzWriter.sizeInCbz`): a 1.5 MB JPEG that deflates to
-    750 KB isn't swapped for a 1 MB one that doesn't. A page drawn again is a PNG if its picture was
-    one or it's black and white, a grey one a grey PNG and a black and white one a one-bit PNG
-    (`GreyPng`, as Android writes only colour ones); a WebP if its picture was one, lossless if that
-    was, as its picture's chunk is a VP8L rather than a VP8; and otherwise a JPEG. A JPEG or a lossy
-    WebP is saved at about its picture's own quality, so a page cropped isn't saved bigger than it
-    was: a JPEG's, read from its luminance table against the standard's, as the IJG's encoder scales
+    default only the pages the crop cuts are drawn again. An animated WebP page keeps its picture
+    whatever was planned for it, as Android draws only its first frame: its extended header's flag
+    or its animation chunk says it's one (`Webp.isAnimated`, read as RFC 9649 lays a WebP out).
+    With Shrink, a page whose shorter side is over 2,400 pixels is drawn again with 2,400
+    (`SHRUNK_SIDE`): the largest screens kendai reads on, 13.3-inch e-ink readers of 2,400 by
+    3,200, show that many across a page, more than the biggest tablets, about 1,850 by 2,960, so
+    it still looks sharp on them; a long strip keeps its length. A page Shrink alone changes
+    keeps its picture if the new one wouldn't be smaller in the CBZ, deflated or stored as each
+    would be (`CbzWriter.sizeInCbz`): a 1.5 MB JPEG that deflates to 750 KB isn't swapped for a
+    1 MB one that doesn't. A page drawn again is a PNG if its picture was one or it's black and
+    white, a grey one a grey PNG and a black and white one a one-bit PNG (`GreyPng`, as Android
+    writes only colour ones); a WebP if its picture was one, lossless if that was, as its
+    picture's chunk is a VP8L rather than a VP8; and otherwise a JPEG. A JPEG or a lossy WebP is
+    saved at about its picture's own quality, so a page cropped isn't saved bigger than it was:
+    a JPEG's, read from its luminance table against the standard's, as the IJG's encoder scales
     it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't say, as a WebP doesn't.
     Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
     longer fits: read as the library reads it (`xmlTextOrWindows`), and written in UTF-8, saying

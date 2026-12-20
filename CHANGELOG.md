@@ -66,7 +66,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   open, as in another size, turned, or with two pages side by side, as long as the screen still
   shows where it was.
 - Clean up keeps a comic's WebP page a WebP when it draws it again, rather than making it a
-  JPEG, and keeps every pixel of one that kept them all.
+  JPEG, and keeps every pixel of one that kept them all. An animated WebP page is kept as it is,
+  rather than losing all but its first frame.
 - A paused Clean up carries on from the page it reached, rather than drawing its pages again from
   the first.
 - Settings › Reading defaults sets the look of every book too, as the Appearance sheet does: the

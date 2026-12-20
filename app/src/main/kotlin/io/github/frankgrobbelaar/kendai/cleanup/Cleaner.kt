@@ -11,8 +11,6 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder.LITTLE_ENDIAN
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -510,16 +508,18 @@ private class Work(
     /**
      * The pages [planned]'s comic page is kept as, each with its picture's bytes: its own picture,
      * whose bytes are left to be read from the comic, if nothing changes it, or if Shrink alone
-     * does and that's no smaller in the CBZ; or drawn again.
+     * does and that's no smaller in the CBZ, or if it's an animated WebP; or drawn again.
      */
     private suspend fun comicPages(
         comic: ComicPageSource,
         planned: PlannedPage,
     ): List<Pair<MadeComicPiece, ByteArray>> {
         val page = planned.page
+        val own = MadeComicPiece(Piece(page), comic.extension(page), own = true) to NOTHING
+        // Android draws an animated WebP's first frame alone, which would lose the rest.
+        if (comic.extension(page) == WEBP && Webp.isAnimated(comic.bytes(page))) return listOf(own)
         val plans = plansFor(comic, planned)
         val unchanged = asItIs(planned, plans)
-        val own = MadeComicPiece(Piece(page), comic.extension(page), own = true) to NOTHING
         if (unchanged && !(fixes.shrink && comic.oversized(page))) return listOf(own)
         val quality = qualityOf(comic, page)
         return cleaned(comic, planned, plans).map { piece ->
@@ -609,7 +609,7 @@ private class Work(
     private suspend fun qualityOf(comic: ComicPageSource, page: Int): Int? {
         val extension = comic.extension(page)
         val lossless =
-            extension in LOSSLESS || extension == WEBP && isLosslessWebp(comic.bytes(page))
+            extension in LOSSLESS || extension == WEBP && Webp.isLossless(comic.bytes(page))
         if (lossless) return null
         val own = if (extension in JPEG) Jpeg.qualityOf(comic.bytes(page)) else null
         return own ?: JPEG_QUALITY
@@ -641,23 +641,6 @@ private class Work(
             bitmap.recycle()
         }
     }
-}
-
-/**
- * Whether [bytes] are a WebP that keeps every pixel as it was: the chunk of its picture, after
- * those an extended one has before it, is a VP8L, not a VP8.
- */
-internal fun isLosslessWebp(bytes: ByteArray): Boolean {
-    var at = FIRST_CHUNK
-    while (at + CHUNK_HEADER <= bytes.size) {
-        val name = String(bytes, at, FOURCC, Charsets.US_ASCII)
-        if (name == LOSSLESS_WEBP || name == LOSSY_WEBP) return name == LOSSLESS_WEBP
-        val size = ByteBuffer.wrap(bytes, at + FOURCC, Int.SIZE_BYTES).order(LITTLE_ENDIAN).int
-        if (size !in 0..bytes.size - at) break
-        // A chunk of an odd size is padded to an even one.
-        at += CHUNK_HEADER + size + size % 2
-    }
-    return false
 }
 
 /** How many bytes a page's [picture], its bytes and extension, takes up in a CBZ. */
@@ -751,13 +734,6 @@ private val LOSSLESS = setOf("png", "gif", "bmp")
 
 private val JPEG = setOf("jpg", "jpeg")
 private const val WEBP = "webp"
-
-/** Where a WebP's first chunk starts, after its RIFF header, and each chunk's name and size. */
-private const val FIRST_CHUNK = 12
-private const val CHUNK_HEADER = 8
-private const val FOURCC = 4
-private const val LOSSLESS_WEBP = "VP8L"
-private const val LOSSY_WEBP = "VP8 "
 
 /** Turned [quarters] quarter turns clockwise. */
 internal fun Picture.turned(quarters: Int): Picture =
