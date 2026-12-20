@@ -1643,16 +1643,19 @@ second `FetchedBooks`), until the user frees its room.
   keep their room until it's let go, so Undo puts them back still kept: once Undo isn't offered, as
   another folder's taken out, or the screen closes, they free it (`Library.letGo`, in the library's
   own scope, as the screen may be closing), but those found on a server the library looks through
-  again by then. Removing another folder offers to undo only that one. Settings › Library folders
-  lists the folders left out of each of the library's under it, saying which folder each is left out
-  of, with Put back. It opens after a new server is saved, or one moves to a new share, from Choose
-  folders on a server's edit screen, which asks to save what's typed first if it would reach the
-  server another way, as the chooser looks at the server as saved, and from Settings › Library
-  folders, whose folders are grouped by place, as on the design's board, with one Add a folder after
-  them all, a full-width button: it asks where the folder is, on the device or on any server, with
-  folders or not, and goes straight to Android's picker while there's no server. A new server's ends
-  on Home, which says how its books are coming in; any other goes back to where it was opened from,
-  the edit screen keeping what's typed (`ChooseServerFolders.justAdded`).
+  again by then. Taking the folder out, and Undo putting it back, run in the library's own scope
+  too (`removeFolderSoon`, `putBackSoon`), so a screen closed straight after still has them done,
+  and letting a folder go never waits on one that was never taken out. Removing another folder
+  offers to undo only that one. Settings › Library folders lists the folders left out of each of
+  the library's under it, saying which folder each is left out of, with Put back. It opens after
+  a new server is saved, or one moves to a new share, from Choose folders on a server's edit
+  screen, which asks to save what's typed first if it would reach the server another way, as the
+  chooser looks at the server as saved, and from Settings › Library folders, whose folders are
+  grouped by place, as on the design's board, with one Add a folder after them all, a full-width
+  button: it asks where the folder is, on the device or on any server, with folders or not, and goes
+  straight to Android's picker while there's no server. A new server's ends on Home, which says how
+  its books are coming in; any other goes back to where it was opened from, the edit screen keeping
+  what's typed (`ChooseServerFolders.justAdded`).
 - **Locations:** a path on the device is kept as it is, and one on a server as
   `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
   named after the server. `Locations` is the file system over both: it sends a path to the device or

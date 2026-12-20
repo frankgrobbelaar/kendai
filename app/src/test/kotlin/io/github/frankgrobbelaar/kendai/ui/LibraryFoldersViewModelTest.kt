@@ -258,13 +258,48 @@ class LibraryFoldersViewModelTest {
             screen.remove("server:nas/Films")
             freed.first { it == listOf("Nemo") }
             // The last taken out is let go as the screen closes.
-            ViewModelStore().apply {
-                ViewModelProvider.create(this, viewModelFactory { initializer { screen } })[
-                        LibraryFoldersViewModel::class]
-                clear()
-            }
+            close(screen)
             freed.first { it == listOf("Nemo", "Typee") }
         }
+
+    @Test
+    fun `a folder removed as the screen closes is still taken out, and let go`() = runTest {
+        val screen = foldersScreen("server:nas/Films")
+        shelve("Typee", "server:nas/Films/Typee.epub", "server:nas/Films")
+        kept += "Typee"
+
+        screen.remove("server:nas/Films")
+        // Before taking it out's under way.
+        close(screen)
+
+        library.folders.first { it.isEmpty() }
+        freed.first { it == listOf("Typee") }
+    }
+
+    @Test
+    fun `Undo as the screen closes still puts the folder back, kept`() = runTest {
+        val screen = foldersScreen("server:nas/Films")
+        shelve("Typee", "server:nas/Films/Typee.epub", "server:nas/Films")
+        kept += "Typee"
+        screen.remove("server:nas/Films")
+        library.folders.first { it.isEmpty() }
+
+        screen.undo()
+        // Before putting it back's under way.
+        close(screen)
+
+        library.folders.first { it == listOf("server:nas/Films") }
+        assertEquals(emptyList<String>(), freed.value)
+    }
+
+    /** Closes [screen], as leaving it does. */
+    private fun close(screen: LibraryFoldersViewModel) {
+        ViewModelStore().apply {
+            ViewModelProvider.create(this, viewModelFactory { initializer { screen } })[
+                    LibraryFoldersViewModel::class]
+            clear()
+        }
+    }
 
     /** Puts a book called [title] in the library, with a file at [path] in its [folder]. */
     private suspend fun shelve(

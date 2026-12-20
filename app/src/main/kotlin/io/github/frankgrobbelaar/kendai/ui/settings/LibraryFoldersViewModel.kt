@@ -30,8 +30,8 @@ import io.github.frankgrobbelaar.kendai.ui.library.folderNameOf
 import io.github.frankgrobbelaar.kendai.ui.library.itemOf
 import io.github.frankgrobbelaar.kendai.ui.library.libraryFoldersOn
 import io.github.frankgrobbelaar.kendai.ui.library.placesOf
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -116,7 +116,7 @@ class LibraryFoldersViewModel(
     /** How many folders the screen's taken out. */
     private var removals = 0
 
-    private class Removal(val item: RemovedItem, val folder: CompletableDeferred<RemovedFolder>)
+    private class Removal(val item: RemovedItem, val folder: Deferred<RemovedFolder>)
 
     // A section for each place with folders, saying which are hidden, as they show no books, with
     // the folders left out of each, and every server to add one to, each named as it is now.
@@ -188,23 +188,23 @@ class LibraryFoldersViewModel(
 
     /**
      * Takes [path] out of the library; its files stay where they are. Until [forgetRemoved], [undo]
-     * puts it back, and the folder taken out before it is let go.
+     * puts it back, and the folder taken out before it is let go. Taken out and put back in the
+     * library's own scope, so either's done however soon the screen closes, and letting go never
+     * waits for a folder that was never taken out.
      */
     fun remove(path: String) {
         notOnDevice.update { false }
         val name =
             state.value.places.orEmpty().flatMap { it.folders }.find { it.path == path }?.name
                 ?: nameOf(path)
-        val folder = CompletableDeferred<RemovedFolder>()
-        val removed = Removal(RemovedItem(path, name, ++removals), folder)
+        val removed = Removal(RemovedItem(path, name, ++removals), library.removeFolderSoon(path))
         removal.getAndUpdate { removed }?.let(::letGo)
-        viewModelScope.launch { folder.complete(library.removeFolder(path)) }
     }
 
     /** Puts the folder just taken out back in the library, as it was. */
     fun undo() {
         val undone = removal.getAndUpdate { null } ?: return
-        viewModelScope.launch { library.putBack(undone.folder.await()) }
+        library.putBackSoon(undone.folder)
     }
 
     /** Lets the folder just taken out go, as Undo is no longer offered. */

@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -359,12 +360,26 @@ class Library(
     }
 
     /**
+     * Takes [path] out of the library, as [removeFolder] does, in the library's own scope, so it's
+     * taken out however soon the screen that asked closes: what went with it, once it's gone.
+     */
+    fun removeFolderSoon(path: String): Deferred<RemovedFolder> = scope.async { removeFolder(path) }
+
+    /**
      * Puts the folder [removed] took out back in the library as it was, with its books at once, and
      * looks through it, as its files may have changed meanwhile.
      */
     suspend fun putBack(removed: RemovedFolder) {
         withContext(io) { dao.putBack(removed, clock()) }
         lookSoon(setOfNotNull(serverIdOf(removed.path)))
+    }
+
+    /**
+     * Puts the folder taken out back once [removed], as [putBack] does, in the library's own scope,
+     * so it's put back however soon the screen that asked closes.
+     */
+    fun putBackSoon(removed: Deferred<RemovedFolder>): Job = scope.launch {
+        putBack(removed.await())
     }
 
     /**

@@ -69,7 +69,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   its groups with its place and highlights.
 - Removing a folder in Settings › Library folders offers Undo for a few seconds, which puts it back
   as it was, with its books, the folders hidden in it and those left out of it, and its books kept
-  offline still kept.
+  offline still kept. Leaving the screen straight after removing a folder, or after Undo, still has
+  it done.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet
   for that book alone. Closing the sheet, or cancelling what it asked, leaves no books chosen.
 - Details shows how many pages a PDF or a comic has before it's ever opened, counted from its file,
