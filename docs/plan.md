@@ -363,13 +363,22 @@ Tablets and e-ink come in slices, each released on its own:
   - In the first run, the chooser opened again doesn't tick what the first run has ticked, and the
     first run keeps only its step through kendai being closed behind its back, so what's chosen in
     it, and left out, is chosen again, as its ticks are. Polish.
-- **Clean up, the small things**, from slice 1. Pages are turned, moved a place at a time and
-  removed with tools, not dragged; the crop can't be moved by hand, and a page's fixes can't differ
-  from the rest, which each want a board. A PDF with text whose pages are drawn again loses its
-  text, as Recognise text is only for scans. A PDF locked with a password says it's locked, as
-  converting does. A highlight whose words the crop cut away is kept, but not drawn. JPEG 2000
-  pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if real scans
-  need it.
+- **Clean up, the small things**, from slice 1, each as decided on 2026-12-20 but the last:
+  - Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't
+    be moved by hand, and a page's fixes can't differ from the rest. They're to come in the kit's
+    own ways, a long press to drag a page in the page grid or the strip, and corner handles on the
+    page's preview, each shown to the owner as new, as the boards don't draw them.
+  - A PDF with text whose pages are drawn again loses its text, as Recognise text is only for
+    scans. Recognise text is to start on for a PDF with text, its switch saying why, reading each
+    page as it's drawn, rather than PDFium's words being carried through each page's turn, slope,
+    crop and split.
+  - A PDF locked with a password says it's locked. It's to ask for the password on the sheet
+    converting asks on, in its words, with Clean up's own button, and the cleaned-up copy is to
+    stay locked with the same password, as the sheet is to say.
+  - A highlight whose words the crop cut away is kept, on the first page made from theirs, but not
+    drawn, as it holds the words and note the reader gave it, which taking it away would lose.
+  - JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if
+    real scans need it.
 - **Clean up, from Shrink:**
   - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
     by a link's or a note's own look could come out under 300 dpi there. Polish, if it's seen.
@@ -413,7 +422,8 @@ Tablets and e-ink come in slices, each released on its own:
     the same letters, so a place or bookmark past such a line can move by a line once the guide is
     converted. Polish, if real guides have such lines.
   - A bookmark's first words, read from the guide garbled, stay garbled in the converted guide's
-    bookmarks. Polish.
+    bookmarks. Left as they are, as decided on 2026-12-20: decoding them back would lose the
+    Shift-JIS lead bytes Windows-1252 has no letters for.
   - The encodings are ranked from 64 KB of the guide, where its bytes beyond ASCII start, and a
     guide that's UTF-8 there is taken to be UTF-8 throughout. Polish, with real guides.
   - Convert to UTF-8's screen has no board: it's laid out as Clean up is, a preview over the
@@ -438,6 +448,12 @@ Tablets and e-ink come in slices, each released on its own:
   - A blank page with only a three-digit page number on it, "123" at 10 pt, is kept: its digits
     cover just over a page number's worth, 191 pixels against 181 on an A4 page looked at 1,600
     pixels tall. Polish.
+- **A Clean up whose book changed on its server, as decided:** Try again says so at once, without
+  getting the book again, while the server's file is of another size or time than the book the job
+  was chosen for, so a book put back as it was, with a new time, still counts as changed. Telling
+  the two apart would mean getting the book again, which saying so at once spares, and a Clean up
+  started again from the library, chosen for the book as it is now, works. So it is for Convert to
+  UTF-8. Decided on 2026-12-20.
 - **E-ink, the rest of the way:**
   - The library's lists scroll, rather than turning a screen at a time as on the E-ink library
     board, whose Home is a list of the books being read with Previous page and Next page under it.
