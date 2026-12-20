@@ -395,6 +395,10 @@ Tablets and e-ink come in slices, each released on its own:
     counts as art, so the crop keeps that edge; with Whiten on, it's paper, and cut. Polish, if
     it's seen.
 - **Clean up, from Recognise text:**
+  - A PDF's own language, its catalog's /Lang, is read in first, ahead of the device's, so a
+    Japanese scan whose maker left a default "en-US" there is read in English first; "en_US" and
+    three-letter codes aren't taken as languages; and reading /Lang loads the PDF in PDFBox a third
+    time each time Clean up opens. Left for later, as decided on 2026-12-20. Polish.
   - A page drawn under 200 dpi is read scaled up to 300 only as far as the pixels a page is drawn
     with, as decided on 2026-12-20, as 300 dpi would take 35 million pixels for an A2 page and 139
     million for A0, twice over in memory: so a page bigger than A4, drawn under 200 dpi to fit
@@ -536,6 +540,16 @@ Tablets and e-ink come in slices, each released on its own:
     read: Details reads a PDF with PDFium, which, as kendai has it, doesn't read the catalog's
     `Lang`, and kendai's PDFBox is in Clean up and the reader's links, not the library, so reading
     it would open each PDF a second time, whole, in Java, each time Details opens, for one row.
+- **Saving on a server, the rest,** left for later, as decided on 2026-12-20:
+  - A book saved in its original's place goes up beside it under a number, then takes its name
+    once the original's deleted, and only the first name is written down before it's given: if the
+    server stops answering as it takes the original's, the next try's Replace can stop, saying the
+    original changed.
+  - The name a book's about to take isn't kept if the phone's too full to write it down, and the
+    save goes on, so kendai stopped just then can save the book twice.
+  - A book left beside its original by a try that stopped is forgotten if the next try saves it
+    under a name typed, in another folder or on the phone, or the job's cancelled, so it stays on
+    the server.
 - **Share and Open with, if it's seen:** a book on a server is fetched for Share and Open with
   while the library waits, not as a job in Jobs, as it's wanted only while the user waits, and a
   job would wait behind long ones, such as a Clean up; its copy is kept a day for the other app, so
