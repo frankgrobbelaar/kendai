@@ -1450,8 +1450,9 @@ second `FetchedBooks`), until the user frees its room.
   path and its book's fingerprint, and checked as the look keeps a file, `Look.keep`, under the
   look's one lock), as kept, it'd be back, and the next look would find it gone. Another book found
   at that path, as one cleaned up and saved in its own place, is kept, so it shows as soon as the
-  look finds it, rather than after the next. A file of it put in the library again, by a look or by
-  kendai, finds it (`putCopy`). One last seen where the library doesn't look any more, its folder
+  look finds it, rather than after the next; one saved with the very same bytes has the same
+  fingerprint, so it shows after the next look. A file of it put in the library again, by a look or
+  by kendai, finds it (`putCopy`). One last seen where the library doesn't look any more, its folder
   taken out or left out, as with its server, isn't missing, as it isn't looked for there
   (`FoldersDao.forgetMissingOutside`); one last seen in a hidden folder is hidden with it. A group
   lists its own books missing after its others, by title, dimmed with a Missing badge and not

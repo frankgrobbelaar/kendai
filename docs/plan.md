@@ -535,6 +535,9 @@ Tablets and e-ink come in slices, each released on its own:
     foot says; a book with a copy in the folder already counts as there already, so two copies of
     one book never go into one folder. Delete takes every copy. The foot names where the books
     come from, as Delete names places, and its size is what goes into the folder open.
+  - A book saved in its own place while a look runs, as a server's comic cleaned up, or a book
+    whose details are written into it, shows as soon as the look finds it; one saved with the very
+    same bytes, its fingerprint the same as the file's taken away, shows after the next look.
   - Details shows a book's description and language as built, where the board has room for them,
     read from its file each time it opens, with no change to the database. A PDF's language isn't
     read: Details reads a PDF with PDFium, which, as kendai has it, doesn't read the catalog's
