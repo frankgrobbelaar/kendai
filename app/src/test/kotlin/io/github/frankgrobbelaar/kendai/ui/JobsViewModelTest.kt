@@ -10,23 +10,27 @@ import io.github.frankgrobbelaar.kendai.cleanup.Piece
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.PdfLocks
 import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Job
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
+import io.github.frankgrobbelaar.kendai.jobs.JobPasswords
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
 import io.github.frankgrobbelaar.kendai.jobs.Made
 import io.github.frankgrobbelaar.kendai.jobs.Progress
 import io.github.frankgrobbelaar.kendai.jobs.SaveFailure
 import io.github.frankgrobbelaar.kendai.jobs.Shelf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.ui.jobs.JobPassword
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobSection
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobsViewModel
 import io.github.frankgrobbelaar.kendai.ui.jobs.jobsToSeeTo
 import io.github.frankgrobbelaar.kendai.ui.jobs.labelOf
 import io.github.frankgrobbelaar.kendai.ui.jobs.sectionsOf
+import io.github.frankgrobbelaar.kendai.ui.library.PasswordAsk
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +83,10 @@ class JobsViewModelTest {
         return JobBook(file.path, name.substringBeforeLast('.'), "fingerprint-$name")
     }
 
-    private fun jobs(shelf: Shelf = Shelf { _, _, _, _ -> }) =
+    private fun jobs(
+        shelf: Shelf = Shelf { _, _, _, _ -> },
+        passwords: JobPasswords = JobPasswords(),
+    ) =
         Jobs(
             scope,
             temporary.newFolder("jobs"),
@@ -93,6 +100,7 @@ class JobsViewModelTest {
                     cleanup.pages.map { Piece(it.page) }
                 },
             io = background,
+            passwords = passwords,
         )
 
     /** A job for [books] converted, waiting to be saved. */
@@ -123,6 +131,49 @@ class JobsViewModelTest {
                 .saving
         )
         assertTrue(File(books, "Kokoro, new.epub").isFile)
+    }
+
+    @Test
+    fun `a PDF a job finds locked is asked for, and the sheet says if a password is wrong`() =
+        runTest {
+            // A PDF opens with what it reads after "locked:", as the fake converter has it.
+            val locks = PdfLocks { path, password ->
+                File(path).readText().removePrefix(FakeConverter.LOCKED) == password
+            }
+            val jobs = jobs(passwords = JobPasswords(locks))
+            val id = jobs.convert(listOf(book("Ledger.pdf", "locked:open sesame")), BookFormat.Epub)
+            val screen = JobsViewModel(jobs, SavedStateHandle())
+
+            val asked = screen.state.first { it.password != null }.password
+            assertEquals(JobPassword(id, 0, PasswordAsk("Ledger")), asked)
+
+            screen.unlock("open sez me")
+            assertEquals(
+                PasswordAsk("Ledger", wrong = true),
+                screen.state.first { it.password?.ask?.wrong == true }.password?.ask,
+            )
+
+            screen.unlock("open sesame")
+            screen.state.first { it.sections.containsKey(JobSection.Done) }
+            assertNull(screen.state.value.password)
+        }
+
+    @Test
+    fun `a PDF left without its password isn't converted`() = runTest {
+        val locks = PdfLocks { _, password -> password == "open sesame" }
+        val jobs = jobs(passwords = JobPasswords(locks))
+        val id = jobs.convert(listOf(book("Ledger.pdf", "locked:open sesame")), BookFormat.Epub)
+        val screen = JobsViewModel(jobs, SavedStateHandle())
+        screen.state.first { it.password != null }
+
+        screen.leaveLocked()
+
+        screen.state.first { it.sections.containsKey(JobSection.Stopped) }
+        assertNull(screen.state.value.password)
+        assertEquals(
+            ConvertFailure.Password,
+            jobs.all.value.single { it.id == id }.failures.values.single(),
+        )
     }
 
     @Test
@@ -411,6 +462,9 @@ class JobsViewModelTest {
         )
         val unreached = stopped.copy(failures = mapOf(kokoro.path to ConvertFailure.NotFetched))
         assertEquals("Couldn't get it from its server", JobWords.detail(unreached, resources))
+        // A PDF it has on the phone, locked with a password it hasn't been given.
+        val locked = running.copy(progress = Progress(book = 1, fetched = 1f, locked = true))
+        assertEquals("Waits for the password of Kokoro", JobWords.detail(locked, resources))
     }
 
     @Test

@@ -24,7 +24,11 @@ class ConvertingTest {
 
     /** Each locked PDF's password, by its path. */
     private val locked =
-        mapOf("/Books/Ledger.pdf" to "open sesame", "/Books/Taxes.pdf" to "hunter2")
+        mapOf(
+            "/Books/Ledger.pdf" to "open sesame",
+            "/Books/Taxes.pdf" to "hunter2",
+            "server:nas/Books/Ledger.pdf" to "open sesame",
+        )
 
     /** What's asked of the PDFs, held until the test lets it go, while [holding]. */
     private var holding: CompletableDeferred<Unit>? = null
@@ -155,5 +159,20 @@ class ConvertingTest {
 
         assertNull(converting.password.value)
         assertEquals(listOf("Ledger"), started.single().first)
+    }
+
+    @Test
+    fun `a server's PDF is left to its job, which asks once it has fetched it`() = runTest {
+        val converting = converting()
+        val book = JobBook("server:nas/Books/Ledger.pdf", "Ledger", "ledger")
+
+        converting.convert(listOf(book), BookFormat.Epub)
+        advanceUntilIdle()
+
+        assertNull(converting.password.value)
+        assertEquals(
+            listOf(Triple(listOf("Ledger"), BookFormat.Epub, emptyMap<String, String>())),
+            started,
+        )
     }
 }

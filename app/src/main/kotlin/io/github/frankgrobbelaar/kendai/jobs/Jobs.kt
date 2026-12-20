@@ -61,7 +61,9 @@ import kotlinx.coroutines.withContext
  * comes, and a file changed is changed as it comes, which [filed] is told. [onBusy] is told
  * whenever there's work, so kendai can stay alive for it, and [onGone] when a job is saved or
  * thrown away. A server's book is converted or cleaned up from its copy on the phone, kept offline
- * or [fetched], and saved on its server through [files], next to it or in its place.
+ * or [fetched], and saved on its server through [files], next to it or in its place. A PDF locked
+ * with a password opens with its own among the [passwords], given as its job starts or asked for
+ * once the job has the PDF on the phone.
  *
  * Jobs are kept in [folder] with the books they made, so a job kendai was closed in the middle of
  * comes back paused, and one waiting to be saved still waits. Finished ones are kept for a week,
@@ -91,6 +93,7 @@ class Jobs(
      * found, or fetched to.
      */
     private val fetched: FetchedBooks = offline,
+    val passwords: JobPasswords = JobPasswords(),
 ) {
     private val journal = JobsJournal(File(folder, JOURNAL))
     private val savedFiles = SavedFiles(files)
@@ -113,7 +116,6 @@ class Jobs(
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private val stops = ConcurrentHashMap<Long, Stop>()
     private val saver = Saver()
-    private val passwords = JobPasswords()
 
     private val changes =
         ChangeJobs(
@@ -748,8 +750,9 @@ class Jobs(
         try {
             val encoding = job.encoding
             onDevice(job, index, clock) { file ->
+                val password = passwords.of(job, index, file, ::show)
                 if (encoding != null) converter.recode(file, encoding, made, converted)
-                else converter.convert(file, into, made, passwords.of(job, index), converted)
+                else converter.convert(file, into, made, password, converted)
             }
             // On the disk before the journal says it's there, so a crash can't leave half a book.
             FileOutputStream(made, true).use { it.fd.sync() }

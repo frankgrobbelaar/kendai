@@ -2,10 +2,14 @@ package io.github.frankgrobbelaar.kendai.jobs
 
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.PdfLocks
+import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
+import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,13 +21,17 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Converting PDFs locked with a password, with the passwords asked for as the job started. */
+/**
+ * Converting PDFs locked with a password, with the passwords asked for as the job started, or by
+ * the job, once it has the PDF on the phone.
+ */
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class LockedPdfJobsTest {
@@ -32,12 +40,22 @@ class LockedPdfJobsTest {
     private val books by lazy { temporary.newFolder("Books") }
     private val kept by lazy { temporary.newFolder("jobs") }
     private val converter = FakeConverter()
+    private val nas = FakeServer()
+    private val server =
+        Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
+
+    /** A PDF opens with what it reads after "locked:", as [FakeConverter] has it, or none. */
+    private val locks = PdfLocks { path, password ->
+        val text = File(path).readText()
+        !text.startsWith(FakeConverter.LOCKED) ||
+            text.removePrefix(FakeConverter.LOCKED) == password
+    }
 
     /** Jobs on the test's scheduler, in [scope], which closing stands for kendai closing. */
     private fun TestScope.jobs(scope: CoroutineScope = scopeOf(this)): Jobs {
         val io = StandardTestDispatcher(testScheduler)
         val locations =
-            Locations(device = DeviceFileSystem(), serverOf = { null }, connect = { error("None") })
+            Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { nas })
         return Jobs(
             scope = scope,
             folder = kept,
@@ -46,6 +64,9 @@ class LockedPdfJobsTest {
             offline =
                 FetchedBooks(temporary.newFolder(), locations, allocate = { _, _ -> }, io = io),
             io = io,
+            fetched =
+                FetchedBooks(temporary.newFolder(), locations, allocate = { _, _ -> }, io = io),
+            passwords = JobPasswords(locks),
         )
     }
 
@@ -77,15 +98,83 @@ class LockedPdfJobsTest {
             val written = kept.walk().filter { it.isFile }.joinToString { it.readText() }
             assertFalse("open sesame" in written || "hunter2" in written)
 
-            // Kendai closed as it converts the second, so its password is gone when it carries on.
+            // Kendai closed as it converts the second, so its password is gone when it carries
+            // on, and the job asks for it again.
             closing.cancel()
+            converter.release()
             val after = jobs()
             advanceUntilIdle()
             after.resume(id)
             advanceUntilIdle()
-            assertEquals(mapOf(second.path to ConvertFailure.Password), after.job(id).failures)
-            assertEquals(setOf(first.path), after.job(id).made.keys)
+            assertTrue(after.job(id).progress.locked)
+            assertEquals(1, after.job(id).progress.book)
+            assertFalse(after.passwords.unlock(id, "hunter3"))
+            assertTrue(after.passwords.unlock(id, "hunter2"))
+            advanceUntilIdle()
+            assertEquals(setOf(first.path, second.path), after.job(id).made.keys)
         }
+
+    @Test
+    fun `a server's PDF locked with a password is asked for once it's fetched`() = runTest {
+        val jobs = jobs()
+        val bytes = (FakeConverter.LOCKED + "open sesame").toByteArray()
+        nas.put("/Books/Ledger.pdf", bytes)
+        val book =
+            JobBook(
+                "server:nas/Books/Ledger.pdf",
+                "Ledger",
+                Fingerprint.of(CountingSource(bytes)),
+                bytes.size.toLong(),
+                modified = 1,
+            )
+
+        val id = jobs.convert(listOf(book), BookFormat.Epub)
+        advanceUntilIdle()
+
+        // Fetched, as only the copy on the phone says it's locked.
+        assertTrue(jobs.job(id).progress.locked)
+        assertTrue(jobs.passwords.unlock(id, "open sesame"))
+        advanceUntilIdle()
+        assertEquals(Job.Status.Ready, jobs.job(id).status)
+        assertEquals(setOf(book.path), jobs.job(id).made.keys)
+    }
+
+    @Test
+    fun `a PDF left without its password isn't converted, and the job goes on`() = runTest {
+        val jobs = jobs()
+        val ledger = locked("Ledger.pdf", "open sesame")
+        val kokoro = File(books, "Kokoro.fb2").apply { writeText("Kokoro") }
+        val other = JobBook(kokoro.path, "Kokoro", Fingerprint.of(kokoro))
+
+        val id = jobs.convert(listOf(ledger, other), BookFormat.Epub)
+        advanceUntilIdle()
+        assertTrue(jobs.job(id).progress.locked)
+
+        jobs.passwords.leave(id)
+        advanceUntilIdle()
+        assertEquals(mapOf(ledger.path to ConvertFailure.Password), jobs.job(id).failures)
+        assertEquals(setOf(other.path), jobs.job(id).made.keys)
+    }
+
+    @Test
+    fun `a job paused while it asks asks again as it carries on`() = runTest {
+        val jobs = jobs()
+        val ledger = locked("Ledger.pdf", "open sesame")
+
+        val id = jobs.convert(listOf(ledger), BookFormat.Epub)
+        advanceUntilIdle()
+        jobs.pause(id)
+        advanceUntilIdle()
+        assertEquals(Job.Status.Paused, jobs.job(id).status)
+        assertFalse(jobs.job(id).progress.locked)
+
+        jobs.resume(id)
+        advanceUntilIdle()
+        assertTrue(jobs.job(id).progress.locked)
+        assertTrue(jobs.passwords.unlock(id, "open sesame"))
+        advanceUntilIdle()
+        assertEquals(Job.Status.Ready, jobs.job(id).status)
+    }
 
     @Test
     fun `a password given is kept for Try again while kendai runs`() = runTest {

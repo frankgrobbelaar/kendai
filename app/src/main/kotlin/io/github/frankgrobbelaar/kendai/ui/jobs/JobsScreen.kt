@@ -53,10 +53,15 @@ import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.ProgressLine
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.PasswordFor
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.PasswordSheet
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 
-/** Jobs, opening a cleaned-up book it saved in the reader ([onRead]). */
+/**
+ * Jobs, opening a cleaned-up book it saved in the reader ([onRead]), and asking for the password of
+ * a PDF a conversion has found locked with one, in the sheet the library asks in.
+ */
 @Composable
 fun JobsRoute(
     onRead: (ReadBook) -> Unit,
@@ -104,6 +109,19 @@ fun JobsRoute(
                 onSave = viewModel::save,
                 onDiscard = viewModel::discard,
                 onDismiss = viewModel::closeSave,
+            )
+        }
+    }
+    state.password?.let { asked ->
+        // Another PDF's sheet starts afresh, with no password typed.
+        key(asked.job, asked.book) {
+            PasswordSheet(
+                name = asked.ask.title,
+                wrong = asked.ask.wrong,
+                trying = asked.ask.trying,
+                onOpen = viewModel::unlock,
+                onBack = viewModel::leaveLocked,
+                purpose = PasswordFor.Converting,
             )
         }
     }

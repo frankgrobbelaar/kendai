@@ -139,8 +139,9 @@ data class JobBook(
  * How far the running job has got: the [book] it's on, counting from 0, and how much of the whole
  * job is done. [secondsLeft] is a guess from the time so far, once there's enough to go on. While a
  * Clean up job recognises a book's text, it says the page it's [reading]; a change [waiting] waits
- * for the reader to close the book it's on; and while a server's book comes to be converted or
- * cleaned up, how much of it has [fetched].
+ * for the reader to close the book it's on; while a server's book comes to be converted or cleaned
+ * up, how much of it has [fetched]; and a conversion waits for the password of a PDF [locked] with
+ * one.
  */
 data class Progress(
     val book: Int = 0,
@@ -149,4 +150,5 @@ data class Progress(
     val reading: Reading? = null,
     val waiting: Boolean = false,
     val fetched: Float? = null,
+    val locked: Boolean = false,
 )

@@ -30,10 +30,7 @@ enum class ConvertFailure {
     /** The book is locked with DRM, which kendai doesn't open. */
     Locked,
 
-    /**
-     * The PDF is locked with a password that wasn't given, as when the job carries on after kendai
-     * was closed, which forgets it.
-     */
+    /** The PDF is locked with a password, which wasn't given when it was asked for. */
     Password,
 
     /** The PDF has no text to convert, only pictures of its pages, as a scan has. */

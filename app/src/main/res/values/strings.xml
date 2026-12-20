@@ -874,6 +874,7 @@
     <string name="job_copying">Copying %1$s to %2$s</string>
     <string name="job_copied">Copied %1$s to %2$s</string>
     <string name="job_waits_for_reader">Waits until %s is closed in the reader</string>
+    <string name="job_waits_for_password">Waits for the password of %s</string>
     <plurals name="job_unchanged_some">
         <item quantity="one">%d left as it was</item>
         <item quantity="other">%d left as they were</item>

@@ -21,6 +21,7 @@ import io.github.frankgrobbelaar.kendai.jobs.SaveFailure
 import io.github.frankgrobbelaar.kendai.jobs.SaveOutcome
 import io.github.frankgrobbelaar.kendai.jobs.SavedBook
 import io.github.frankgrobbelaar.kendai.jobs.Saving
+import io.github.frankgrobbelaar.kendai.ui.library.PasswordAsk
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadBook
 import io.github.frankgrobbelaar.kendai.ui.reader.cleanedBy
 import java.io.File
@@ -52,15 +53,22 @@ enum class JobSection {
 }
 
 /**
- * The jobs, by section, the save sheet when it's open, and the book just saved to [read], once, as
- * a cleaned-up one opens in the reader.
+ * The jobs, by section, the save sheet when it's open, the book just saved to [read], once, as a
+ * cleaned-up one opens in the reader, and the [password] a conversion waits for, if one does.
  */
 @Immutable
 data class JobsUiState(
     val sections: Map<JobSection, List<Job>> = emptyMap(),
     val saving: SaveSheetState? = null,
     val read: ReadBook? = null,
+    val password: JobPassword? = null,
 )
+
+/**
+ * The password of the PDF the [job] with that id waits for, its book at [book], as [ask] has it,
+ * which is asked for as the library asks for one.
+ */
+@Immutable data class JobPassword(val job: Long, val book: Int, val ask: PasswordAsk)
 
 /**
  * Saving the [books] [job] converted, [bytes] in all: as new files, the one book [name]d, in
@@ -95,13 +103,23 @@ class JobsViewModel(
     /** The cleaned-up book just saved, to open in the reader, until it's opened. */
     private val toRead = MutableStateFlow<ReadBook?>(null)
 
+    /**
+     * The password tried last for the PDF a job waits for, while it's tried and once it's wrong.
+     */
+    private val tried = MutableStateFlow<Tried?>(null)
+
     val state: StateFlow<JobsUiState> =
-        combine(jobs.all, sheet, toRead, serverNames) { all, sheet, read, names ->
+        combine(jobs.all, sheet, toRead, serverNames, tried) { all, sheet, read, names, tried ->
                 // The sheet goes once its job is saved, or gone some other way.
                 val job = sheet?.let {
                     all.find { it.id == sheet.id && it.status == Job.Status.Ready }
                 }
-                JobsUiState(sectionsOf(all), job?.let { sheet.stateFor(it, names) }, read)
+                JobsUiState(
+                    sectionsOf(all),
+                    job?.let { sheet.stateFor(it, names) },
+                    read,
+                    passwordOf(all, tried),
+                )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MILLIS), JobsUiState())
 
@@ -118,6 +136,25 @@ class JobsViewModel(
     fun cancel(id: Long) = jobs.cancel(id)
 
     fun retry(id: Long) = jobs.retry(id)
+
+    /**
+     * Tries [password] on the PDF a job waits for: the job carries on with it if it's the PDF's,
+     * and the sheet says so if it isn't.
+     */
+    fun unlock(password: String) {
+        val asked = passwordOf(jobs.all.value, tried.value) ?: return
+        if (asked.ask.trying) return
+        tried.value = Tried(asked.job, asked.book, trying = true)
+        viewModelScope.launch {
+            val opens = jobs.passwords.unlock(asked.job, password)
+            tried.value = Tried(asked.job, asked.book, wrong = !opens)
+        }
+    }
+
+    /** Leaves the PDF a job waits for without its password, so the job goes on without it. */
+    fun leaveLocked() {
+        passwordOf(jobs.all.value, tried.value)?.let { jobs.passwords.leave(it.job) }
+    }
 
     /**
      * Opens the save sheet for a converted or cleaned-up job, naming one book as its original was,
@@ -260,6 +297,26 @@ class JobsViewModel(
 
     /** The [books] a save began with, [bytes] in all, shown until it's done. */
     private data class Started(val books: List<JobBook>, val bytes: Long)
+
+    /**
+     * A password tried for the [job]'s [book] at that index, being tried still, or [wrong]; never
+     * the password itself.
+     */
+    private data class Tried(
+        val job: Long,
+        val book: Int,
+        val wrong: Boolean = false,
+        val trying: Boolean = false,
+    )
+
+    /** The password a job waits for, if one does, as [tried] last for it. */
+    private fun passwordOf(all: List<Job>, tried: Tried?): JobPassword? {
+        val job = all.find { it.status == Job.Status.Running && it.progress.locked } ?: return null
+        val book = job.progress.book
+        val now = tried?.takeIf { it.job == job.id && it.book == book }
+        val ask = PasswordAsk(job.books[book].title, now?.wrong == true, now?.trying == true)
+        return JobPassword(job.id, book, ask)
+    }
 
     companion object {
         private const val STOP_MILLIS = 5_000L

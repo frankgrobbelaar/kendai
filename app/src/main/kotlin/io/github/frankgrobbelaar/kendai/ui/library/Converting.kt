@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.ui.library
 
 import androidx.compose.runtime.Immutable
 import io.github.frankgrobbelaar.kendai.convert.PdfLocks
+import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import kotlinx.coroutines.CoroutineScope
@@ -18,11 +19,12 @@ import kotlinx.coroutines.launch
 data class PasswordAsk(val title: String, val wrong: Boolean = false, val trying: Boolean = false)
 
 /**
- * Starts conversions with [start], in [scope], asking first for the password of each PDF converted
- * to EPUB that's locked with one, a book at a time, as converting opens it. Each is tried, with
- * [locks], before the next is asked for, and handed to the job, which keeps it in memory only. A
- * PDF whose password isn't given is left out, and a conversion with no books left isn't started.
- * The conversion waiting on a password is in memory only, so if kendai closes meanwhile, it isn't.
+ * Starts conversions with [start], in [scope], asking first for the password of each PDF on the
+ * phone converted to EPUB that's locked with one, a book at a time, as converting opens it; a
+ * server's is asked for by its job, once it has fetched it. Each is tried, with [locks], before the
+ * next is asked for, and handed to the job, which keeps it in memory only. A PDF whose password
+ * isn't given is left out, and a conversion with no books left isn't started. The conversion
+ * waiting on a password is in memory only, so if kendai closes meanwhile, it isn't.
  */
 class Converting(
     private val scope: CoroutineScope,
@@ -42,7 +44,7 @@ class Converting(
         scope.launch {
             val locked =
                 if (into != BookFormat.Epub) emptyList()
-                else books.filter { it.isPdf && !locks.opens(it.path, password = null) }
+                else books.filter { it.onPhone && it.isPdf && !locks.opens(it.path, null) }
             next(Asking(books, into, locked))
         }
     }
@@ -103,4 +105,7 @@ class Converting(
 
     private val JobBook.isPdf: Boolean
         get() = BookFormat.of(path) == BookFormat.Pdf
+
+    private val JobBook.onPhone: Boolean
+        get() = serverIdOf(path) == null
 }

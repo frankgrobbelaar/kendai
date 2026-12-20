@@ -87,10 +87,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
   then deletes the original, as it does on an SMB share over two disks.
 - Sync: the same place bookmarked on two devices before they synced is one bookmark after it.
   Groups holding too many books to sync are said to, rather than counted as a book too big.
-- Converting a PDF on the phone that's locked with a password asks for its password as you start,
-  as the reader does to open it, and tries it before the conversion begins. The password is kept
-  only while the job needs it, never saved, so a conversion carried on after kendai was closed says
-  the PDF is locked.
+- Converting a PDF locked with a password asks for its password, as the reader does to open it,
+  and tries it before the PDF is converted: as you start, for a PDF on the phone, or once its job
+  has fetched it from its server, on the Jobs screen, where the job waits for it. The password is
+  kept only while the job needs it, never saved, so a conversion carried on after kendai was closed
+  asks for it again.
 - A PDF written top to bottom, as Japanese and Chinese often are, converts: its columns are read
   right to left, and its lines join without spaces, as those languages are written. A paragraph in
   a script without capitals, as those and Hindi, Urdu and Arabic are, ends at its full stop, on its

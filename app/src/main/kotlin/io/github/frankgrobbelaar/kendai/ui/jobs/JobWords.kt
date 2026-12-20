@@ -221,9 +221,10 @@ object JobWords {
 
     private fun running(job: Job, resources: Resources): String {
         val progress = job.progress
-        if (progress.waiting) {
+        if (progress.waiting || progress.locked) {
             return resources.getString(
-                R.string.job_waits_for_reader,
+                if (progress.locked) R.string.job_waits_for_password
+                else R.string.job_waits_for_reader,
                 job.books[progress.book].title,
             )
         }

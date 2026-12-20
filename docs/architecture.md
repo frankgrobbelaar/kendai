@@ -249,18 +249,23 @@ second `FetchedBooks`), until the user frees its room.
     the library lists it under (`authorsIn`). A PDF without any text, as a scan is, stops at once,
     saying it has nothing to convert.
   - **A PDF locked with a password** has it asked for as its conversion starts (`Converting`, in
-    the library): Convert to EPUB opens each PDF chosen through PDFium first (`PdfLocks`), and asks
-    for the password of each locked one, a book at a time, in the reader's sheet, its words saying
-    it's to convert the PDF and its button Convert (`PasswordFor`). Each password is tried before
-    the next is asked for, and one that isn't it says so, as in the reader; Back leaves that PDF
-    out, and a conversion left with no books doesn't start. The job is handed the passwords by
-    their books' paths, and `Jobs` keeps them in memory only (`JobPasswords`), never in its
-    journal: each goes once its book is converted, and the rest once the job is forgotten, so a
-    stopped job keeps them for Try again. Kendai closed meanwhile forgets them, so a job carried on
-    afterwards says the PDF it hadn't converted is locked, as a job can't ask, with no one there;
-    converting it again asks. The password opens the PDF and its outline, as in the reader, and
-    isn't logged. A PDF on a server isn't opened first, as that would mean fetching it, so a locked
-    one's job says it's locked.
+    the library): Convert to EPUB opens each PDF on the phone chosen through PDFium first
+    (`PdfLocks`), and asks for the password of each locked one, a book at a time, in the reader's
+    sheet, its words saying it's to convert the PDF and its button Convert (`PasswordFor`). Each
+    password is tried before the next is asked for, and one that isn't it says so, as in the
+    reader; Back leaves that PDF out, and a conversion left with no books doesn't start. The job is
+    handed the passwords by their books' paths, and `Jobs` keeps them in memory only
+    (`JobPasswords`), never in its journal: each goes once its book is converted, and the rest once
+    the job is forgotten, so a stopped job keeps them for Try again.
+  - **A job asks** for the password of a PDF it has none for, once the PDF is on the phone: a
+    server's, which only its copy, fetched by the job, says is locked, or one in a job carried on
+    after kendai was closed, which forgot the passwords given. The job waits, its card and its
+    notification saying it waits for the PDF's password (`Progress.locked`), and the Jobs screen
+    asks in the same sheet, with the same words; a password is tried on the copy before the job
+    carries on with it, and is then kept as one given is. Back leaves the PDF unconverted, saying
+    it's locked with a password, and the job goes on with the rest; a pause stops the asking, and
+    the job asks again as it carries on. The password opens the PDF and its outline, as in the
+    reader, and isn't logged.
   - **Figures and equations** are pictures in the book. Each page with text is drawn small, a cell
     to 3 points, or bigger on a page more than 600 cells across, as a poster's is, and ink that
     isn't its lines' letters, in groups of marks at most two cells apart, their boxes made one

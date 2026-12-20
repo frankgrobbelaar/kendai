@@ -489,10 +489,6 @@ Tablets and e-ink come in slices, each released on its own:
   two rows full, comes out as pieces of text, as does mathematics within a paragraph; and a drop
   cap drawn as a picture is a picture of its own before its paragraph, which lacks the letter, as
   only text says what a letter is (reading it would take OCR). Polish, if real books need it.
-- **A server's PDF locked with a password** isn't asked about as its conversion starts, as only a
-  PDF on the phone is opened first, so its job fetches it and says it's locked. Opening the copy
-  kept on the phone, if there's one, or asking once the job has fetched it, can come with polish,
-  if such PDFs need converting.
 - **Selecting a PDF's text with TalkBack** selects the page's text whole, as there are no handles
   to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which
