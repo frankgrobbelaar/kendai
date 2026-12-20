@@ -474,21 +474,28 @@ Tablets and e-ink come in slices, each released on its own:
   to keep; and a page a book marks as reflowed among fixed ones, or fixed among reflowed ones, is
   shown as the rest of the book is, as Readium's navigators show a book either reflowed or fixed,
   never both. Decided on 2026-12-20.
-- **EPUB to MOBI, the rest:** what MOBI 6 can't show, or the format pages don't say how it
-  would: colours, fonts, a picture's size, a drawing's (SVG) own markup, of which only an `image`
-  inside is kept, and a table in another's cell, which runs on; the TBS trailing entries that
-  real books with an NCX have (their extra-data flags are 3), which the wiki doesn't describe, so
-  kendai's text records have only the multibyte entry (flags 1), though they have an NCX, which a
-  Kindle may not take well; and a try on a real Kindle, which has never been done.
-- **EPUB to AZW3, the rest:** the guide index that says where the book starts and where its
-  contents page is, the TBS trailing entries real books have, and audio and video, none of which
-  the wiki describes; WOFF 2 fonts, compressed with Brotli, which Android can't undo without a
-  library; a fixed-layout book's spreads, and the side of one each page goes on, which the wiki
-  doesn't describe either; and a try on a real Kindle, which has never been done.
+- **EPUB to MOBI and AZW3, the rest:** a try on a real Kindle, which has never been done. WOFF 2
+  fonts, compressed with Brotli, are left out of an AZW3, as Android can't undo Brotli: Google's
+  decoder (`org.brotli:dec`, MIT) is 98 KB, but was last released in 2017, and a WOFF 2 font's
+  `glyf` and `loca` tables come transformed, so rebuilding them as the W3C's WOFF 2.0 says would be
+  a few hundred lines more, for fonts EPUBs seldom have; the book keeps its look but for that font.
+  When a real book needs it.
 - **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
-  two rows full, comes out as pieces of text, as does mathematics within a paragraph; and a drop
-  cap drawn as a picture is a picture of its own before its paragraph, which lacks the letter, as
-  only text says what a letter is (reading it would take OCR). Polish, if real books need it.
+  two rows full, comes out as pieces of text. Polish, if real books need it.
+- **Conversions, as decided:** each leaves out what its format can't hold, or what the format's
+  pages don't describe. Decided on 2026-12-20.
+  - In a MOBI, what MOBI 6 can't show, or the format pages don't say how it would: colours, fonts,
+    a picture's size, a drawing's (SVG) own markup, of which only an `image` inside is kept, and a
+    table in another's cell, which runs on.
+  - In a MOBI or an AZW3, what the MobileRead wiki doesn't describe: the TBS trailing entries real
+    books have (their extra-data flags are 3, with an NCX), so kendai's text records have only the
+    multibyte entry (flags 1), which a Kindle may not take as well; an AZW3's guide index, which
+    says where the book starts and where its contents page is; audio and video; and a fixed-layout
+    book's spreads, and the side of one each page goes on.
+  - In an EPUB from a PDF, mathematics within a paragraph, which comes out as pieces of text, as
+    only an equation set on its own is a picture of it; and a drop cap drawn as a picture, which
+    is a picture of its own before its paragraph, without the letter, as only text says what a
+    letter is, and reading it would take OCR.
 - **Selecting a PDF's text with TalkBack** selects the page's text whole, as there are no handles
   to drag. Choosing words a line or a sentence at a time can come with iteration 13.
 - **A PDF's link to a place on a page** goes to the top of that page, as PDFium says only which

@@ -3211,9 +3211,9 @@ UTF-8.
     the font's, in their tags' order on 4-byte bounds, and the `head` table's checksum adjustment
     worked out again. Before any table is unpacked its directory is checked: a table outside the
     file or over another, one packed larger than it is, or tables that come to more than 64 MB
-    together, more than a book's font, make the font damaged, and it's left out; a sheet's `format()` after a font goes, as it says WOFF. A WOFF 2 font,
-    compressed with Brotli, which Android can't undo, is left out, as any font a Kindle can't show
-    is.
+    together, more than a book's font, make the font damaged, and it's left out; a sheet's
+    `format()` after a font goes, as it says WOFF. A WOFF 2 font, compressed with Brotli, which
+    Android can't undo, is left out, as any font a Kindle can't show is (see [plan.md](plan.md)).
   - `MobiWriter` writes it as a MOBI 6, with what KF8 has more: version 8 in a 264-byte header,
     the FDST's record and how many flows there are where MOBI 6 says which records hold content,
     the indexes of fragments and of skeletons after the text and before the contents' (their
