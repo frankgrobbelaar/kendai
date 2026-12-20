@@ -1,5 +1,10 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSString
 import com.tom_roush.pdfbox.pdmodel.PDDestinationNameTreeNode
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDDocumentNameDictionary
@@ -17,8 +22,14 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitWidthDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageXYZDestination
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -26,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** Where a PDF's links go on the pages they go to, as PDFBox reads it where PDFium can't. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PdfLinkSpotsTest {
     @get:Rule val folder = TemporaryFolder()
@@ -88,6 +100,53 @@ class PdfLinkSpotsTest {
         return file
     }
 
+    /**
+     * A PDF of two pages whose first links to the place called "soil", a third of the way down the
+     * second, kept in the tree of names that [tree] makes of the place, as it's written.
+     */
+    private fun named(tree: (soil: COSArray) -> COSDictionary): File {
+        val file = folder.newFile()
+        PDDocument().use { document ->
+            repeat(2) { document.addPage(PDPage(PDRectangle.LETTER)) }
+            val (first, second) = document.pages.toList()
+            val soil =
+                PDPageXYZDestination().apply {
+                    page = second
+                    top = 528
+                }
+            val names = COSDictionary().apply { setItem(COSName.DESTS, tree(soil.cosObject)) }
+            document.documentCatalog.cosObject.setItem(COSName.NAMES, names)
+            first.annotations = listOf(link(PDNamedDestination("soil")))
+            document.save(file)
+        }
+        return file
+    }
+
+    /** A node of a tree of names that holds [name] and its [value]. */
+    private fun leaf(name: String, value: COSBase) =
+        COSDictionary().apply {
+            setItem(
+                COSName.NAMES,
+                COSArray().apply {
+                    add(COSString(name))
+                    add(value)
+                },
+            )
+        }
+
+    /** A node of a tree of names over [kids], which say they hold the names [from] to [to]. */
+    private fun node(vararg kids: COSDictionary, from: String = "a", to: String = "z") =
+        COSDictionary().apply {
+            setItem(COSName.KIDS, COSArray().apply { kids.forEach(::add) })
+            setItem(
+                COSName.LIMITS,
+                COSArray().apply {
+                    add(COSString(from))
+                    add(COSString(to))
+                },
+            )
+        }
+
     private fun link(destination: PDDestination) =
         PDAnnotationLink().placed().apply { this.destination = destination }
 
@@ -145,7 +204,80 @@ class PdfLinkSpotsTest {
         assertNull(spots.spotOf(0, 0, 1))
     }
 
+    @Test
+    fun `a place is found down a tree of names, in the branches whose names it's between`() {
+        val tree = named { soil ->
+            // The first branch says it holds names from "a" to "m", so its "soil" isn't looked at.
+            node(node(leaf("soil", COSArray()), to = "m"), node(leaf("soil", soil), from = "n"))
+        }
+
+        assertEquals(1 / 3f, spot(tree, index = 0, to = 1), CLOSE)
+    }
+
+    @Test
+    fun `a tree of names that loops back on itself is walked once, and one deeper than any PDF's isn't`() {
+        val looped = named { soil ->
+            COSDictionary().also { top ->
+                // Its first kid is itself, and the place is in its second.
+                top.setItem(
+                    COSName.KIDS,
+                    COSArray().apply {
+                        add(top)
+                        add(leaf("soil", soil))
+                    },
+                )
+            }
+        }
+        val deep = named { soil -> (1..40).fold(leaf("soil", soil)) { kid, _ -> node(kid) } }
+
+        assertEquals(1 / 3f, spot(looped, index = 0, to = 1), CLOSE)
+        assertEquals(-1f, spot(deep, index = 0, to = 1))
+    }
+
+    @Test
+    fun `a PDF whose tree of pages loops back on itself goes nowhere, rather than stopping kendai`() {
+        val looped = folder.newFile()
+        PDDocument.load(guide()).use { document ->
+            val pages = document.documentCatalog.cosObject.getDictionaryObject(COSName.PAGES)
+            // The tree's first kid is itself, which PDFBox follows until the stack runs out.
+            ((pages as COSDictionary).getDictionaryObject(COSName.KIDS) as COSArray).add(0, pages)
+            document.save(looped)
+        }
+
+        assertEquals(-1f, spot(looped, index = 0, to = 1))
+    }
+
+    @Test
+    fun `the PDF is let go once no link's been asked for a while, and opened again for the next`() =
+        runTest {
+            val spots = PdfLinkSpots(guide(), null, IDLE, StandardTestDispatcher(testScheduler))
+
+            assertEquals(0.5f, spots.spotOf(0, 0, 1) ?: -1f, CLOSE)
+            advanceTimeBy(IDLE - 1)
+            assertTrue(spots.isOpen)
+            advanceTimeBy(2)
+            assertFalse(spots.isOpen)
+            assertEquals(0.75f, spots.spotOf(0, 1, 1) ?: -1f, CLOSE)
+            spots.close()
+        }
+
+    @Test
+    fun `a PDF locked with a password stays open, as the password is let go once it's open`() =
+        runTest {
+            val locked = guide(password = "loam")
+            val spots = PdfLinkSpots(locked, "loam", IDLE, StandardTestDispatcher(testScheduler))
+
+            assertEquals(0.5f, spots.spotOf(0, 0, 1) ?: -1f, CLOSE)
+            advanceTimeBy(IDLE * 2)
+            assertTrue(spots.isOpen)
+            assertEquals(0.75f, spots.spotOf(0, 1, 1) ?: -1f, CLOSE)
+            spots.close()
+        }
+
     private companion object {
+        /** How long the PDF is kept open in the tests after a link's asked for. */
+        const val IDLE = 30_000L
+
         /** How far a share of the page can be out, as PDFBox keeps places in whole points. */
         const val CLOSE = 0.002f
     }

@@ -1,12 +1,16 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSBase
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSString
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDNamedDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitHeightDestination
@@ -16,54 +20,127 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.util.Collections
+import java.util.IdentityHashMap
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
- * Where the links in the PDF in [file], opened with its [password] if it has one, go on the pages
- * they go to: PDFium says only which page, so PDFBox reads the place on it from the file, opened
- * once a link's asked for and kept open, as following one link is often followed by another, until
- * it's [close]d. The password is kept, in memory only, while it's open.
+ * Where the links in the PDF in [file] go on the pages they go to: PDFium says only which page, so
+ * PDFBox reads the place on it from the file. It's opened once a link's asked for and kept open for
+ * the next, as following one link is often followed by another, until none has been asked for in
+ * [idle] milliseconds, as PDFBox holds much of a big PDF in memory. A PDF locked with a [password]
+ * stays open until it's [close]d instead, as the password is let go once it's open, so it can't be
+ * opened again.
  */
-internal class PdfLinkSpots(private val file: File, private val password: String?) : Closeable {
+internal class PdfLinkSpots(
+    private val file: File,
+    password: String?,
+    private val idle: Long = IDLE_MILLIS,
+    context: CoroutineContext = Dispatchers.IO,
+) : Closeable {
+    private var password = password
+    private val locked = password != null
     private var document: PDDocument? = null
     private var unreadable = false
     private var closed = false
 
+    // Where the PDF is let go once it's idle.
+    private val scope = CoroutineScope(SupervisorJob() + context)
+    private var letGo: Job? = null
+
+    /** Whether PDFBox has the PDF open: from a link asked for until it's let go. */
+    internal val isOpen: Boolean
+        @Synchronized get() = document != null
+
     /**
      * How far down page [to] the link [index] on page [from] goes, as a share of the page as it's
      * drawn, its top 0; the links counted from 0 as PDFium lists a page's, in the order the page
-     * has them. Null for a link that says only the page, or once PDFBox can't read the PDF.
+     * has them. Null for a link that says only the page, or once PDFBox can't read the PDF,
+     * whatever stopped it.
      */
     @Synchronized
-    fun spotOf(from: Int, index: Int, to: Int): Float? =
-        try {
-            opened()?.let { document ->
-                val link = linksOn(document.getPage(from)).getOrNull(index)
-                val place = link?.let { placeOf(PDAnnotationLink(it), document) }
-                place?.let { spotOn(document.getPage(to), it) }
+    fun spotOf(from: Int, index: Int, to: Int): Float? {
+        val spot =
+            try {
+                opened()?.let { document ->
+                    val link = linksOn(document.getPage(from)).getOrNull(index)
+                    val place = link?.let { placeOf(PDAnnotationLink(it), document) }
+                    place?.let { spotOn(document.getPage(to), it) }
+                }
+            } catch (_: IOException) {
+                null
+            } catch (_: RuntimeException) {
+                // PDFBox throws these too at what it can't make sense of, as a page that isn't
+                // there.
+                null
+            } catch (_: StackOverflowError) {
+                // PDFBox follows a PDF's tree of pages as deep as it goes, which a damaged one can
+                // make endless.
+                givenUp()
+            } catch (_: OutOfMemoryError) {
+                // Or holds more of a PDF than there's room for, which is let go with it.
+                givenUp()
             }
-        } catch (_: IOException) {
-            null
-        } catch (_: RuntimeException) {
-            // PDFBox throws these too at what it can't make sense of, as a page that isn't there.
-            null
-        }
+        if (!locked) letGoLater()
+        return spot
+    }
 
     @Synchronized
     override fun close() {
         closed = true
-        document?.close()
-        document = null
+        password = null
+        scope.cancel()
+        release()
     }
 
-    /** The PDF as PDFBox reads it, opened the first time; null if it can't be, or it's closed. */
+    /** The PDF as PDFBox reads it, opened if it isn't; null if it can't be, or it's closed. */
     private fun opened(): PDDocument? = if (closed || unreadable) null else document ?: load()
 
     /** Opens the PDF, which is unreadable if that fails, so it isn't tried again. */
     private fun load(): PDDocument {
         unreadable = true
-        return PDDocument.load(file, password.orEmpty()).also {
+        // The streams PDFBox reads are kept in a file rather than in memory, as a big PDF's are
+        // big.
+        val memory = MemoryUsageSetting.setupTempFileOnly()
+        return PDDocument.load(file, password.orEmpty(), memory).also {
             document = it
             unreadable = false
+            password = null
+        }
+    }
+
+    /** Lets the PDF go once [idle] has passed without another link asked for. */
+    private fun letGoLater() {
+        letGo?.cancel()
+        letGo = scope.launch {
+            delay(idle)
+            synchronized(this@PdfLinkSpots) { if (isActive) release() }
+        }
+    }
+
+    /** Lets the PDF go for good, as PDFBox can't read it: no spot. */
+    private fun givenUp(): Float? {
+        unreadable = true
+        release()
+        return null
+    }
+
+    /** Closes the PDF, if it's open. */
+    private fun release() {
+        val open = document ?: return
+        document = null
+        try {
+            open.close()
+        } catch (_: IOException) {
+            // It only lets go of the file, and is let go of all the same: there's nothing to do.
         }
     }
 }
@@ -80,9 +157,65 @@ private fun linksOn(page: PDPage): List<COSDictionary> {
 private fun placeOf(link: PDAnnotationLink, document: PDDocument): PDPageDestination? =
     when (val place = link.destination ?: (link.action as? PDActionGoTo)?.destination) {
         is PDPageDestination -> place
-        is PDNamedDestination -> document.documentCatalog.findNamedDestinationPage(place)
+        is PDNamedDestination ->
+            namedPlace(document.documentCatalog.cosObject, place.namedDestination)
         else -> null
     }
+
+/**
+ * The place called [name] in [catalog]'s names for places: in its tree of them, as PDFs have kept
+ * them since PDF 1.2, or else in its older dictionary of them. A place is written as itself, or as
+ * a dictionary's D.
+ */
+private fun namedPlace(catalog: COSDictionary, name: String): PDPageDestination? {
+    val names = catalog.getDictionaryObject(COSName.NAMES) as? COSDictionary
+    val tree = names?.getDictionaryObject(COSName.DESTS) as? COSDictionary
+    val older = catalog.getDictionaryObject(COSName.DESTS) as? COSDictionary
+    val place = tree?.let { valueIn(it, name) } ?: older?.getDictionaryObject(name)
+    val written = (place as? COSDictionary)?.getDictionaryObject(COSName.D) ?: place
+    return written?.let { PDDestination.create(it) as? PDPageDestination }
+}
+
+/**
+ * The value called [name] in the tree of names under [node]. It's walked here rather than by
+ * PDFBox, which follows a tree that loops back on itself until the stack runs out: a node already
+ * [seen] isn't walked again, and none [DEEPEST] or more below the top.
+ */
+private fun valueIn(
+    node: COSDictionary,
+    name: String,
+    seen: MutableSet<COSDictionary> = Collections.newSetFromMap(IdentityHashMap()),
+    depth: Int = 0,
+): COSBase? {
+    if (depth >= DEEPEST || !seen.add(node)) return null
+    val names = node.getDictionaryObject(COSName.NAMES) as? COSArray
+    val kids = node.getDictionaryObject(COSName.KIDS) as? COSArray
+    return when {
+        // Its names and their values, in turn.
+        names != null ->
+            (0 until names.size() - 1 step 2)
+                .firstOrNull { (names.getObject(it) as? COSString)?.string == name }
+                ?.let { names.getObject(it + 1) }
+        kids != null ->
+            (0 until kids.size())
+                .asSequence()
+                .mapNotNull { kids.getObject(it) as? COSDictionary }
+                .filter { mayHold(it, name) }
+                .firstNotNullOfOrNull { valueIn(it, name, seen, depth + 1) }
+        else -> null
+    }
+}
+
+/**
+ * Whether [node], in a tree of names, may hold [name]: it's between the first and last of the names
+ * the node says it holds, if it says so the right way round.
+ */
+private fun mayHold(node: COSDictionary, name: String): Boolean {
+    val limits = (node.getDictionaryObject(COSName.LIMITS) as? COSArray)?.takeIf { it.size() == 2 }
+    val first = (limits?.getObject(0) as? COSString)?.string
+    val last = (limits?.getObject(1) as? COSString)?.string
+    return first == null || last == null || first > last || name in first..last
+}
 
 /**
  * How far down [page], as it's drawn, turned as it says, [place] is: where its top is, or for a
@@ -117,6 +250,12 @@ private inline fun Int.said(share: (Float) -> Float): Float? = takeIf {
 
 /** What PDFBox gives for a side a place leaves unsaid. */
 private const val UNSAID = -1
+
+/** How long the PDF is kept open after a link's asked for, for the next. */
+private const val IDLE_MILLIS = 30_000L
+
+/** How far down a tree of names is walked: deeper than a PDF's go, and short of the stack's end. */
+private const val DEEPEST = 32
 
 private const val LINK = "Link"
 private const val FULL_TURN = 360

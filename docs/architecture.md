@@ -515,8 +515,13 @@ second `FetchedBooks`), until the user frees its room.
   action, or named in the PDF's names, says its top, or its left on a page drawn on its side. The
   pages go there as they go to a search's find, a third of the way down the screen; to the page's
   top if the place says only the page, or PDFBox hasn't said within a second. PDFBox opens the PDF
-  the first time a link's followed and keeps it open with the book, with its password, if it has
-  one, in memory only.
+  the first time a link's followed, with the streams it reads kept in a file rather than in memory,
+  and keeps it open for the next until none has been followed for 30 seconds; a PDF locked with a
+  password stays open with the book instead, as the password, in memory only, is let go once it's
+  open. The PDF's names for places are looked up by kendai itself, as PDFBox follows a tree of them
+  that loops back on itself until the stack runs out: each of its nodes is walked once, and none 32
+  or more below the top. Whatever else stops PDFBox, as a tree of pages that loops, or a PDF too big
+  for the memory, the PDF is let go, and its links go to their pages' tops.
 - **A PDF locked with a password** asks for it as it opens, in a sheet over its desk
   (`PasswordSheet`), and says so if the one typed isn't it. That goes as the next is tried, and
   comes back if it's wrong too, so TalkBack says it again. While the password is hidden,

@@ -118,7 +118,7 @@ private constructor(
         /**
          * Opens [file], with its [password] if it's locked with one. Throws PDFium's password
          * exception for a PDF locked with a password that isn't [password], and an IOException for
-         * one that's damaged. The password is kept, in memory only, while it's open, for PDFBox to
+         * one that's damaged. The password is kept, in memory only, until PDFBox has opened it to
          * read where its links go ([PdfLinkSpots]), and isn't saved.
          */
         suspend fun open(file: File, password: String? = null): PdfBook {
