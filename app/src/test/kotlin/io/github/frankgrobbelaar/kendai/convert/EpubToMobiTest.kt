@@ -6,7 +6,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.KindleFile
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.jsoup.Jsoup
@@ -621,12 +621,14 @@ class EpubToMobiTest {
         val to = file("Cancelled.mobi")
 
         val stopped = runBlocking {
-            lateinit var job: Job
-            job =
+            val job =
                 launch(Dispatchers.IO) {
+                    // Its own job, which exists before the conversion's first word, as a variable
+                    // set after launch returns might not on a busy machine.
+                    val self = coroutineContext.job
                     BookConverter().convert(epub, BookFormat.Mobi, to) {
                         // Past the text and its links, in the writing.
-                        if (it > 0.6f) job.cancel()
+                        if (it > 0.6f) self.cancel()
                     }
                 }
             job.join()
