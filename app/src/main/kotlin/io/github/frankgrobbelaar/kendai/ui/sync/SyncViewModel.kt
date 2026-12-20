@@ -108,7 +108,7 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
             )
 
     fun syncNow() {
-        sync.syncSoon()
+        sync.syncNow()
     }
 
     /** Forgets the device with the sync id [device], as one reset, reinstalled or given away. */

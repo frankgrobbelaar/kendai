@@ -120,9 +120,10 @@ sealed interface SyncProblem {
  * Keeps this device in step with the user's others through the folder they picked on one of their
  * servers: places, bookmarks, highlights and notes, groups, statuses, favourites, hidden books and
  * edited details. It works quietly, in [scope], one sync at a time: one asked for while another
- * runs follows it. One that stops is tried again while kendai's open, a little later each time it
- * stops in a row ([retryWait]), till one goes through; but not one its server didn't let in, which
- * only a change to the server's settings mends, and trying again could lock out.
+ * runs follows it. One that stops is tried again while kendai's open ([tryAgainAfter]): one its
+ * server didn't answer, a little later each time it stops in a row, till one goes through; one that
+ * may need the user, as one that found its folder locked, hourly, a few times; and not one whose
+ * folder has gone, or that its server didn't let in, which only the user can mend.
  *
  * Sync isn't a job. It's small, it's quick, and it's never asked for by name but on Sync now, so it
  * doesn't wait behind a long Clean up or show a notification for every pull of the library.
@@ -150,6 +151,12 @@ class Sync(
 
     /** How many syncs in a row have stopped, for how long the next try waits ([retryWait]). */
     @Volatile private var stoppedInARow = 0
+
+    /**
+     * How many tries an hour apart there have been at syncs that stopped in a way that may need the
+     * user, since kendai started, the user synced, or a sync went through ([tryAgainAfter]).
+     */
+    @Volatile private var hourlyTries = 0
 
     /** The sync running, to stop if sync is turned off or moves on. */
     @Volatile private var running: Job? = null
@@ -194,14 +201,14 @@ class Sync(
                         waiting.toList().also { waiting.clear() }
                     }
                 started++
-                launch { syncNow() }.also { running = it }.join()
+                launch { syncOnce() }.also { running = it }.join()
                 answered.forEach { it.complete(Unit) }
             }
         }
         scope.launch {
             retry.collectLatest { next ->
                 if (next != null) {
-                    waitFor(next)
+                    delay(next.wait)
                     syncSoon()
                 }
             }
@@ -217,6 +224,15 @@ class Sync(
         synchronized(waiting) { waiting += answer }
         asked.trySend(Unit)
         return answer
+    }
+
+    /**
+     * Syncs soon, as the user asked on Sync now: as [syncSoon] does, and one that stops in a way
+     * that may need the user is tried again hourly a few times more ([tryAgainAfter]).
+     */
+    fun syncNow(): Deferred<Unit> {
+        hourlyTries = 0
+        return syncSoon()
     }
 
     /** Syncs through [folder] from now on, starting with a sync. */
@@ -283,6 +299,7 @@ class Sync(
         // Nothing's tried again through the folder it leaves, even while the rest is done.
         retry.value = null
         stoppedInARow = 0
+        hourlyTries = 0
         // Not waited for, as a call to a server that's stopped answering can take a while to give
         // up. What it still writes in its records is safe: they name what's in a file exactly.
         running?.cancel()
@@ -295,7 +312,7 @@ class Sync(
         problem.value = null
     }
 
-    private suspend fun syncNow() {
+    private suspend fun syncOnce() {
         // Under way, it's the try that waited, if one did.
         retry.value = null
         try {
@@ -328,29 +345,34 @@ class Sync(
     }
 
     /**
-     * Has the sync that ended with [problem] tried again, if it stopped, waiting a little longer
-     * than last time if the one before stopped too. One that went through, or that its server
-     * didn't let in, isn't.
+     * Has the sync that ended with [problem] tried again, if it stopped: one its server didn't
+     * answer, a little later each time it stops in a row ([retryWait]). One that found its folder
+     * locked, read-only or full, or went wrong in a way nobody foresaw, may need the user, so it's
+     * tried an hour later, [HOURLY_TRIES] times at most till kendai starts again or the user syncs
+     * ([syncNow]): kendai is kept running in the background on phones that don't freeze apps there.
+     * One whose folder has gone, or that its server didn't let in, isn't, as only the user can mend
+     * that, and trying a login again and again can lock an account out.
      */
     private fun tryAgainAfter(problem: SyncProblem?) {
-        val stopped = problem is SyncProblem.Stopped && problem != SyncProblem.SetUp
-        stoppedInARow = if (stopped) stoppedInARow + 1 else 0
-        val wait = retryWait(stoppedInARow)
-        retry.value = if (stopped) Retry(clock() + wait, wait) else null
+        val stopped = problem as? SyncProblem.Stopped
+        stoppedInARow = if (stopped == null) 0 else stoppedInARow + 1
+        if (stopped == null) hourlyTries = 0
+        val wait =
+            when (stopped) {
+                null,
+                SyncProblem.FolderGone,
+                SyncProblem.SetUp -> null
+                SyncProblem.NoAnswer -> retryWait(stoppedInARow)
+                else -> hourly()
+            }
+        retry.value = wait?.let { Retry(clock() + it, it) }
     }
 
-    /**
-     * Waits till [next] is due: as long as it waits, or less if this device's clock says it's due
-     * sooner, as it does once the device has slept, which the wait doesn't count. The clock's
-     * looked at each minute.
-     */
-    private suspend fun waitFor(next: Retry) {
-        var left = next.wait
-        while (left > 0 && clock() < next.at) {
-            val step = minOf(left, MINUTE)
-            delay(step)
-            left -= step
-        }
+    /** An hour, as a try at a sync that may need the user waits, unless it's had its tries. */
+    private fun hourly(): Long? {
+        if (hourlyTries >= HOURLY_TRIES) return null
+        hourlyTries++
+        return LAST_RETRY
     }
 
     /**
@@ -392,7 +414,6 @@ class Sync(
 
     private companion object {
         const val TAG = "Sync"
-        const val MINUTE = 60_000L
 
         /** How recently another device has to have synced to be listed, in ms: 30 days. */
         const val SEEN_WITHIN = 30L * 24 * 60 * 60 * 1000
@@ -408,6 +429,12 @@ internal fun retryWait(stopped: Int): Long =
 
 private const val FIRST_RETRY = 2 * 60_000L
 private const val LAST_RETRY = 60 * 60_000L
+
+/**
+ * How many times a sync that stopped in a way that may need the user is tried again by itself, an
+ * hour apart, till kendai starts again or the user syncs.
+ */
+private const val HOURLY_TRIES = 3
 
 /** How many times the wait can double, past which it's longer than [LAST_RETRY] anyway. */
 private const val MOST_DOUBLINGS = 10

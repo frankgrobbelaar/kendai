@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** A sync that stops, tried again while kendai's open, a little later each time. */
+/** A sync that stops, tried again while kendai's open, as what stopped it allows. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SyncRetriesTest {
@@ -57,10 +57,8 @@ class SyncRetriesTest {
             assertEquals(2, phone.sync.started)
             assertEquals(1_000L + retryWait(2), finished(phone).retryAt)
 
-            // The device slept past it, which the wait doesn't count: its clock says it's due.
-            phone.now += retryWait(2)
             server.reachable = true
-            wait(MINUTE)
+            wait(retryWait(2))
 
             assertEquals(3, phone.sync.started)
             val state = finished(phone)
@@ -83,12 +81,7 @@ class SyncRetriesTest {
     @Test
     fun `a server that doesn't let kendai in isn't tried again, as only its settings mend it`() =
         runTest {
-            val files =
-                object : FileSystem by server {
-                    override suspend fun list(path: String): List<Entry> =
-                        throw FileSystemException.AuthFailed("nas")
-                }
-            val phone = device("phone", files)
+            val phone = device("phone", refusing { FileSystemException.AuthFailed("nas") })
 
             phone.syncs()
 
@@ -97,6 +90,43 @@ class SyncRetriesTest {
             assertNull(state.retryAt)
             wait(LAST)
             assertEquals(1, phone.sync.started)
+        }
+
+    @Test
+    fun `a sync whose folder has gone isn't tried again by itself, as only the user can mend it`() =
+        runTest {
+            val phone = device("phone", refusing { FileSystemException.NotFound(it) })
+
+            phone.syncs()
+
+            val state = phone.sync.state.first()
+            assertEquals(SyncProblem.FolderGone, state.problem)
+            assertNull(state.retryAt)
+            wait(LAST)
+            assertEquals(1, phone.sync.started)
+        }
+
+    @Test
+    fun `a sync that finds its folder locked is tried hourly a few times, and more on Sync now`() =
+        runTest {
+            val phone = device("phone", refusing { FileSystemException.AccessDenied(it) })
+
+            phone.syncs()
+
+            assertEquals(SyncProblem.Locked, phone.sync.state.first().problem)
+            repeat(3) {
+                assertEquals(1_000L + LAST, finished(phone).retryAt)
+                wait(LAST)
+            }
+            assertEquals(4, phone.sync.started)
+            assertNull(finished(phone).retryAt)
+            wait(LAST)
+            assertEquals(4, phone.sync.started)
+
+            phone.sync.syncNow().await()
+
+            assertEquals(5, phone.sync.started)
+            assertEquals(1_000L + LAST, finished(phone).retryAt)
         }
 
     @Test
@@ -117,6 +147,17 @@ class SyncRetriesTest {
         wait(LAST)
         assertEquals(3, phone.sync.started)
     }
+
+    /**
+     * The server, whose folders turn kendai away with what [refusal] makes of their paths, as they
+     * do the kendai folder sync makes in one that's gone.
+     */
+    private fun refusing(refusal: (String) -> FileSystemException) =
+        object : FileSystem by server {
+            override suspend fun list(path: String): List<Entry> = throw refusal(path)
+
+            override suspend fun makeFolder(path: String) = throw refusal(path)
+        }
 
     private companion object {
         const val MINUTE = 60_000L

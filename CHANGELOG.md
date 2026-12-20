@@ -153,10 +153,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
   same.
 - Moving a book to a folder on another of an SFTP server's disks works: kendai copies it there,
   then deletes the original, as it does on an SMB share over two disks.
-- A sync that stops, as when the server's out of reach, is tried again while kendai's open: two
-  minutes later, then a little later each time, up to an hour apart. Settings › Sync says when the
-  next try is. A server that turned kendai's login down isn't tried again by itself, as only its
-  details in Settings › Servers can mend that.
+- A sync that stops as the server's out of reach is tried again while kendai's open: two minutes
+  later, then a little later each time, up to an hour apart. One that found its folder locked,
+  read-only or full is tried again hourly, three times, and Sync now tries again; one whose folder
+  has gone isn't tried again by itself. Settings › Sync says when the next try is. A server that
+  turned kendai's login down isn't tried again by itself, as only its details in Settings ›
+  Servers can mend that.
 - Settings › Sync can forget a device you no longer sync, as one reset, reinstalled or given away,
   from its More menu: it's off the list on all your devices once they sync, rather than for 30
   days. Two devices by one name are told apart by when each last synced.
