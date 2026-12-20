@@ -614,9 +614,11 @@ Tablets and e-ink come in slices, each released on its own:
   `MediaSessionLegacyStub`) will say why. For the phone.
 - **Guides, the rest:** letters Unicode calls ambiguous, as Japanese guides' box drawing, take one
   column, though Japanese fonts draw them two wide. A guide in an encoding other than UTF-8,
-  Windows-1252, code page 437, UTF-16 and Shift-JIS, as EUC-JP, reads garbled until it's converted
-  to UTF-8. Board 12.2's sections beside the guide are the Sections sheet for now. Board 6.4, a
-  guide that's a PDF, is the PDF reader's, with the rest of the PDF tools.
+  Windows-1252, code page 437, UTF-16 and Shift-JIS, as EUC-JP, Big5, GB18030 or EUC-KR, reads
+  garbled, as DOS's or Windows' letters, until Convert to UTF-8, which tells what it's written in,
+  converts it; reading it from a copy in UTF-8, as UTF-16 and Shift-JIS are, would end that. Board
+  12.2's sections beside the guide are the Sections sheet for now. Board 6.4, a guide that's a PDF,
+  is the PDF reader's, with the rest of the PDF tools.
 - **Guides, as decided:** a guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 that kendai
   keeps in its cache, made when the guide is first opened, rather than the reader learning encodings
   of two bytes to a letter; so the scanner, the reader, search and sections are as they were, the
@@ -705,7 +707,3 @@ Tablets and e-ink come in slices, each released on its own:
     a dithered picture of hundreds of megapixels can run out of memory, and the Clean up stop as too
     big, with the book untouched. Stopping once the output passes the picture's own size would end
     that.
-- **Guides in Big5, GB18030 or EUC-KR** show garbled in the guide reader, read as DOS's or
-  Windows' letters, until Convert to UTF-8, which tells what they're written in, converts them.
-  Reading them from a copy in UTF-8, as guides in UTF-16 and Shift-JIS are, would end that. Seen on
-  the emulator while testing 0.40.0, and left so, as decided on 2026-12-20.
