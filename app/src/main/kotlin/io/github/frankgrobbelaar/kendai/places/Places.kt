@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.places
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Entity
@@ -10,7 +11,7 @@ import androidx.room.Upsert
 import io.github.frankgrobbelaar.kendai.library.ReadingStatus
 import io.github.frankgrobbelaar.kendai.library.RemovalEntity
 import io.github.frankgrobbelaar.kendai.library.Removed
-import io.github.frankgrobbelaar.kendai.library.StampsDao
+import io.github.frankgrobbelaar.kendai.library.SeenStampsDao
 import io.github.frankgrobbelaar.kendai.library.stampAfter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,12 @@ data class PlaceEntity(
      * here, while the place, and when it was kept, stay as the other devices have them.
      */
     val spot: String? = null,
+    /**
+     * When it was kept, by this device's clock, as the library orders books by when they were read:
+     * [savedAt] comes after what it replaces whatever the clocks say, so it's as far ahead as
+     * another device's clock was, should that have been.
+     */
+    @ColumnInfo(defaultValue = "0") val seenAt: Long = savedAt,
 )
 
 /**
@@ -54,6 +61,12 @@ data class DevicePlaceEntity(
     val locator: String,
     val progression: Double,
     val savedAt: Long,
+    /**
+     * When sync brought it, by this device's clock, or when it was saved, if that's sooner, as the
+     * library orders books by when they were read: a place a clock far ahead saved comes first only
+     * until a book's read after it came, not until real time passes it.
+     */
+    @ColumnInfo(defaultValue = "0") val seenAt: Long = savedAt,
 )
 
 /**
@@ -62,8 +75,8 @@ data class DevicePlaceEntity(
  * as sync brought it. Once the book's read here, its own place counts alone.
  */
 internal const val PLACES =
-    "(SELECT fingerprint, locator, progression, savedAt, spot FROM places UNION ALL " +
-        "SELECT fingerprint, locator, progression, savedAt, NULL FROM device_places d " +
+    "(SELECT fingerprint, locator, progression, savedAt, spot, seenAt FROM places UNION ALL " +
+        "SELECT fingerprint, locator, progression, savedAt, NULL, seenAt FROM device_places d " +
         "WHERE fingerprint NOT IN (SELECT fingerprint FROM places) AND NOT EXISTS " +
         "(SELECT 1 FROM device_places n WHERE n.fingerprint = d.fingerprint AND " +
         "(n.savedAt > d.savedAt OR n.savedAt = d.savedAt AND n.device > d.device)))"
@@ -80,7 +93,7 @@ data class PageLayoutEntity(
 )
 
 @Dao
-abstract class PlacesDao : StampsDao() {
+abstract class PlacesDao : SeenStampsDao() {
     @Query("SELECT * FROM places WHERE fingerprint = :fingerprint")
     abstract suspend fun place(fingerprint: String): PlaceEntity?
 
@@ -109,10 +122,12 @@ abstract class PlacesDao : StampsDao() {
      * A place kept comes after the place it replaces, after the newest place another device left
      * the book at, and after the book's reading data was cleared ([stampAfter]). A device with no
      * place of its own opens the book at the latest of the others' ([PLACES]), so this one, read on
-     * from theirs, has to come after them whatever the clocks say. On another page than the place
-     * kept before it, the reader has moved on, so a status marked by hand gives way to reading's;
-     * unless the screen at [place] still [shows] that place, as a book laid out anew, in another
-     * size, turned or shown as spreads, can start a page from it.
+     * from theirs, has to come after them whatever the clocks say. When it was kept by this
+     * device's clock stays as it was given ([PlaceEntity.seenAt]), after every other book's
+     * ([seenBefore]). On another page than the place kept before it, the reader has moved on, so a
+     * status marked by hand gives way to reading's; unless the screen at [place] still [shows] that
+     * place, as a book laid out anew, in another size, turned or shown as spreads, can start a page
+     * from it.
      */
     @Transaction
     open suspend fun keep(
@@ -135,6 +150,7 @@ abstract class PlacesDao : StampsDao() {
                 newestElsewhere(place.fingerprint),
                 clearedAt(place.fingerprint),
             )
+        seenBefore(place.seenAt)
         upsert(place.copy(savedAt = savedAt, spot = null))
         if (before != null && samePage == false && !shows(before)) {
             val marked = markedAt(place.fingerprint) ?: return true

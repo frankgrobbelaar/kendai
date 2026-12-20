@@ -264,6 +264,49 @@ class SyncClocksTest {
         }
 
     @Test
+    fun `a book read after one a clock far ahead read elsewhere comes first, and stays so`() =
+        runTest {
+            val laptop = device("laptop")
+            val phone = device("phone")
+            phone.shelve(MOBY)
+            phone.shelve(TYPEE, "Typee")
+            laptop.now = 300 * DAY
+            laptop.places.keep(MOBY, at(0.3))
+            laptop.syncs()
+            phone.now = 2_000L
+            phone.syncs()
+
+            phone.now = 3_000L
+            phone.places.keep(TYPEE, at(0.1))
+            // Moby-Dick's file changes again, its place as it was.
+            laptop.marks.bookmark(MOBY, at(0.3), "Call me Ishmael.")
+            laptop.syncs()
+            phone.now = 4_000L
+            phone.syncs()
+
+            assertEquals(2_000L, phone.shown(MOBY).second)
+            assertEquals(3_000L, phone.shown(TYPEE).second)
+        }
+
+    @Test
+    fun `a book read once a clock that was far ahead is put back comes first`() = runTest {
+        val phone = device("phone")
+        phone.shelve(MOBY)
+        phone.shelve(TYPEE, "Typee")
+        phone.now = 300 * DAY
+        phone.places.keep(MOBY, at(0.3))
+        phone.states.mark(listOf(MOBY), ReadingStatus.Finished)
+
+        phone.now = 2_000L
+        phone.places.keep(TYPEE, at(0.1))
+
+        assertEquals(1_999L, phone.shown(MOBY).second)
+        assertEquals(2_000L, phone.shown(TYPEE).second)
+        val marked = phone.database.syncedBooks().statuses(listOf(MOBY)).single()
+        assertEquals(1_999L, marked.seenAt)
+    }
+
+    @Test
     fun `where this device left a book stays its own, whatever a file says of it`() = runTest {
         val phone = device("phone")
         phone.places.keep(MOBY, at(0.2))

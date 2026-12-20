@@ -359,7 +359,8 @@ class Sync(
      */
     private suspend fun runThrough(folder: String, me: String): SyncReport? =
         try {
-            val local = LocalData(database, me, settings, folder, thisDevice())
+            val now = clock()
+            val local = LocalData(database, me, settings, folder, thisDevice(), takenAt = now)
             val run =
                 SyncRun(
                     files,
@@ -367,7 +368,7 @@ class Sync(
                     local,
                     database.syncFiles(),
                     me,
-                    now = clock(),
+                    now = now,
                     broughtAhead = settings::broughtAhead,
                     open = openBooks(),
                     onProgress = { progress.value = it },

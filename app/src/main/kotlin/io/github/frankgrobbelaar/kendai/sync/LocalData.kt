@@ -19,9 +19,10 @@ import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 
 /**
  * What this device holds that sync keeps, said as sync files say it, and what sync brings kept
- * here. Rows leave the device empty for a change made here; sync files say it was made on [me],
- * this device's sync id. What the devices that sync through [folder] last said of themselves is
- * kept with sync's [settings], this one, as it is [here], among them.
+ * here, [takenAt] that moment by its clock. Rows leave the device empty for a change made here;
+ * sync files say it was made on [me], this device's sync id. What the devices that sync through
+ * [folder] last said of themselves is kept with sync's [settings], this one, as it is [here], among
+ * them.
  */
 internal class LocalData(
     private val database: LibraryDatabase,
@@ -29,6 +30,7 @@ internal class LocalData(
     private val settings: SyncSettings,
     private val folder: String,
     private val here: UserDevice,
+    private val takenAt: Long,
 ) {
     private val books = database.syncedBooks()
     private val groups = database.syncedGroups()
@@ -153,25 +155,40 @@ internal class LocalData(
     /**
      * Puts what [file] says of its book in place of what the rows held of it, but for where this
      * device left it, which only this device changes: it stays, unless the book's reading data was
-     * cleared since.
+     * cleared since. A place or mark sync brings is seen as it's [takenAt], or as it was made, if
+     * that's sooner; one the rows held already stays as it was seen.
      */
     private suspend fun put(file: BookFile) {
         val book = file.book
         val cover = books.edits(listOf(book)).singleOrNull()?.cover
+        val seen = books.devicePlaces(listOf(book)).associate { (it.device to it.savedAt) to it }
+        val marked = books.statuses(listOf(book)).singleOrNull()
         forget(book)
         val (own, others) = file.places.partition { it.device == me }
         if (own.isEmpty()) books.forgetPlace(book)
         books.putDevicePlaces(
-            others.map { DevicePlaceEntity(book, it.device, it.locator, it.progression, it.at) }
+            others.map {
+                val seenAt = seen[it.device to it.at]?.seenAt ?: minOf(it.at, takenAt)
+                DevicePlaceEntity(book, it.device, it.locator, it.progression, it.at, seenAt)
+            }
         )
         books.putBookmarks(file.bookmarks.filterNot { it.removed }.map { it.row(book) })
         books.putHighlights(file.highlights.map { it.row(book) })
         file.status
             ?.takeUnless { it.removed }
             ?.let { status ->
-                val marked = status.status ?: return@let
+                val now = status.status ?: return@let
+                val seenAt =
+                    marked?.takeIf { it.setAt == status.at }?.seenAt ?: minOf(status.at, takenAt)
                 books.put(
-                    StatusEntity(book, marked, status.at, status.retiredFor, status.device.kept())
+                    StatusEntity(
+                        book,
+                        now,
+                        status.at,
+                        status.retiredFor,
+                        status.device.kept(),
+                        seenAt,
+                    )
                 )
             }
         file.favourite

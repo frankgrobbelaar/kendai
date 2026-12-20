@@ -52,6 +52,12 @@ data class StatusEntity(
     val retiredFor: String? = null,
     /** The device that marked it, by its sync id; empty for this one. */
     @ColumnInfo(defaultValue = "") val device: String = "",
+    /**
+     * When it was marked, or sync brought the mark, by this device's clock, or [setAt], if that's
+     * sooner, as the library orders books by when they were read or marked, as places do
+     * ([io.github.frankgrobbelaar.kendai.places.DevicePlaceEntity.seenAt]).
+     */
+    @ColumnInfo(defaultValue = "0") val seenAt: Long = setAt,
 )
 
 /**
@@ -87,17 +93,18 @@ data class HiddenBookEntity(
 data class HiddenFolder(val path: String, val books: Int, val kind: BookKind?)
 
 @Dao
-abstract class BookStatesDao : StampsDao() {
+abstract class BookStatesDao : SeenStampsDao() {
     /**
      * Marks the books with these [fingerprints] [status] by hand at [now], but for those that are
      * that already, which keep their mark and when it was made.
      */
     @Transaction
     open suspend fun mark(fingerprints: List<String>, status: ReadingStatus, now: Long) {
+        seenBefore(now)
         put(
             fingerprints
                 .filterNot { isAlready(it, status) }
-                .map { StatusEntity(it, status, markedAt(it, now)) }
+                .map { StatusEntity(it, status, markedAt(it, now), seenAt = now) }
         )
     }
 
@@ -245,7 +252,13 @@ abstract class BookStatesDao : StampsDao() {
         ) {
             put(
                 listOf(
-                    StatusEntity(from, ReadingStatus.Finished, markedAt(from, now), retiredFor = to)
+                    StatusEntity(
+                        from,
+                        ReadingStatus.Finished,
+                        markedAt(from, now),
+                        retiredFor = to,
+                        seenAt = now,
+                    )
                 )
             )
         }

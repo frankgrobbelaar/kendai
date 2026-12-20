@@ -1982,9 +1982,13 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   on nor a problem said at every sync hides it. What that leaves: a change made on a device before
   it has synced one to the same thing dated far ahead loses to it, until real time passes that time,
   whether a clock far ahead dated it or it was stamped after one so dated, as a place read on from
-  one is; and Continue reading and Sort by Last read, which order books by when their places and
-  marks are stamped, keep a book so stamped first till then, as nothing says when it was really
-  read, though its details say it was last read today at the latest. A file with a change dated past
+  one is. Continue reading and Sort by Last read don't wait for that: they order books by when this
+  device's clock saw each place and mark, as it was kept here or sync brought it, or by its stamp if
+  that's sooner (`seenAt`, Room 16, a sync's places and marks seen as it began, and those it brings
+  again as they were seen first), so a book read here after one stamped far ahead came is first. A
+  book read or marked here once this device's clock is put back, after it was far ahead, brings
+  those it saw later than that to just before it (`seenBefore`), so it's first too. A file with a
+  change dated past
   2100 (`LATEST_STAMP`), which no clock anywhere near right makes, but a file made to win forever
   would, is left alone and said, so there's always a moment after a stamp; and none is written: a
   book, or the groups, with a change here dated so, as only a clock set past 2100 makes, keeps what

@@ -158,7 +158,10 @@ class SortViewModelTest {
     private suspend fun LibraryViewModel.until(ready: (LibraryUiState) -> Boolean) =
         state.first(ready)
 
-    /** Reads [book] as far as [progression], at the time [at]. */
+    /**
+     * Keeps [book]'s place, [progression] of the way through, read [at]: in turn, as kendai keeps
+     * them, as one kept after another was read after it, whatever the clock said.
+     */
     private suspend fun read(book: BookItem, progression: Double, at: Long) {
         val locator = """{"href": "c.xhtml", "type": "text/html", "locations": {"position": 3}}"""
         database.places().keep(PlaceEntity(book.fingerprint, locator, progression, savedAt = at))
@@ -180,9 +183,9 @@ class SortViewModelTest {
         val settings = KendaiSettings(MemoryStore())
         val screen = libraryScreen(settings)
         val books = screen.books()
-        read(books.getValue("Moby-Dick"), progression = 0.25, at = 9)
-        read(books.getValue("Kokoro"), progression = 0.5, at = 5)
         read(books.getValue("Botchan"), progression = 0.1, at = 2)
+        read(books.getValue("Kokoro"), progression = 0.5, at = 5)
+        read(books.getValue("Moby-Dick"), progression = 0.25, at = 9)
 
         screen.openPage(LibraryView.Authors, "Sōseki")
         val soseki = screen.until { it.titles() == listOf("Botchan", "Kokoro") }
@@ -245,8 +248,8 @@ class SortViewModelTest {
         runTest {
             val screen = libraryScreen()
             val books = screen.books()
-            read(books.getValue("Moby-Dick"), progression = 0.25, at = 9)
             read(books.getValue("Kokoro"), progression = 0.5, at = 5)
+            read(books.getValue("Moby-Dick"), progression = 0.25, at = 9)
 
             screen.seeAll(HomeList.ContinueReading)
             val reading = screen.until { it.titles() == listOf("Moby-Dick", "Kokoro") }
@@ -278,8 +281,8 @@ class SortViewModelTest {
             val screen = libraryScreen()
             val books = screen.books()
             read(books.getValue("Kokoro"), progression = 0.5, at = 2)
-            read(books.getValue("Botchan"), progression = 0.1, at = 9)
             read(books.getValue("Moby-Dick"), progression = 0.05, at = 5)
+            read(books.getValue("Botchan"), progression = 0.1, at = 9)
             screen.show(LibraryView.Folders)
             screen.open("$root/Books/Classics")
             screen.until { it.shelf?.folder == "$root/Books/Classics" && it.books.size == 2 }

@@ -325,11 +325,7 @@ Tablets and e-ink come in slices, each released on its own:
   and one that isn't JSON kendai can read is read twice, the second time for its version; a note
   kept of them could spare that. A book too big to sync, or dated past 2100, is noted with its file
   there only while it has one, so one that went so with two there has both read again at every sync.
-  Continue reading and Sort by Last read
-  order books by their places' and marks' stamps, so one a clock far ahead stamped stays first until
-  real time passes it, whatever's read after; treating a stamp past now as now wouldn't help, as
-  that still sorts above all read before now: what would is when each was read by this device's
-  clock, kept apart from its stamp (Room 13). A book that went TooLate stays so once the clock is
+  A book that went TooLate stays so once the clock is
   put right, as every change made after one dated past 2100 is dated after it, Clear reading data
   and taking a group away too; as no stamp past `LATEST_STAMP` ever leaves the device, dating those
   now, once the clock is back before 2100, would be safe. A file dated just before 2100, which only

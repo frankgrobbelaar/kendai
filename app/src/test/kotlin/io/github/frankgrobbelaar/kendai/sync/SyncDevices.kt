@@ -183,14 +183,14 @@ internal class SyncDevice(
     suspend fun othersPlaces(book: String = MOBY) =
         database.syncedBooks().devicePlaces(listOf(book)).associate { it.device to it.progression }
 
-    /** Puts the book [fingerprint] in the library, with a file in its folder. */
-    suspend fun shelve(fingerprint: String) {
+    /** Puts the book [fingerprint] called [title] in the library, with a file in its folder. */
+    suspend fun shelve(fingerprint: String, title: String = "Moby-Dick") {
         val library = database.library()
         library.changeFolders(gone = emptyList(), added = listOf(FolderEntity(FOLDER, 1)))
         library.putBook(
             BookEntity(
                 fingerprint,
-                "Moby-Dick",
+                title,
                 "",
                 "",
                 null,
@@ -203,7 +203,7 @@ internal class SyncDevice(
             ),
             authors = emptyList(),
         )
-        library.putCopy(CopyEntity("$FOLDER/Moby-Dick.epub", fingerprint, FOLDER, 1, 1))
+        library.putCopy(CopyEntity("$FOLDER/$title.epub", fingerprint, FOLDER, 1, 1))
     }
 
     /** How far through the library says [book] is, and when it was read so far. */

@@ -36,3 +36,30 @@ abstract class StampsDao {
     protected suspend fun clearedAt(fingerprint: String): Long? =
         removedAt(Removed.ReadingData, fingerprint)
 }
+
+/**
+ * What a DAO that keeps when books were read or marked asks besides: to keep them in the order this
+ * device saw them in, whatever its clock said ([seenBefore]).
+ */
+abstract class SeenStampsDao : StampsDao() {
+    /**
+     * Brings when books were read or marked, by this device's clock, that comes after [now] back to
+     * just before it, as only a clock put back since makes those: a book read or marked [now] comes
+     * first then, as it should, rather than after those read while the clock was ahead.
+     */
+    protected suspend fun seenBefore(now: Long) {
+        val before = now - 1
+        placesSeenBefore(before)
+        devicePlacesSeenBefore(before)
+        statusesSeenBefore(before)
+    }
+
+    @Query("UPDATE places SET seenAt = :at WHERE seenAt > :at")
+    protected abstract suspend fun placesSeenBefore(at: Long)
+
+    @Query("UPDATE device_places SET seenAt = :at WHERE seenAt > :at")
+    protected abstract suspend fun devicePlacesSeenBefore(at: Long)
+
+    @Query("UPDATE statuses SET seenAt = :at WHERE seenAt > :at")
+    protected abstract suspend fun statusesSeenBefore(at: Long)
+}

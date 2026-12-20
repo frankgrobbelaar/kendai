@@ -147,12 +147,14 @@ data class LibraryBook(
     /** How far through the book its place is, from 0 to 1, or null if it's never been opened. */
     val progression: Double?,
     /**
-     * When its place was saved, in milliseconds since the epoch, or null if it's never been opened.
+     * When it was read, by this device's clock, in milliseconds since the epoch, as the library
+     * orders books by ([io.github.frankgrobbelaar.kendai.places.PlaceEntity.seenAt]), or null if
+     * it's never been opened.
      */
     val readAt: Long?,
     /** The status it's marked by hand, until its reader moves on in it, or null. */
     val marked: ReadingStatus? = null,
-    /** When it was marked by hand, in milliseconds since the epoch, or null. */
+    /** When it was marked by hand, by this device's clock, as [readAt], or null. */
     val markedAt: Long? = null,
     val favourite: Boolean = false,
     /** The name of the cover kendai keeps for it ([EditEntity.cover]), if it was given one. */
@@ -206,8 +208,8 @@ internal const val EDITED = "LEFT JOIN edits e ON e.fingerprint = b.fingerprint"
  */
 private const val LIBRARY_BOOKS =
     "SELECT $EDITED_BOOK, MIN(c.path) AS path, p.locator AS locator, " +
-        "p.progression AS progression, p.savedAt AS readAt, s.status AS marked, " +
-        "s.setAt AS markedAt, v.fingerprint IS NOT NULL AS favourite FROM copies c " +
+        "p.progression AS progression, p.seenAt AS readAt, s.status AS marked, " +
+        "s.seenAt AS markedAt, v.fingerprint IS NOT NULL AS favourite FROM copies c " +
         "JOIN books b ON b.fingerprint = c.fingerprint JOIN folders f ON f.path = c.folder " +
         "$EDITED LEFT JOIN $PLACES p ON p.fingerprint = b.fingerprint " +
         "LEFT JOIN statuses s ON s.fingerprint = b.fingerprint " +
@@ -456,7 +458,7 @@ abstract class LibraryDao : FoldersDao() {
             SyncFileEntity::class,
             MissingEntity::class,
         ],
-    version = 15,
+    version = 16,
     autoMigrations =
         [
             // 2: where each book was left, and pages or scrolling for each book.
@@ -489,6 +491,8 @@ abstract class LibraryDao : FoldersDao() {
             // 15: the books missing, whose last files went from where the library looks; and each
             // author a PDF lists with commas or "and" is one of their own.
             AutoMigration(from = 14, to = 15, spec = LibraryDatabase.PartPdfAuthors::class),
+            // 16: when each place and mark was kept, or sync brought it, by this device's clock.
+            AutoMigration(from = 15, to = 16, spec = LibraryDatabase.SeenByThisClock::class),
         ],
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -515,6 +519,20 @@ abstract class LibraryDatabase : RoomDatabase() {
 
     /** What sync last made of each of its files. */
     abstract fun syncFiles(): SyncFilesDao
+
+    /**
+     * The library ordered books by when their places and marks were stamped; when this device's
+     * clock saw each is taken to be that, or now, if that's sooner, as a stamp past now is from a
+     * clock that was ahead.
+     */
+    class SeenByThisClock : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            val now = arrayOf<Any>(System.currentTimeMillis())
+            db.execSQL("UPDATE places SET seenAt = MIN(savedAt, ?)", now)
+            db.execSQL("UPDATE device_places SET seenAt = MIN(savedAt, ?)", now)
+            db.execSQL("UPDATE statuses SET seenAt = MIN(setAt, ?)", now)
+        }
+    }
 
     /**
      * A bookmark changes as it's made, named or given its first words. Until now, when it was made

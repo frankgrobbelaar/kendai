@@ -453,6 +453,41 @@ class LibraryDatabaseTest {
             }
         }
 
+    @Test
+    fun `0_40_0's database orders its books by when this device saw them read, none ahead of now`() =
+        runTest {
+            val ahead = Long.MAX_VALUE / 2
+            databaseAt(version = 15).use { old ->
+                old.execSQL(
+                    "INSERT INTO places (fingerprint, locator, progression, savedAt) " +
+                        "VALUES ('moby', '$LOCATOR', 0.5, 4), ('typee', '$LOCATOR', 0.5, $ahead)"
+                )
+                old.execSQL(
+                    "INSERT INTO device_places (fingerprint, device, locator, progression, " +
+                        "savedAt) VALUES ('omoo', 'tablet', '$LOCATOR', 0.5, $ahead)"
+                )
+                old.execSQL(
+                    "INSERT INTO statuses (fingerprint, status, setAt) VALUES ('omoo', " +
+                        "'Reading', 5)"
+                )
+            }
+            val before = System.currentTimeMillis()
+
+            val database =
+                Room.databaseBuilder(application, LibraryDatabase::class.java, NAME).build()
+            try {
+                val places = database.places()
+                assertEquals(4L, places.place("moby")?.seenAt)
+                assertTrue(places.place("typee")!!.seenAt in before..System.currentTimeMillis())
+                assertEquals(ahead, places.placeAnywhere("omoo")?.savedAt)
+                assertTrue(places.placeAnywhere("omoo")!!.seenAt <= System.currentTimeMillis())
+                val marked = database.syncedBooks().statuses(listOf("omoo")).single()
+                assertEquals(5L, marked.seenAt)
+            } finally {
+                database.close()
+            }
+        }
+
     /** A PDF whose Author is [author], which kendai kept as [authors]. */
     private fun SQLiteDatabase.addPdf(fingerprint: String, author: String, vararg authors: String) {
         execSQL(
