@@ -691,3 +691,17 @@ Tablets and e-ink come in slices, each released on its own:
   over 100 MB whose pictures aren't stored in their pages' order two or three times through. And
   Pause and Cancel on a server that has stopped answering are tried by unit tests only, as the
   emulator can't stall a connection. Polish.
+- **The small things from 0.40.0's last review,** left as they are, as decided on 2026-12-20:
+  - A guide's UTF-8 copy is synced through a stream that makes the file again if something outside
+    kendai deleted it just then, as clearing the cache does, so an empty copy would be kept for the
+    guide until it changes. Syncing through a channel that doesn't create the file would fail
+    instead.
+  - A guide's copy whose index couldn't be kept can be swept between being read through and being
+    opened, so the guide says it's missing once.
+  - Edit details writes authors through the writers Fix the details' reverted change used, so
+    clearing an EPUB's author line there makes its second author the first. It waits for the same
+    fix as Fix the details writing every author.
+  - Shrink encodes a whole black and white picture in G4 before it knows the result is smaller, so
+    a dithered picture of hundreds of megapixels can run out of memory, and the Clean up stop as too
+    big, with the book untouched. Stopping once the output passes the picture's own size would end
+    that.
