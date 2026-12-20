@@ -48,17 +48,18 @@ internal fun isWide(codePoint: Int): Boolean {
 }
 
 /**
- * How many columns [codePoint] takes in a guide: two if it's wide, as Unicode says; none if it's a
- * mark that combines with the letter before it (Mn, Me), or a format character (Cf), as a joiner
- * is, as wcwidth counts them; else one.
+ * How many columns [codePoint] takes in a guide: none if it's a mark that combines with the letter
+ * before it (Mn, Me), as kana's voiced sound marks, which Unicode's table calls wide, or a format
+ * character (Cf), as a joiner is, as wcwidth counts them, but for the soft hyphen, which it counts
+ * as one; two if it's wide, as Unicode says; else one.
  */
 internal fun columnsOf(codePoint: Int): Int {
     val type = Character.getType(codePoint).toByte()
     return when {
-        isWide(codePoint) -> 2
         type == Character.NON_SPACING_MARK ||
             type == Character.ENCLOSING_MARK ||
             type == Character.FORMAT -> 0
+        isWide(codePoint) -> 2
         else -> 1
     }
 }
