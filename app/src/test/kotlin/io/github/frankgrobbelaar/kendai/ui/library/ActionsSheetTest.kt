@@ -87,20 +87,29 @@ class ActionsSheetTest {
 
         compose.onNodeWithText("Clean up").assertDoesNotExist()
         compose.onNodeWithText("Convert to UTF-8").assertDoesNotExist()
+        compose.onNodeWithText("Read as a book").assertDoesNotExist()
         compose.onNodeWithText("Fix the details").performScrollTo().performClick()
 
         assertEquals(listOf(novel.path to OneBookAction.FixDetails), opened)
     }
 
     @Test
-    fun `a guide is converted to UTF-8 in a screen of its own`() {
+    fun `a guide is converted to UTF-8, or read as a book, each in a screen of its own`() {
         val guide = book("Walkthrough.txt", BookFormat.Txt)
         show(guide, cleanUp = null)
 
         compose.onNodeWithText("Choose the encoding it was written in").assertExists()
+        compose.onNodeWithText("Its text flows to fit the screen").assertExists()
         compose.onNodeWithText("Convert to UTF-8").performScrollTo().performClick()
+        compose.onNodeWithText("Read as a book").performScrollTo().performClick()
 
-        assertEquals(listOf(guide.path to OneBookAction.ConvertGuide), opened)
+        assertEquals(
+            listOf(
+                guide.path to OneBookAction.ConvertGuide,
+                guide.path to OneBookAction.ReadAsBook,
+            ),
+            opened,
+        )
     }
 
     @Test

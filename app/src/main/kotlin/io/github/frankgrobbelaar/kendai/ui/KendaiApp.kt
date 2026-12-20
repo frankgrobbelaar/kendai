@@ -498,6 +498,7 @@ private fun screenFor(book: BookItem, action: OneBookAction): NavKey =
         OneBookAction.FixDetails ->
             CleanUpBook(book.fingerprint, book.path, book.title, action == OneBookAction.FixDetails)
         OneBookAction.ConvertGuide -> ConvertGuide(book.fingerprint, book.path, book.title)
+        OneBookAction.ReadAsBook -> ReadBook(book.fingerprint, book.path, book.title, asBook = true)
     }
 
 /** Sync, and choosing the folder it goes through, opened over Settings in [history]. */

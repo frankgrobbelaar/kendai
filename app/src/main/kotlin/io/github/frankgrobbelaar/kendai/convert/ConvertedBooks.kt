@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.convert
 
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CoroutineDispatcher
@@ -11,9 +12,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Books the reader opens as EPUBs converted from formats Readium doesn't read, such as FB2. Each is
- * kept in the cache by its fingerprint, so it opens at once the next time; only the few read last
- * are kept. A place in one points into the EPUB the converters make, which is the same each time.
+ * Books the reader opens as EPUBs converted from formats Readium doesn't read, such as FB2, and
+ * guides read as books. Each is kept in the cache by its fingerprint, so it opens at once the next
+ * time; only the few read last are kept. A place in one points into the EPUB the converters make,
+ * which is the same each time.
  */
 class ConvertedBooks(
     private val folder: File,
@@ -33,6 +35,25 @@ class ConvertedBooks(
      * it can't be.
      */
     suspend fun epubOf(file: File, fingerprint: String, progress: (Float) -> Unit = {}): File =
+        kept(fingerprint) { to ->
+            converter.convert(file, BookFormat.Epub, to, progress = progress)
+        }
+
+    /**
+     * The guide [guide], with that [fingerprint], as a book, its words read from [text] in
+     * [charset] ([Converter.readAsBook]), kept as [epubOf] keeps a book: a guide is never converted
+     * into an EPUB otherwise.
+     */
+    suspend fun bookOf(
+        guide: File,
+        text: File,
+        charset: Charset,
+        fingerprint: String,
+        progress: (Float) -> Unit = {},
+    ): File = kept(fingerprint) { to -> converter.readAsBook(guide, text, charset, to, progress) }
+
+    /** The EPUB kept for [fingerprint], or else the one [convert] writes now. */
+    private suspend fun kept(fingerprint: String, convert: suspend (to: File) -> Unit): File =
         withContext(io) {
             converting.withLock {
                 val epub = File(folder, "$fingerprint-$VERSION.epub")
@@ -43,7 +64,7 @@ class ConvertedBooks(
                 folder.mkdirs()
                 val part = File(folder, "$fingerprint.part")
                 try {
-                    converter.convert(file, BookFormat.Epub, part, progress = progress)
+                    convert(part)
                     Files.move(part.toPath(), epub.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     epub.setLastModified(clock())
                 } finally {

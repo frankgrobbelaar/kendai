@@ -37,6 +37,20 @@ class ConvertedBooksTest {
     }
 
     @Test
+    fun `a guide read as a book is converted from its words once, then opens from what was kept`() =
+        runTest {
+            val guide = book("Starfall.txt")
+            val words = book("Starfall.utf8")
+
+            val first = books.bookOf(guide, words, Charsets.UTF_8, "starfall")
+            val again = books.bookOf(guide, words, Charsets.UTF_8, "starfall")
+
+            assertEquals(first, again)
+            assertEquals("Book of Starfall.txt, from Starfall.utf8 in UTF-8", first.readText())
+            assertEquals(listOf("Starfall.txt"), converter.converted)
+        }
+
+    @Test
     fun `converting a book says how far it's got, and opening the one kept says nothing`() =
         runTest {
             val valley = book("Valley.fb2")

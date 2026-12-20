@@ -89,6 +89,7 @@ open class ReaderTests {
         title: String = "",
         elsewhere: Flow<Elsewhere?> = flowOf(null),
         now: () -> Long = { 0L },
+        asBook: Boolean = false,
     ): ReaderViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -99,6 +100,7 @@ open class ReaderTests {
                             fingerprint = "fingerprint",
                             path = file.invariantSeparatorsPath,
                             title = title,
+                            asBook = asBook,
                         ),
                     opener = BookOpener(RuntimeEnvironment.getApplication()),
                     places = places,

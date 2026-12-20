@@ -566,10 +566,8 @@ Tablets and e-ink come in slices, each released on its own:
 - **Guides, the rest:** letters Unicode calls ambiguous, as Japanese guides' box drawing, take one
   column, though Japanese fonts draw them two wide. A guide in an encoding other than UTF-8,
   Windows-1252, code page 437, UTF-16 and Shift-JIS, as EUC-JP, reads garbled until it's converted
-  to UTF-8. A story or other prose in a .txt file opens in the guide reader too, where it could
-  switch to the reflowed reader by being converted as Markdown is. Board 12.2's sections beside the
-  guide are the Sections sheet for now. Board 6.4, a guide that's a PDF, is the PDF reader's, with
-  the rest of the PDF tools.
+  to UTF-8. Board 12.2's sections beside the guide are the Sections sheet for now. Board 6.4, a
+  guide that's a PDF, is the PDF reader's, with the rest of the PDF tools.
 - **Guides, as decided:** a guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 that kendai
   keeps in its cache, made when the guide is first opened, rather than the reader learning
   encodings of two bytes to a letter; so the scanner, the reader, search and sections are as they
@@ -578,7 +576,12 @@ Tablets and e-ink come in slices, each released on its own:
   table says (Wide and Fullwidth), and a line whose first strong letter runs right to left is set
   against the guide's right edge, as Android's first-strong direction sets it. Emoji and half-width
   katakana can drift off the columns, as their fonts draw them wider or narrower than the columns
-  counted for them; they're left so. Decided on 2026-12-20.
+  counted for them; they're left so. A story or other prose in a .txt is read as a book when Read
+  as a book, in the library's actions beside Convert to UTF-8, asks, never on its own: converted as
+  Markdown is, from the guide's copy in UTF-8 if it has one, into Readium's reader. Its places there
+  are kept under a key of their own, made from the guide's fingerprint and the same on every
+  device, so they never mix with the guide reader's, and the library's progress follows the guide
+  reader alone. Decided on 2026-12-20.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first
   sentence needs a change to Readium's speech reader. Polish.

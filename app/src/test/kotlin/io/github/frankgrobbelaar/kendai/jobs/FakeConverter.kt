@@ -6,12 +6,13 @@ import io.github.frankgrobbelaar.kendai.convert.Converter
 import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import java.io.File
+import java.nio.charset.Charset
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Converts FB2 books to EPUB, and guides to UTF-8, by writing a line, says a file that reads "bad"
- * is damaged, and one that reads "locked:" and a password is locked with it, and can hold on one
- * book until it's let go.
+ * Converts FB2 books to EPUB, and guides to UTF-8 or into books, by writing a line, says a file
+ * that reads "bad" is damaged, and one that reads "locked:" and a password is locked with it, and
+ * can hold on one book until it's let go.
  */
 internal class FakeConverter : Converter {
     var holdOn: String? = null
@@ -59,6 +60,19 @@ internal class FakeConverter : Converter {
         if (!source.isFile) throw ConvertException(ConvertFailure.Missing)
         to.writeText("UTF-8 of ${source.name}, from ${from.label}")
         converted += source.name
+        progress(1f)
+    }
+
+    override suspend fun readAsBook(
+        guide: File,
+        text: File,
+        charset: Charset,
+        to: File,
+        progress: (Float) -> Unit,
+    ) {
+        if (!text.isFile) throw ConvertException(ConvertFailure.Missing)
+        to.writeText("Book of ${guide.name}, from ${text.name} in ${charset.name()}")
+        converted += guide.name
         progress(1f)
     }
 

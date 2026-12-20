@@ -250,6 +250,9 @@ class ReaderViewModel(
      */
     private val title = book.title.ifBlank { book.name }
 
+    /** What the book's places, bookmarks and highlights are kept by ([ReadBook.readingKey]). */
+    private val key = book.readingKey
+
     private val mutableState = MutableStateFlow<ReaderUiState>(ReaderUiState.Opening(title))
     val state: StateFlow<ReaderUiState> = mutableState.asStateFlow()
 
@@ -280,7 +283,7 @@ class ReaderViewModel(
     val bookmarks =
         Bookmarking(
             marks = marks,
-            fingerprint = book.fingerprint,
+            fingerprint = key,
             scope = appScope,
             place = ::placedFinely,
             reading = viewModelScope,
@@ -291,7 +294,7 @@ class ReaderViewModel(
     val highlights =
         Highlighting(
             marks = marks,
-            fingerprint = book.fingerprint,
+            fingerprint = key,
             scope = appScope,
             documents = application.contentResolver,
             place = ::placedFinely,
@@ -299,10 +302,8 @@ class ReaderViewModel(
             text = ::highlightsText,
             lettersOf = ::lettersOf,
         )
-    private val saveScroll =
-        LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
-    private val savePageLayout =
-        LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
+    private val saveScroll = LatestSave<Boolean>(appScope) { places.setScroll(key, it) }
+    private val savePageLayout = LatestSave<PageLayout>(appScope) { places.setPageLayout(key, it) }
     private var pages: Pages? = null
 
     /** The book's resources, in reading order, once it's open. */
@@ -394,7 +395,9 @@ class ReaderViewModel(
 
     private suspend fun open() {
         // Converting the book stops if the reader is left; a book that opens meanwhile is closed.
-        val opening = opener.open(book.path, failed = ::unreadableAt, progress = ::converting)
+        val opening =
+            if (book.asBook) opener.openAsBook(book.path, ::unreadableAt, ::converting)
+            else opener.open(book.path, ::unreadableAt, ::converting)
         if (!currentCoroutineContext().isActive) {
             (opening as? Opening.Ready)?.book?.close()
             return
@@ -405,10 +408,10 @@ class ReaderViewModel(
         // Counting the pages reads every chapter's size, which takes a while in a long book.
         val bookPages = Pages(withContext(Dispatchers.IO) { opened.positionsByReadingOrder() })
         val resources = opened.readingOrder.map { it.url().removeFragment() }
-        val saved = places.of(book.fingerprint)?.let { bookPages.placeOf(it, resources) }
+        val saved = places.of(key)?.let { bookPages.placeOf(it, resources) }
         // This device's own place, before the place it opens at is kept.
-        val here = places.here(book.fingerprint)
-        markedFinished = places.markedFinished(book.fingerprint)
+        val here = places.here(key)
+        markedFinished = places.markedFinished(key)
         gauge.paceKept(settings.readingPace.first())
         // Another reader open at once learns into the pace kept too.
         viewModelScope.launch { settings.readingPace.collect(gauge::paceKept) }
@@ -467,7 +470,7 @@ class ReaderViewModel(
             furtherOffer.watch(
                 viewModelScope,
                 from,
-                elsewhere(book.fingerprint),
+                elsewhere(key),
                 placeOf,
                 shown,
                 pageOf,
@@ -477,7 +480,7 @@ class ReaderViewModel(
         viewModelScope.launch {
             cameBack.collect {
                 moves.cameBack()
-                watch(places.here(book.fingerprint), latest.value)
+                watch(places.here(key), latest.value)
             }
         }
     }
@@ -552,8 +555,7 @@ class ReaderViewModel(
         choices: Choices,
         eink: Boolean,
     ): Rendition? {
-        val scroll =
-            places.scrollOf(book.fingerprint) ?: (ReadingKind.Books in choices.defaults.scrolling)
+        val scroll = places.scrollOf(key) ?: (ReadingKind.Books in choices.defaults.scrolling)
         val preferences = preferencesOf(choices.reading, scroll, eink)
         return factory
             .createRenditionState(preferences, place?.let { ReflowableWebGoLocation(it) })
@@ -571,7 +573,7 @@ class ReaderViewModel(
         place: Locator?,
         opened: Publication,
     ): Rendition? {
-        val layout = places.pageLayoutOf(book.fingerprint)
+        val layout = places.pageLayoutOf(key)
         val landscape =
             application.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val bookRightToLeft = opened.metadata.readingProgression == ReadingProgression.RTL
@@ -891,7 +893,7 @@ class ReaderViewModel(
     private suspend fun save(place: Locator) {
         if (standIn != null) return
         val shows: (Locator) -> Boolean = screen?.takeIf { it.first == place }?.second ?: { false }
-        places.keep(book.fingerprint, place, opening = moves.laidOut(place), shows = shows)
+        places.keep(key, place, opening = moves.laidOut(place), shows = shows)
     }
 
     /**

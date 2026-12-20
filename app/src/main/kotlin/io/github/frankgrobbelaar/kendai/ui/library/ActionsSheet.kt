@@ -46,9 +46,9 @@ import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
  * again; sharing them, and for one book, opening it with another app and showing it in its folder,
  * unless the folder view has it open already ([folderShown]), as [outside] does; converting them,
  * and for the one book, cleaning it up, if it's [cleanUp], fixing its details, if it's
- * [fixDetails], and converting it to UTF-8, if it's the guide [convertGuide], and last, deleting
- * them, which [frees] that much. Renaming and deleting ask first, as [files] says, and [screens]
- * opens the screen for what else is done to them.
+ * [fixDetails], and converting it to UTF-8, or reading it as a book, if it's the guide
+ * [convertGuide], and last, deleting them, which [frees] that much. Renaming and deleting ask
+ * first, as [files] says, and [screens] opens the screen for what else is done to them.
  */
 @Composable
 fun ActionsSheet(
@@ -379,8 +379,8 @@ internal fun markLabel(status: ReadingStatus): String =
 
 /**
  * What's done to one book on its own, each in a screen [onOneBook] opens: converting it to UTF-8,
- * if it's the guide [convertGuide], or cleaning it up, if it's [cleanUp], and fixing its details,
- * if it's [fixDetails], both in Clean up.
+ * or reading it as a book, if it's the guide [convertGuide], or cleaning it up, if it's [cleanUp],
+ * and fixing its details, if it's [fixDetails], both in Clean up.
  */
 @Composable
 private fun OneBookActions(
@@ -397,6 +397,12 @@ private fun OneBookActions(
                 label = stringResource(R.string.action_convert, UTF_8),
                 detail = stringResource(R.string.action_convert_guide_detail),
                 onClick = { onOneBook(convertGuide, OneBookAction.ConvertGuide) },
+            )
+            Action(
+                icon = KendaiIcons.Library,
+                label = stringResource(R.string.action_read_as_book),
+                detail = stringResource(R.string.action_read_as_book_detail),
+                onClick = { onOneBook(convertGuide, OneBookAction.ReadAsBook) },
             )
         }
         if (cleanUp != null) {
@@ -429,6 +435,9 @@ enum class OneBookAction {
 
     /** Convert to UTF-8, for a guide written in an older encoding. */
     ConvertGuide,
+
+    /** Read as a book, for a guide: in Readium's reader, converted as Markdown is. */
+    ReadAsBook,
 }
 
 /** Keep offline for the chosen books not kept yet, and freeing the room of those kept. */

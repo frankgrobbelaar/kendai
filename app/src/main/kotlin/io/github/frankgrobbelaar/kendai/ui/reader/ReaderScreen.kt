@@ -67,6 +67,7 @@ import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.places.asBookKeyOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.speech.PageInView
 import io.github.frankgrobbelaar.kendai.speech.SpeechState
@@ -104,7 +105,9 @@ import org.readium.r2.shared.util.Url
 
 /**
  * A book open in the reader: the file at [path], known by its [fingerprint], and by the [title] the
- * library shows it by, if it has one, while it opens; one just [cleaned] up says what that did.
+ * library shows it by, if it has one, while it opens; one just [cleaned] up says what that did. A
+ * guide [asBook] is read as a book, in Readium's reader, converted as Markdown is, rather than in
+ * the guide reader.
  */
 @Serializable
 data class ReadBook(
@@ -112,6 +115,7 @@ data class ReadBook(
     val path: String,
     val title: String = "",
     val cleaned: Cleaned? = null,
+    val asBook: Boolean = false,
 ) : NavKey {
     /** The file's name, for saying which book couldn't be opened. */
     val name: String
@@ -123,7 +127,14 @@ data class ReadBook(
 
     /** Whether the book is a plain-text guide, read in its own fixed-width layout. */
     val isGuide: Boolean
-        get() = BookFormat.of(name) == BookFormat.Txt
+        get() = BookFormat.of(name) == BookFormat.Txt && !asBook
+
+    /**
+     * What the reader keeps the book's places, bookmarks and highlights by: its fingerprint, or a
+     * guide's key as a book ([asBookKeyOf]).
+     */
+    val readingKey: String
+        get() = if (asBook) asBookKeyOf(fingerprint) else fingerprint
 
     /** Whether the book's file is on a server, and is fetched to be read. */
     val onServer: Boolean
@@ -228,7 +239,7 @@ fun ReaderRoute(
 
 /**
  * The reader for [book], a file on the phone: the page reader for a PDF or a comic, the guide
- * reader for a plain-text guide, Readium's for the rest.
+ * reader for a plain-text guide, unless it's read as a book, Readium's for the rest.
  */
 @Composable
 internal fun BookRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {

@@ -1156,6 +1156,8 @@
     <string name="action_fix_details">Fix the details</string>
     <string name="action_fix_details_detail">Title, author, series and cover</string>
     <string name="action_convert_guide_detail">Choose the encoding it was written in</string>
+    <string name="action_read_as_book">Read as a book</string>
+    <string name="action_read_as_book_detail">Its text flows to fit the screen</string>
     <!-- Beside Convert to MOBI and Convert to AZW3: which Kindles each suits. -->
     <string name="action_convert_mobi_detail">For any Kindle</string>
     <string name="action_convert_azw3_detail">Kindles since 2012, keeps its look</string>

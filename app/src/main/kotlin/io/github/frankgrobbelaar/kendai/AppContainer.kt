@@ -52,6 +52,7 @@ import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PlaceMove
 import io.github.frankgrobbelaar.kendai.places.Places
 import io.github.frankgrobbelaar.kendai.places.ReadingData
+import io.github.frankgrobbelaar.kendai.places.asBookKeyOf
 import io.github.frankgrobbelaar.kendai.recognition.Languages
 import io.github.frankgrobbelaar.kendai.recognition.TesseractRecogniser
 import io.github.frankgrobbelaar.kendai.servers.LiveServerCheck
@@ -98,7 +99,7 @@ class AppContainer(
     val edits: Edits,
     val suggestions: FolderSuggestions,
     val opener: BookOpener,
-    /** Opens plain-text guides, for the guide reader. */
+    /** Opens plain-text guides, for the guide reader, and for the opener to read one as a book. */
     val guides: Guides,
     val places: Places,
     /** The reader's bookmarks in each book. */
@@ -208,7 +209,8 @@ fun deviceContainer(application: Application): AppContainer {
         edits = kept.edits,
         suggestions = FolderSuggestions(files, deviceStorageRoot()),
         opener = opener,
-        guides = Guides(File(application.cacheDir, "guides")),
+        // The opener's, which reads guides as books, so a guide's files are kept by one at a time.
+        guides = opener.guides,
         places = kept.places,
         marks = kept.marks,
         readingData = ReadingData(database.readingData(), openBooks),
@@ -442,7 +444,8 @@ private fun jobsFor(
         // A saved book takes its original's place, bookmarks, highlights, groups, status, star and
         // edited details with it, less those written into it, and the library finds it, as the
         // book it was, found when that was, looking through its server for one saved on one. A
-        // PDF's highlights go to their words in its EPUB.
+        // PDF's highlights go to their words in its EPUB. A guide's reading as a book goes too,
+        // under its key as a book, as its words, so the book converted from them, are the same.
         shelf = { book, saved, move, written ->
             val fingerprint = saved.fingerprint
             library.carryOver(from = book.fingerprint, to = fingerprint)
@@ -457,6 +460,11 @@ private fun jobsFor(
                 to = fingerprint,
                 move = move ?: wordMoves(book, saved, kept.marks, application, onPhone),
             )
+            if (BookFormat.of(book.path) == BookFormat.Txt) {
+                val asBook = asBookKeyOf(fingerprint)
+                kept.places.carryOver(asBookKeyOf(book.fingerprint), to = asBook)
+                kept.marks.carryOver(from = asBookKeyOf(book.fingerprint), to = asBook)
+            }
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
             kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = saved.path)
             val format = BookFormat.of(saved.path)

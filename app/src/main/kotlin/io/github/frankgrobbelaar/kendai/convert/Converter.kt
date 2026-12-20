@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import java.io.File
 import java.io.IOException
+import java.nio.charset.Charset
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -99,12 +100,25 @@ interface Converter {
      * [convert] writes a book.
      */
     suspend fun recode(source: File, from: TextEncoding, to: File, progress: (Float) -> Unit = {})
+
+    /**
+     * Writes [guide], a plain-text guide, as a book in EPUB to [to], its words read as Markdown's
+     * are, from [text], the guide itself or its copy in UTF-8, in [charset], the guide reader's, as
+     * [convert] writes a book.
+     */
+    suspend fun readAsBook(
+        guide: File,
+        text: File,
+        charset: Charset,
+        to: File,
+        progress: (Float) -> Unit = {},
+    )
 }
 
 /**
  * Kendai's own converters, since Calibre's are GPL: FB2, Kindle books, PDFs, Markdown and HTML into
  * EPUB, EPUBs into MOBI and AZW3, comics in RAR, 7z and tar archives into CBZ, and guides into
- * UTF-8.
+ * UTF-8, or into EPUB to read as books.
  */
 class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Converter {
     override fun targetsOf(format: BookFormat): List<BookFormat> =
@@ -139,7 +153,7 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
             when (format) {
                 BookFormat.Fb2 -> pack(Fb2Converter.read(source, reading), to, report)
                 BookFormat.Markdown ->
-                    pack(DocumentConverter.readMarkdown(source, reading), to, report)
+                    pack(DocumentConverter.readMarkdown(source, report = reading), to, report)
                 BookFormat.Html -> pack(DocumentConverter.readHtml(source, reading), to, report)
                 BookFormat.Pdf -> PdfConverter.write(source, to, password, report)
                 BookFormat.Epub ->
@@ -159,6 +173,18 @@ class BookConverter(private val io: CoroutineDispatcher = Dispatchers.IO) : Conv
         to: File,
         progress: (Float) -> Unit,
     ) = writing(source, to, progress) { report -> TextRecoder.write(source, from, to, report) }
+
+    override suspend fun readAsBook(
+        guide: File,
+        text: File,
+        charset: Charset,
+        to: File,
+        progress: (Float) -> Unit,
+    ) =
+        writing(text, to, progress) { report ->
+            val reading = { done: Float -> report(done * READING) }
+            pack(DocumentConverter.readMarkdown(guide, text, charset, reading), to, report)
+        }
 
     /**
      * Writes [source] to [to] with [write], telling [progress] how far it got. Whatever goes wrong

@@ -150,7 +150,7 @@ second `FetchedBooks`), until the user frees its room.
 | FB2, MOBI, AZW, AZW3, Markdown, HTML | Converted on the device into an EPUB, kept in the cache, and read by the same EPUB reader |
 | PDF | Kendai's page reader, described below, drawing pages with PDFium (PdfiumAndroidKt); converted into an EPUB of its text only when asked |
 | CBZ, CBR, CB7, CBT | Kendai's page reader. A ZIP is read where it needs to be with `java.util.zip`; RAR, 7z and tar with libarchive, without unpacking whole archives |
-| TXT (guides) | Kendai's own reader, described below |
+| TXT (guides) | Kendai's own reader, described below; or, chosen in the library's actions, read as a book: converted as Markdown is, and read by the EPUB reader |
 
 - **FB2** is XML: its sections become chapters, its notes chapters of their own, its binaries
   pictures and its description the details. `Fb2Converter` writes it up as a `WebBook` (XHTML
@@ -774,6 +774,15 @@ second `FetchedBooks`), until the user frees its room.
   memory; only a line's first code can be alone at its start, and only its last at its end, so a
   line full of codes takes no longer to read than another. A section's code written in the text,
   as "see [ITM01]", is a link to it.
+- **A guide read as a book** (`BookOpener.openAsBook`), when Read as a book in the library's
+  actions asks, never on its own, as for a story or other prose in a .txt file, is converted as a
+  Markdown document is, into an EPUB kept with the converted books (`ConvertedBooks.bookOf`), and
+  read by the EPUB reader, its paragraphs flowing to fit the screen. Its words are read as the
+  guide reader reads them: from the guide itself, in the encoding it finds, or from the guide's
+  copy in UTF-8, made first if there's none yet, by the guide reader's own `Guides`, which the
+  opener holds, so a guide's index and copy are kept by one at a time. The book takes its title as
+  a Markdown document does, from its first heading, or else the guide's name. Where it's left is
+  kept apart from the guide reader's place; see Where you left off.
 - **Books locked with DRM** don't open: Readium reads them only as far as their contents, and the
   reader says the book is locked.
 - **Licences:** Readium is BSD, PDFium BSD and Apache, PdfiumAndroidKt Apache, libarchive BSD and its
@@ -870,6 +879,13 @@ second `FetchedBooks`), until the user frees its room.
   the book read through once its last page shows, as the other readers count their last screen
   (`readThrough`).
   Each place records when it was made and on which device.
+- **A guide read as a book** keeps its places, its bookmarks and highlights, and its choice of
+  pages or scrolling under a key of its own (`asBookKeyOf`), so Readium's places in the book made
+  from it never mix with the guide reader's lines: a hash of the guide's fingerprint, as long as
+  one, so it's the same on every device and sync carries it as a book's. The library's progress, by
+  the guide's fingerprint, follows the guide reader alone. Export highlights and notes, Clear
+  reading data and Convert to UTF-8 take what reading it as a book left with the guide
+  (`readingKeysOf`).
 - **Saving:** the reader's ViewModel writes the place to Room a moment after each change, when
   kendai goes into the background, and when the book is left, in the app's scope so it finishes
   even then. Room's write-ahead log makes each write survive the process ending. While the book is
@@ -1004,7 +1020,8 @@ second `FetchedBooks`), until the user frees its room.
   their words in the EPUB's chapters (`WordMoves`). A comic converted to a
   CBZ has the same pages, one for one, so it keeps its page layout too, as a book whose details
   alone were written does (`samePages`), and a guide converted to UTF-8 has the same lines, so its
-  place and bookmarks keep their lines.
+  place and bookmarks keep their lines; what reading it as a book left goes with it, under its new
+  key as a book (`asBookKeyOf`), as the book made from its words is the same.
 - **After Clean up:** a cleaned-up book that's saved takes its original's place, bookmarks,
   highlights and page layout with it, each place moved to the page its page became (`PageMoves`,
   from the pages the job made): a page split in two to its first half, and a place or bookmark on a
@@ -1452,7 +1469,8 @@ second `FetchedBooks`), until the user frees its room.
   taken away, the bookmarks and the places (`ReadingDataDao.tallies`), a note counting only if it's
   more than spaces, so the actions sheet offers Export highlights and notes while one of them has
   highlights, and Clear reading data while one has any of it, each book counted once however many of
-  its files are chosen (`ChosenReading`): a book only marked by hand is made new with Mark new.
+  its files are chosen (`ChosenReading`), a guide with what reading it as a book left, under its
+  key as a book (`readingKeysOf`): a book only marked by hand is made new with Mark new.
   Clear reading data asks once, with those counts, then waits for a reader still saving a book's
   last place (`OpenBooks`), and in one transaction, 500 books at a time, deletes their places,
   statuses marked by hand and bookmarks, and marks their highlights taken away, as the reader does,
@@ -1813,9 +1831,10 @@ which leaves a copy that's open, as a reader opened as kendai started may have; 
 with… and Show in folder, which the folder view doesn't offer, but in its search, as it shows the
 book's folder already (`OutsideActions`, see The library); converting;
 and for one book, Clean up, for a PDF or a comic, Fix the details, for an EPUB, FB2, PDF or CBZ,
-and Convert to UTF-8, for a guide, each a screen that opens over the library (`OneBookAction`). A
-server's book, converted, cleaned up or written again, is fetched first (see Jobs), and the screen
-says so as it comes, as the reader does, in kendai's own look (`WithServerCopy`).
+and Convert to UTF-8 and Read as a book, for a guide, each a screen that opens over the library
+(`OneBookAction`). A server's book, converted, cleaned up or written again, is fetched first (see
+Jobs), and the screen says so as it comes, as the reader does, in kendai's own look
+(`WithServerCopy`).
 Under Files too, for up to 500, each book by its files (`LibraryUiState.chosenFiles`, see Jobs):
 Rename, which asks once (`RenameBooksDialog`), a name typed for one book given to each of its
 files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no

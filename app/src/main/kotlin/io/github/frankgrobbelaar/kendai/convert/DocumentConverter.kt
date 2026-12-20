@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.library.PlainText
 import io.github.frankgrobbelaar.kendai.library.readUpTo
 import java.io.File
 import java.io.Reader
+import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.util.UUID
 import org.commonmark.ext.autolink.AutolinkExtension
@@ -45,13 +46,19 @@ internal object DocumentConverter {
     /**
      * Reads the Markdown document in [file], in the encoding it's in, telling [report] how far it
      * got, from 0 to 1: before it reads the file, once it has, as it's parsed, and as it's written
-     * up.
+     * up. A guide read as a book is read so too, its words from [source], the guide itself or its
+     * copy in UTF-8, in the [charset] the guide reader reads it in.
      */
-    fun readMarkdown(file: File, report: (Float) -> Unit = {}): WebBook {
+    fun readMarkdown(
+        file: File,
+        source: File = file,
+        charset: Charset? = null,
+        report: (Float) -> Unit = {},
+    ): WebBook {
         report(0f)
-        val bytes = bytesOf(file)
+        val bytes = bytesOf(source)
         report(READ)
-        val text = PlainText.textOf(bytes)
+        val text = PlainText.textOf(bytes, charset)
         report(READ)
         val markdown = PlainText.markdownOf(text)
         val html = htmlOf(markdown.body) { report(READ + (MARKED - READ) * it) }

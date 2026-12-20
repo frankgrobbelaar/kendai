@@ -28,12 +28,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Opens plain-text guides for the guide reader. Each is read through once for its [GuideIndex],
- * which is kept in [folder] by the guide's fingerprint, so it opens at once the next time; only
- * those of the guides read last are kept. A guide in UTF-16 or Shift-JIS ([copiedFrom]) is read
- * from a copy in UTF-8, made the first time and kept with its index, so the reader reads every
- * guide as UTF-8, Windows-1252 or DOS's code page; the guide itself is never changed. A guide has
- * [mostLines] lines at most, as its index has to fit in memory.
+ * Opens plain-text guides for the guide reader, and for one read as a book
+ * ([BookOpener.openAsBook]). Each is read through once for its [GuideIndex], which is kept in
+ * [folder] by the guide's fingerprint, so it opens at once the next time; only those of the guides
+ * read last are kept. A guide in UTF-16 or Shift-JIS ([copiedFrom]) is read from a copy in UTF-8,
+ * made the first time and kept with its index, so the reader reads every guide as UTF-8,
+ * Windows-1252 or DOS's code page; the guide itself is never changed. A guide has [mostLines] lines
+ * at most, as its index has to fit in memory.
  */
 class Guides(
     private val folder: File,

@@ -61,7 +61,8 @@ sealed interface Opening<out T> {
 /**
  * Opens book files: EPUBs with Readium's streamer, which reads them as publications, books in
  * formats Readium doesn't read as EPUBs [converted] from them, and PDFs and comics as fixed pages.
- * Only the formats kendai has a reader for open; the rest say they're not read yet.
+ * Only the formats kendai has a reader for open; the rest say they're not read yet. A plain-text
+ * guide opens in the guide reader, or as a book, converted from its words ([openAsBook]).
  */
 class BookOpener(
     context: Context,
@@ -69,6 +70,11 @@ class BookOpener(
     private val pagesCache: File = File(context.cacheDir, "pages"),
     private val converted: ConvertedBooks =
         ConvertedBooks(File(context.cacheDir, "converted"), BookConverter()),
+    /**
+     * The guides kendai reads, as the guide reader opens them, for one read as a book; the guide
+     * reader's own, so a guide's index and copy are kept by one at a time.
+     */
+    val guides: Guides = Guides(File(context.cacheDir, "guides")),
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     // Books are read from their own files only: nothing they point to online is fetched.
@@ -94,9 +100,24 @@ class BookOpener(
         path: String,
         failed: (Url) -> Unit = {},
         progress: (Float) -> Unit = {},
-    ): Opening<Publication> {
+    ): Opening<Publication> = opened(withContext(io) { epubOf(File(path), progress) }, failed)
+
+    /**
+     * Opens the plain-text guide at [path] as a book, as [open] opens one converted from another
+     * format: an EPUB of its words, read as Markdown's are, in the encoding the guide reader reads
+     * them in, from the guide itself or the copy in UTF-8 it reads ([Guides]), made now if the
+     * guide's never been opened.
+     */
+    suspend fun openAsBook(
+        path: String,
+        failed: (Url) -> Unit = {},
+        progress: (Float) -> Unit = {},
+    ): Opening<Publication> = opened(bookOf(File(path), progress), failed)
+
+    /** The EPUB [readable] says, opened with Readium, as [open] says, or why it wasn't. */
+    private suspend fun opened(readable: Readable, failed: (Url) -> Unit): Opening<Publication> {
         val epub =
-            when (val readable = withContext(io) { epubOf(File(path), progress) }) {
+            when (readable) {
                 is Readable.Failed -> return Opening.Failed(readable.why)
                 is Readable.Ready -> readable.epub
             }
@@ -117,9 +138,32 @@ class BookOpener(
         }
     }
 
-    private suspend fun converted(file: File, progress: (Float) -> Unit): Readable =
+    private suspend fun converted(file: File, progress: (Float) -> Unit): Readable = convertedBy {
+        converted.epubOf(file, Fingerprint.of(file), progress)
+    }
+
+    /** The guide in [file] as an EPUB, telling [progress] how far the conversion has got. */
+    private suspend fun bookOf(file: File, progress: (Float) -> Unit): Readable {
+        val fingerprint =
+            try {
+                withContext(io) { Fingerprint.of(file) }
+            } catch (_: IOException) {
+                return Readable.Failed(OpenFailure.Missing)
+            }
+        val guide =
+            when (val opening = guides.open(file.path, fingerprint)) {
+                is Opening.Failed -> return Readable.Failed(opening.why)
+                is Opening.Ready -> opening.book
+            }
+        // Only which file it reads, and in what, is wanted of it.
+        val (text, charset) = guide.use { it.file to it.index.encoding.charset }
+        return convertedBy { converted.bookOf(file, text, charset, fingerprint, progress) }
+    }
+
+    /** The EPUB [convert] makes, or why it couldn't. */
+    private suspend fun convertedBy(convert: suspend () -> File): Readable =
         try {
-            Readable.Ready(converted.epubOf(file, Fingerprint.of(file), progress))
+            Readable.Ready(convert())
         } catch (e: ConvertException) {
             Readable.Failed(
                 when (e.why) {

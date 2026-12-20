@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
+import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.BookStates
 import io.github.frankgrobbelaar.kendai.library.Covers
 import io.github.frankgrobbelaar.kendai.library.Groups
@@ -24,6 +25,7 @@ import io.github.frankgrobbelaar.kendai.places.HighlightColour.Sage
 import io.github.frankgrobbelaar.kendai.places.Marks
 import io.github.frankgrobbelaar.kendai.places.PlaceEntity
 import io.github.frankgrobbelaar.kendai.places.ReadingData
+import io.github.frankgrobbelaar.kendai.places.asBookKeyOf
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.ServerStore
 import io.github.frankgrobbelaar.kendai.servers.Servers
@@ -508,6 +510,39 @@ class OrganiseViewModelTest {
             assertTrue(again.marks.favourites)
             assertEquals(ChosenReading(), again.chosenReading)
             assertEquals(emptyList<Highlight>(), marks.highlights(moby.fingerprint).first())
+        }
+
+    @Test
+    fun `a guide's reading as a book is counted, exported and cleared with it, but isn't progress`() =
+        runTest {
+            file("Books/Fox_tales.txt").writeText("Once upon a time.\n")
+            val screen = libraryScreen()
+            val guide =
+                screen.state
+                    .first { it.recent?.size == 4 }
+                    .recent
+                    .orEmpty()
+                    .single { it.format == BookFormat.Txt }
+            val asBook = asBookKeyOf(guide.fingerprint)
+            val marks = Marks(database.marks(), io = StandardTestDispatcher(testScheduler))
+            marks.highlight(asBook, words("Once upon a time.", 0.1), Ochre, "Opening")
+            val locator =
+                """{"href": "c.xhtml", "type": "text/html", "locations": {"position": 1}}"""
+            database.places().keep(PlaceEntity(asBook, locator, 0.5, savedAt = 2))
+
+            screen.toggle(guide)
+            val chosen = screen.until { it.selected.size == 1 && it.chosenReading.highlights == 1 }
+            assertEquals(1, chosen.chosenReading.placed)
+            assertEquals(listOf(guide.title), chosen.chosenReading.exported.map { it.title })
+            assertNull(chosen.chosen.single().progress)
+            assertEquals(
+                listOf("Once upon a time." to "Opening"),
+                screen.reading.exported().single().highlights.map { it.words to it.note },
+            )
+            screen.reading.clear()
+
+            database.readingData().tallies().first { all -> all.none { it.fingerprint == asBook } }
+            assertEquals(emptyList<Highlight>(), marks.highlights(asBook).first())
         }
 
     @Test

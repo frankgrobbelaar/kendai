@@ -45,6 +45,7 @@ import io.github.frankgrobbelaar.kendai.library.alphabetical
 import io.github.frankgrobbelaar.kendai.places.ExportedHighlight
 import io.github.frankgrobbelaar.kendai.places.ReadingData
 import io.github.frankgrobbelaar.kendai.places.ReadingTally
+import io.github.frankgrobbelaar.kendai.places.readingKeysOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.servers.Servers
 import io.github.frankgrobbelaar.kendai.ui.details.foldersOf
@@ -177,7 +178,8 @@ data class LibraryUiState(
     /** The book chosen, if it's the only one and Fix the details can write its details. */
     val fixDetails: BookItem? = null,
     /**
-     * The book chosen, if it's the only one and a guide, which Convert to UTF-8 can write again.
+     * The book chosen, if it's the only one and a guide, which Convert to UTF-8 can write again,
+     * and Read as a book open.
      */
     val convertGuide: BookItem? = null,
     /** What Keep offline can do with the chosen books on servers. */
@@ -337,20 +339,26 @@ data class ChosenReading(
         get() = highlights > 0 || bookmarks > 0 || placed > 0
 }
 
-/** What reading has left of the [chosen] books, as [tallies] say by their fingerprints. */
+/**
+ * What reading has left of the [chosen] books, as [tallies] say by the keys it's kept by: a book's
+ * fingerprint, and a guide's key as a book too ([readingKeysOf]).
+ */
 internal fun chosenReadingOf(
     chosen: List<BookItem>,
     tallies: Map<String, ReadingTally>,
 ): ChosenReading {
     if (tallies.isEmpty()) return ChosenReading()
     val books = chosen.distinctBy { it.fingerprint }
-    val found = books.mapNotNull { tallies[it.fingerprint] }
+    val found = books.associateWith { book ->
+        readingKeysOf(book.fingerprint, book.format).mapNotNull { tallies[it] }
+    }
+    val all = found.values.flatten()
     return ChosenReading(
-        highlights = found.sumOf { it.highlights },
-        notes = found.sumOf { it.notes },
-        bookmarks = found.sumOf { it.bookmarks },
-        placed = found.count { it.placed },
-        exported = books.filter { (tallies[it.fingerprint]?.highlights ?: 0) > 0 },
+        highlights = all.sumOf { it.highlights },
+        notes = all.sumOf { it.notes },
+        bookmarks = all.sumOf { it.bookmarks },
+        placed = found.values.count { kept -> kept.any { it.placed } },
+        exported = books.filter { book -> found.getValue(book).any { it.highlights > 0 } },
     )
 }
 
@@ -1547,12 +1555,12 @@ class LibraryViewModel(
     inner class Reading internal constructor() {
         /**
          * Forgets where the books chosen were left, so they're new again, with their bookmarks and
-         * highlights, and stops choosing.
+         * highlights, a guide's read as a book too, and stops choosing.
          */
         fun clear() {
-            val books = chosenBooks()
+            val keys = state.value.chosen.flatMap { readingKeysOf(it.fingerprint, it.format) }
             clearSelection()
-            viewModelScope.launch { readingData.clear(books) }
+            viewModelScope.launch { readingData.clear(keys.distinct()) }
         }
 
         /**
@@ -1562,9 +1570,14 @@ class LibraryViewModel(
          */
         suspend fun exported(): List<ExportedBook> {
             val books = state.value.chosen.distinctBy { it.fingerprint }
-            val highlights = readingData.highlights(books.map { it.fingerprint })
+            val keys = books.associateWith { readingKeysOf(it.fingerprint, it.format) }
+            val highlights = readingData.highlights(keys.values.flatten())
             return books.mapNotNull { book ->
-                highlights[book.fingerprint]?.let { ExportedBook(book, it) }
+                keys
+                    .getValue(book)
+                    .flatMap { highlights[it].orEmpty() }
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { ExportedBook(book, it) }
             }
         }
     }

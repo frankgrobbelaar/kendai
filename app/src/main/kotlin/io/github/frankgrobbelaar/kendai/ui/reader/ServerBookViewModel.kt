@@ -194,7 +194,13 @@ class ServerBookViewModel(
         }
         this.copy = copy
         complete(copy)
-        val read = ReadBook(copy.fingerprint, copy.file.invariantSeparatorsPath, book.title)
+        val read =
+            ReadBook(
+                copy.fingerprint,
+                copy.file.invariantSeparatorsPath,
+                book.title,
+                asBook = book.asBook,
+            )
         mutableState.update { ServerBookUiState.Ready(read, it.look, it.eink) }
     }
 
