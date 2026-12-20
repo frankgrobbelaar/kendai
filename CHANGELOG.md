@@ -91,7 +91,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   and tries it before the PDF is converted: as you start, for a PDF on the phone, or once its job
   has fetched it from its server, on the Jobs screen, where the job waits for it. The password is
   kept only while the job needs it, never saved, so a conversion carried on after kendai was closed
-  asks for it again, and a book that failed keeps it only while its job offers Try again.
+  asks for it again, and a book that failed keeps it only while its job offers Try again. Books
+  converted while a password is asked for wait their turn, rather than taking the place of those
+  asked about, and aren't lost by leaving the library; if opening the PDFs takes a while, the
+  library says it's opening them.
 - A PDF written top to bottom, as Japanese and Chinese often are, converts: its columns are read
   right to left, and its lines join without spaces, as those languages are written. A paragraph in
   a script without capitals, as those and Hindi, Urdu and Arabic are, ends at its full stop, on its

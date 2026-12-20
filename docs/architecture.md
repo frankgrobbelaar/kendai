@@ -253,11 +253,15 @@ second `FetchedBooks`), until the user frees its room.
     (`PdfLocks`), and asks for the password of each locked one, a book at a time, in the reader's
     sheet, its words saying it's to convert the PDF and its button Convert (`PasswordFor`). Each
     password is tried before the next is asked for, and one that isn't it says so, as in the
-    reader; Back leaves that PDF out, and a conversion left with no books doesn't start. The job is
-    handed the passwords by their books' paths, and `Jobs` keeps them in memory only
-    (`JobPasswords`), never in its journal: each goes once its book is converted, and the rest as
-    the job ends, unless it stopped, as only a stopped job offers Try again, which they're kept for
-    until the job is forgotten.
+    reader; Back leaves that PDF out, and a conversion left with no books doesn't start. Another
+    conversion asked for meanwhile waits its turn, and conversions are asked about in the order
+    they were asked for; while PDFs are being opened for it, the library says how many are left,
+    once that's taken half a second, in a snackbar (`Converting.opening`). `Converting` is kendai's
+    (`AppContainer`), on the main thread, so a conversion asking for a password outlives the
+    library's screen, and is asked about again when it's back. The job is handed the passwords by
+    their books' paths, and `Jobs` keeps them in memory only (`JobPasswords`), never in its
+    journal: each goes once its book is converted, and the rest as the job ends, unless it stopped,
+    as only a stopped job offers Try again, which they're kept for until the job is forgotten.
   - **A job asks** for the password of a PDF it has none for, once the PDF is on the phone: a
     server's, which only its copy, fetched by the job, says is locked, or one in a job carried on
     after kendai was closed, which forgot the passwords given. The job waits, its card and its

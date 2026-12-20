@@ -93,6 +93,45 @@ class ConvertingTest {
     }
 
     @Test
+    fun `a conversion asked for while another asks for a password waits its turn`() = runTest {
+        val converting = converting()
+        converting.convert(listOf(book("Ledger.pdf")), BookFormat.Epub)
+        advanceUntilIdle()
+
+        converting.convert(listOf(book("Kokoro.fb2")), BookFormat.Mobi)
+        converting.convert(listOf(book("Taxes.pdf")), BookFormat.Epub)
+        advanceUntilIdle()
+        assertEquals(PasswordAsk("Ledger"), converting.password.value)
+        assertTrue(started.isEmpty())
+
+        converting.unlock("open sesame")
+        advanceUntilIdle()
+        assertEquals(PasswordAsk("Taxes"), converting.password.value)
+        converting.unlock("hunter2")
+        advanceUntilIdle()
+        assertNull(converting.password.value)
+        assertEquals(listOf("Ledger", "Kokoro", "Taxes"), started.map { it.first.single() })
+    }
+
+    @Test
+    fun `the PDFs being opened to find those locked are counted until they're open`() = runTest {
+        val converting = converting()
+        holding = CompletableDeferred()
+
+        converting.convert(listOf(book("Notes.pdf"), book("Kokoro.fb2")), BookFormat.Epub)
+        converting.convert(listOf(book("Ledger.pdf"), book("Taxes.pdf")), BookFormat.Epub)
+        advanceUntilIdle()
+        val opening = converting.opening.value
+        holding?.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(3, opening)
+        assertEquals(0, converting.opening.value)
+        assertEquals(PasswordAsk("Ledger"), converting.password.value)
+        assertEquals(listOf("Notes", "Kokoro"), started.single().first)
+    }
+
+    @Test
     fun `a password being tried waits, and another isn't tried meanwhile`() = runTest {
         val converting = converting()
         converting.convert(listOf(book("Ledger.pdf")), BookFormat.Epub)

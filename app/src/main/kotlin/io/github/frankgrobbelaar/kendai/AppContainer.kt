@@ -22,6 +22,7 @@ import io.github.frankgrobbelaar.kendai.books.WordMoves
 import io.github.frankgrobbelaar.kendai.cleanup.BookCleaner
 import io.github.frankgrobbelaar.kendai.cleanup.mostPixelsFor
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
+import io.github.frankgrobbelaar.kendai.convert.PdfiumLocks
 import io.github.frankgrobbelaar.kendai.convert.samePages
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.DeviceStorageAccess
@@ -67,6 +68,7 @@ import io.github.frankgrobbelaar.kendai.sync.Sync
 import io.github.frankgrobbelaar.kendai.sync.SyncMoments
 import io.github.frankgrobbelaar.kendai.sync.SyncSettings
 import io.github.frankgrobbelaar.kendai.sync.thisDevice
+import io.github.frankgrobbelaar.kendai.ui.library.Converting
 import io.github.frankgrobbelaar.kendai.updates.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -77,6 +79,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /** Kendai's long-lived parts, made once for the process and handed to what needs them. */
 class AppContainer(
@@ -148,6 +151,13 @@ class AppContainer(
             readingAloud = readAloud.playing,
             cameBack = front.cameBack,
         )
+
+    /**
+     * Starts conversions, asking first for the passwords of PDFs locked with one: kendai's, so a
+     * conversion asking for one outlives the library's screen. On the main thread, as the library
+     * uses it.
+     */
+    val converting = Converting(scope + Dispatchers.Main, PdfiumLocks, jobs::convert)
 
     /** Jobs asked for from a job's notification, until Jobs has opened and let it go. */
     val jobRequests = MutableStateFlow<JobRequest?>(null)

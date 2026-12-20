@@ -133,7 +133,6 @@ fun LibraryRoute(
         onEditServer = onEditServer,
         onHandedOver = otherApps::handedOver,
     )
-    ConvertPasswords(viewModel.converting)
     // Android's settings are another app: look again whenever kendai comes back.
     LifecycleResumeEffect(viewModel) {
         viewModel.recheckAccess()
@@ -145,44 +144,79 @@ fun LibraryRoute(
     // While choosing books, Back stops choosing first.
     BackHandler(enabled = state.selected.isNotEmpty(), onBack = viewModel::clearSelection)
     val notifying = rememberAskToNotify()
-    LibraryScreen(
-        state = state,
-        onView = viewModel::show,
-        onOpenFolder = viewModel::open,
-        onPlace = viewModel::showPlace,
-        onRefresh = viewModel::refresh,
-        onAllowAccess = { openAllFilesAccess(context) },
-        onChooseFolders = onChooseFolders,
-        onOpenBook = onOpenBook,
-        onToggle = viewModel::toggle,
-        onSelectAll = viewModel::selectAll,
-        onClearSelection = viewModel::clearSelection,
-        servers =
-            ServerActions(
-                onAdd = onAddServer,
-                onDecline = viewModel::declineServerOffer,
-                onDismissAdded = viewModel::dismissAdded,
-                onViewAdded = viewModel::viewAdded,
-                onRetryLook = viewModel::retryLook,
-                onShowLookFailed = viewModel::showLookFailed,
-                onEdit = onEditServer,
-            ),
-        organise = organiseActionsOf(viewModel),
-        onConvert = { into ->
-            notifying()
-            viewModel.convert(into)
-        },
-        modifier = modifier,
-        sheet =
-            SheetActions(
-                screens = screensOf(viewModel, onOneBook, onEditBooks, onMoveBooks),
-                changes = fileChangesOf(viewModel, notifying),
-                outside = outsideOf(viewModel, otherApps, eink = Washi.eink),
-                reading = readingChangesOf(viewModel),
-                onAsking = viewModel::holdChosen,
-            ),
-        onPointedOut = viewModel.inFolder::pointedOut,
-    )
+    Box(modifier) {
+        LibraryScreen(
+            state = state,
+            onView = viewModel::show,
+            onOpenFolder = viewModel::open,
+            onPlace = viewModel::showPlace,
+            onRefresh = viewModel::refresh,
+            onAllowAccess = { openAllFilesAccess(context) },
+            onChooseFolders = onChooseFolders,
+            onOpenBook = onOpenBook,
+            onToggle = viewModel::toggle,
+            onSelectAll = viewModel::selectAll,
+            onClearSelection = viewModel::clearSelection,
+            servers =
+                ServerActions(
+                    onAdd = onAddServer,
+                    onDecline = viewModel::declineServerOffer,
+                    onDismissAdded = viewModel::dismissAdded,
+                    onViewAdded = viewModel::viewAdded,
+                    onRetryLook = viewModel::retryLook,
+                    onShowLookFailed = viewModel::showLookFailed,
+                    onEdit = onEditServer,
+                ),
+            organise = organiseActionsOf(viewModel),
+            onConvert = { into ->
+                notifying()
+                viewModel.files.convert(into)
+            },
+            sheet =
+                SheetActions(
+                    screens = screensOf(viewModel, onOneBook, onEditBooks, onMoveBooks),
+                    changes = fileChangesOf(viewModel, notifying),
+                    outside = outsideOf(viewModel, otherApps, eink = Washi.eink),
+                    reading = readingChangesOf(viewModel),
+                    onAsking = viewModel::holdChosen,
+                ),
+            onPointedOut = viewModel.inFolder::pointedOut,
+        )
+        ConvertingAsks(viewModel.converting, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/**
+ * What [converting] asks and says as conversions start: the password of each PDF locked with one,
+ * in turn, and, at the [modifier]'s place, that the PDFs are being opened to find those.
+ */
+@Composable
+private fun ConvertingAsks(converting: Converting, modifier: Modifier = Modifier) {
+    OpeningPdfs(converting.opening.collectAsStateWithLifecycle().value, modifier)
+    ConvertPasswords(converting)
+}
+
+/**
+ * Says the [left] PDFs to convert are being opened, once that's taken half a second, as it can for
+ * many or big PDFs, or while a job has PDFium.
+ */
+@Composable
+private fun OpeningPdfs(left: Int, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(left > 0) {
+        shown = false
+        if (left > 0) {
+            delay(OPENING_SHOWN_AFTER_MILLIS)
+            shown = true
+        }
+    }
+    if (shown && left > 0) {
+        KendaiSnackbar(
+            text = pluralStringResource(R.plurals.convert_opening, left, left),
+            said = stringResource(R.string.convert_opening_described),
+            modifier = modifier,
+        )
+    }
 }
 
 /** Asks for the password of each PDF locked with one, in turn, that [converting] is to convert. */
@@ -1307,6 +1341,9 @@ private fun AddedSnackbar(
 
 private const val ADDED_MILLIS = 10_000L
 private const val LOOK_FAILED_MILLIS = 10_000L
+
+/** How long the PDFs to convert are opened before the library says so: most open in less. */
+private const val OPENING_SHOWN_AFTER_MILLIS = 500L
 
 /**
  * Says what went wrong looking for books, with Try again: a look that couldn't finish, or a server

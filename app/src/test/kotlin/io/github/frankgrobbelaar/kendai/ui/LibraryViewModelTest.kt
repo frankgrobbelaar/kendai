@@ -517,7 +517,7 @@ class LibraryViewModelTest {
             assertEquals(BookFormat.Epub to BookFormat.Fb2, conversion.into to conversion.from)
             assertEquals(listOf(valley.path), conversion.books.map { it.path })
 
-            screen.convert(BookFormat.Epub)
+            screen.files.convert(BookFormat.Epub)
 
             assertTrue(screen.state.first { it.selected.isEmpty() }.conversions.isEmpty())
             val job = jobs.all.first { it.isNotEmpty() }.single()

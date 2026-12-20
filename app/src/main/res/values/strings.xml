@@ -1113,6 +1113,12 @@
     <!-- Converting a PDF locked with a password: asked for under "This PDF is locked". -->
     <string name="convert_password_ask">%s is locked with a password. Type it to convert the PDF.</string>
     <string name="convert_password_action">Convert</string>
+    <!-- While the PDFs to convert are opened, to find those locked with a password. -->
+    <plurals name="convert_opening">
+        <item quantity="one">Opening %d PDF to convert…</item>
+        <item quantity="other">Opening %d PDFs to convert…</item>
+    </plurals>
+    <string name="convert_opening_described">Opening the PDFs to convert</string>
     <!-- Convert to UTF-8, for a guide written in an older encoding. -->
     <string name="convert_guide_written_in">Written in</string>
     <!-- "Japanese · Shift-JIS": what an encoding was for, and its name. -->

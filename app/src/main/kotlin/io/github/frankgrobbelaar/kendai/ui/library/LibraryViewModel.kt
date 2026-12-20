@@ -757,6 +757,8 @@ class LibraryViewModel(
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The library's folders, as they change. */
     folders: Flow<List<String>> = library.folders,
+    /** Starts conversions: kendai's, so one asking for a password outlives the library. */
+    converting: Converting? = null,
 ) : ViewModel() {
     // No list until the servers are read, so Home doesn't offer to add one while they are.
     private val serverList = servers.all.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
@@ -1356,7 +1358,7 @@ class LibraryViewModel(
     /** Sorts and lays out each list of books. */
     val sorting = Sorting()
 
-    val converting = Converting(viewModelScope, PdfiumLocks, jobs::convert)
+    val converting = converting ?: Converting(viewModelScope, PdfiumLocks, jobs::convert)
 
     /**
      * Each list of books' sort and view, as its Sort and view sheet sets them, kept in the settings
@@ -1459,8 +1461,9 @@ class LibraryViewModel(
     }
 
     /**
-     * What changes the files of the books chosen, in jobs, each of which stops choosing: keeping
-     * them offline or freeing their room, deleting them and renaming them.
+     * What changes the files of the books chosen, or makes others of them, in jobs, each of which
+     * stops choosing: keeping them offline or freeing their room, deleting them, renaming them and
+     * converting them.
      */
     inner class Files internal constructor() {
         /**
@@ -1499,6 +1502,16 @@ class LibraryViewModel(
         /** Gives the files of the books chosen the [names] asked for, by their paths. */
         fun rename(names: Map<String, String>) =
             changeChosen(FileChange.Rename(names)) { it.path in names }
+
+        /** Converts the chosen books that can become [into], as a job, through [converting]. */
+        fun convert(into: BookFormat) {
+            val books = state.value.conversions.find { it.into == into }?.books ?: return
+            clearSelection()
+            converting.convert(
+                books.map { JobBook(it.path, it.title, it.fingerprint, it.size) },
+                into,
+            )
+        }
 
         /** Changes the files of the books chosen, or [only] some of them, as [change] says. */
         private fun changeChosen(change: FileChange, only: (BookItem) -> Boolean = { true }) {
@@ -1554,13 +1567,6 @@ class LibraryViewModel(
                 highlights[book.fingerprint]?.let { ExportedBook(book, it) }
             }
         }
-    }
-
-    /** Converts the chosen books that can become [into], as a job, and stops choosing. */
-    fun convert(into: BookFormat) {
-        val books = state.value.conversions.find { it.into == into }?.books ?: return
-        clearSelection()
-        converting.convert(books.map { JobBook(it.path, it.title, it.fingerprint, it.size) }, into)
     }
 
     /**
@@ -1745,6 +1751,7 @@ class LibraryViewModel(
                     readingData = container.readingData,
                     syncSoon = { container.sync.syncSoon() },
                     saved = createSavedStateHandle(),
+                    converting = container.converting,
                 )
             }
         }
