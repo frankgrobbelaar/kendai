@@ -125,7 +125,7 @@ internal constructor(
          * Raised when indexes are written, or guides read, differently, so ones kept from before
          * are made again.
          */
-        private const val VERSION = 5
+        private const val VERSION = 6
 
         /**
          * The index [write] wrote of a guide that's [length] bytes long and was [modified] then.
