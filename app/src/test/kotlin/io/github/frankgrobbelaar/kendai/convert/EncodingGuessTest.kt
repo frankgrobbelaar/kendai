@@ -192,7 +192,31 @@ class EncodingGuessTest {
         val bytes = ByteArray(256) { it.toByte() }
 
         assertEquals(String(bytes, Charset.forName("IBM437")), decoded(bytes, DosCharset))
-        assertEquals(128, DosCharset.UPPER_HALF.length)
+        assertEquals(128, DosCharset.upperHalf.length)
+    }
+
+    @Test
+    fun `kendai's own Windows-1252 reads every byte as Android's does`() {
+        val bytes = ByteArray(256) { it.toByte() }
+        val java = String(bytes, Charset.forName("windows-1252"))
+        val read = decoded(bytes, Windows1252Charset)
+
+        // Java's has no letter for five of its bytes, which Android's reads as control characters.
+        val none = listOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)
+        assertEquals(none, java.indices.filter { java[it] == '\uFFFD' })
+        for (byte in bytes.indices) {
+            assertEquals(if (byte in none) byte.toChar() else java[byte], read[byte])
+        }
+        assertEquals(128, Windows1252Charset.upperHalf.length)
+    }
+
+    @Test
+    fun `a Windows-1250 guide with a letter Windows-1252 has none for isn't DOS's, as on a phone`() {
+        // Their ť and Ź are bytes code page 437 writes ¥ and Å with, which Windows-1252 reads as
+        // control characters.
+        for (guide in listOf(SLOVAK, POLISH_HEADING)) {
+            assertFalse(guide, readsAsDos(guide.toByteArray(charset("windows-1250"))))
+        }
     }
 
     private companion object {
@@ -225,6 +249,16 @@ class EncodingGuessTest {
             unixLines("Zażółć gęślą jaźń. Příliš žluťoučký kůň úpěl ďábelské ódy. Idź na północ.")
         val CZECH = unixLines("Kůň úpěl ďábelské ódy. Ať jdete kamkoli, otevřete truhlu.")
         val LATIN_CZECH = unixLines("Kůň úpěl ďábelské ódy. Jděte na sever a otevřete truhlu.")
+        val SLOVAK =
+            unixLines(
+                "Na začiatku hry sa ocitneš v malej dedine. V jaskyni ťa čakajú goblini a truhlica",
+                "s liečivým elixírom. Musíš ju otvoriť kľúčom, ktorý nájdeš pri studni.",
+            )
+        val POLISH_HEADING =
+            unixLines(
+                "ŹRÓDŁO MOCY",
+                "Źródło znajduje się za wodospadem. Na początku gry znajdziesz się w małej wiosce.",
+            )
         val SHOP =
             windowsLines(
                 "Copyright © 2004 by Ranger",

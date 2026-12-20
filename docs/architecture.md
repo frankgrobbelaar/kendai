@@ -671,15 +671,15 @@ second `FetchedBooks`), until the user frees its room.
   as older guides are, or DOS's code page 437, as the oldest are, if it has what only DOS's writes
   and where its bytes go beyond ASCII reads better that way, as Convert to UTF-8 judges it too
   (`readsAsDos`): its lines and boxes, three or more of their bytes in a row (`drawsBoxes`), which
-  Windows-1252 reads as accented letters, "ÍÍÍ" for "═══"; a byte Windows-1252 has no letter for,
-  as DOS's ü, É and ¥ are, which it reads as "�"; or one of DOS's í, ó, ú and ñ between two of
-  ASCII's letters, which it reads as a sign, "Espa¤ol" for "Español", but not its á, which is
-  Windows-1252's no-break space, as a guide pasted from a web page has between words. A guide's
-  signs alone, as © and £, which code page 437 reads as letters, "⌐" and "ú", don't make it DOS's,
-  nor do leaders of middle dots or arrows of » and «, which it reads as a box's edges and corners.
-  Bytes are
-  counted as Android's decoder reads them (`Utf8Count`): a letter spelled the long way, half of a
-  UTF-16 pair, or one past Unicode's last, shows a "�" for each of
+  Windows-1252 reads as accented letters, "ÍÍÍ" for "═══"; a byte Windows-1252 has no letter for, as
+  DOS's ü, É and ¥ are, which it reads as control characters, as Android does, shown as nothing; or
+  one of DOS's í, ó, ú and ñ between two of ASCII's letters, which it reads as a sign, "Espa¤ol" for
+  "Español", but not its á, which is Windows-1252's no-break space, as a guide pasted from a web
+  page has between words. A guide's signs alone, as © and £, which code page 437 reads as letters,
+  "⌐" and "ú", don't make it DOS's, nor do leaders of middle dots or arrows of » and «, which it
+  reads as a box's edges and corners. Bytes are counted as Android's decoder reads them
+  (`Utf8Count`): a letter spelled the long way, half of a UTF-16 pair, or one past Unicode's last,
+  shows a "�" for each of
   its bytes, and each counts as a byte that can't be UTF-8. Nul bytes near the start say it isn't
   text. A guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 instead (`copiedFrom`), so the
   scanner, the reader, search and sections only ever read encodings that keep ASCII's bytes as
@@ -3592,8 +3592,11 @@ UTF-8.
   corners is Windows-1252's middle dots read in code page 437 or KOI8-R; and half-width kana only
   in a word of them, and not as the third of one in a row, as box drawing read as them is. Code
   page 437 is the device's, or kendai's own table, from Unicode's
-  mapping, if Android lacks it (`DosCharset`); Japanese, Chinese and Korean prefer Windows' code
-  pages, which extend the standards. UTF-8 (`MendedUtf8`) keeps the guide's UTF-8 as it is and reads
+  mapping, if Android lacks it (`DosCharset`); Windows-1252 is always kendai's own
+  (`Windows1252Charset`), which reads the five bytes it has no letter for as the control characters
+  of the same numbers, as Android does, where Java's says they aren't text, so the tests read a
+  guide as a phone does; Japanese, Chinese and Korean prefer Windows' code pages, which extend the
+  standards. UTF-8 (`MendedUtf8`) keeps the guide's UTF-8 as it is and reads
   each stray byte as Windows-1252 does, so a quote pasted from Windows comes out right; kendai reads
   the UTF-8 itself, by Unicode's table of well-formed UTF-8, as Android's decoder needn't say where
   a stray byte was. The screen previews the guide's first lines from the one with the first byte

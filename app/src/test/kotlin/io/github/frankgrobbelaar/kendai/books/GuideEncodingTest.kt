@@ -25,10 +25,14 @@ class GuideEncodingTest {
             )
 
         for ((line, encoding) in lines) {
-            val bytes = line.toByteArray(encoding.charset)
+            val bytes = line.toByteArray(writtenIn(encoding))
             assertEquals("> " + lineOf(bytes, 0, bytes.size, encoding), shown(bytes, encoding))
         }
     }
+
+    /** What a line in [encoding] is written with: kendai's own Windows-1252 only reads. */
+    private fun writtenIn(encoding: GuideEncoding) =
+        if (encoding == GuideEncoding.Windows1252) charset("windows-1252") else encoding.charset
 
     @Test
     fun `a tab after wide letters goes to the next stop, each of them taking two columns`() {

@@ -14,7 +14,7 @@ import java.nio.charset.Charset
  */
 enum class GuideEncoding(val charset: Charset) {
     Utf8(Charsets.UTF_8),
-    Windows1252(Charset.forName("windows-1252")),
+    Windows1252(TextEncoding.Windows1252.charset),
     Dos(TextEncoding.Dos.charset),
 }
 

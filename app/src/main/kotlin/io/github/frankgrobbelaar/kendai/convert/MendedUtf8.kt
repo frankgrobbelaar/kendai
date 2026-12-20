@@ -45,9 +45,9 @@ internal object MendedUtf8 : Charset("x-kendai-utf-8-mended", null) {
             }
         }
 
-    /** Each byte as Windows-1252 reads it. */
+    /** Each byte as Windows-1252 reads it, as Android does ([Windows1252Charset]). */
     private val strays: String by lazy {
-        String(ByteArray(BYTE + 1) { it.toByte() }, Charset.forName("windows-1252"))
+        String(ByteArray(BYTE + 1) { it.toByte() }, Windows1252Charset)
     }
 }
 

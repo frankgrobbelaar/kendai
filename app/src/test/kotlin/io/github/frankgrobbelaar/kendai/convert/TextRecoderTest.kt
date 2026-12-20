@@ -58,11 +58,11 @@ class TextRecoderTest {
 
     @Test
     fun `a byte the encoding has no letter for is written as a replacement`() = runTest {
-        // 0x81 is nothing in Windows-1252.
-        val guide = guide("Odd.txt", byteArrayOf(0x41, -127, 0x42, 0x0A))
+        // 0xFF starts no letter in Korean's code pages.
+        val guide = guide("Odd.txt", byteArrayOf(0x41, -1, 0x42, 0x0A))
         val to = File(folder.root, "Odd (UTF-8).txt")
 
-        converter.recode(guide, TextEncoding.Windows1252, to)
+        converter.recode(guide, TextEncoding.EucKr, to)
 
         assertEquals("A\uFFFDB\n", to.readText())
     }

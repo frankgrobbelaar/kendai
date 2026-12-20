@@ -19,7 +19,7 @@ import java.nio.charset.CoderResult
  */
 enum class TextEncoding(val label: String, private vararg val charsets: String) {
     Utf8("UTF-8"),
-    Windows1252("Windows-1252", "windows-1252"),
+    Windows1252("Windows-1252"),
     Dos("Code page 437", "IBM437"),
     ShiftJis("Shift-JIS", "windows-31j", "Shift_JIS"),
     EucJp("EUC-JP", "EUC-JP"),
@@ -33,13 +33,15 @@ enum class TextEncoding(val label: String, private vararg val charsets: String) 
     Utf16Be("UTF-16 BE", "UTF-16BE");
 
     /**
-     * The charset it's read with: UTF-8 mended ([MendedUtf8]), or the device's; Android may not
-     * have DOS's code page, so kendai has its own.
+     * The charset it's read with: UTF-8 mended ([MendedUtf8]), Windows-1252 as Android reads it
+     * ([Windows1252Charset]), or the device's; Android may not have DOS's code page, so kendai has
+     * its own.
      */
     val charset: Charset by lazy {
         val name = charsets.firstOrNull(Charset::isSupported)
         when {
             this == Utf8 -> MendedUtf8
+            this == Windows1252 -> Windows1252Charset
             name != null -> Charset.forName(name)
             this == Dos -> DosCharset
             else -> error("This device has no charset for $label")
@@ -52,16 +54,16 @@ enum class TextEncoding(val label: String, private vararg val charsets: String) 
 }
 
 /**
- * Code page 437, the IBM PC's, for reading alone: ASCII, then the accented letters, box drawing and
- * Greek of DOS's upper half, as Unicode's mapping of it has them.
+ * A code page of a byte to each letter, for reading alone: ASCII, then its [upperHalf], the letters
+ * of bytes 0x80 to 0xFF.
  */
-internal object DosCharset : Charset("x-kendai-ibm437", null) {
+internal class ByteCharset(name: String, val upperHalf: String) : Charset(name, null) {
     override fun contains(cs: Charset): Boolean = cs == this
 
     override fun canEncode(): Boolean = false
 
     override fun newEncoder(): CharsetEncoder =
-        throw UnsupportedOperationException("Kendai only reads code page 437")
+        throw UnsupportedOperationException("Kendai only reads ${name()}")
 
     override fun newDecoder(): CharsetDecoder =
         object : CharsetDecoder(this, 1f, 1f) {
@@ -69,19 +71,42 @@ internal object DosCharset : Charset("x-kendai-ibm437", null) {
                 while (input.hasRemaining()) {
                     if (!out.hasRemaining()) return CoderResult.OVERFLOW
                     val byte = input.get().toInt() and BYTE
-                    out.put(if (byte < UPPER) byte.toChar() else UPPER_HALF[byte - UPPER])
+                    out.put(if (byte < UPPER) byte.toChar() else upperHalf[byte - UPPER])
                 }
                 return CoderResult.UNDERFLOW
             }
         }
 
-    private const val BYTE = 0xFF
-    private const val UPPER = 0x80
+    private companion object {
+        const val BYTE = 0xFF
+        const val UPPER = 0x80
+    }
+}
 
-    /** Bytes 0x80 to 0xFF, as Unicode's CP437.TXT maps them. */
-    internal const val UPPER_HALF =
+/**
+ * Code page 437, the IBM PC's: the accented letters, box drawing and Greek of DOS's upper half, as
+ * Unicode's CP437.TXT maps them.
+ */
+internal val DosCharset =
+    ByteCharset(
+        "x-kendai-ibm437",
         "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒ" +
             "áíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐" +
             "└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀" +
-            "αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00A0"
-}
+            "αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00A0",
+    )
+
+/**
+ * Windows-1252 as Android reads it: as Unicode's CP1252.TXT maps it, Latin-1 but for the quotes,
+ * dashes and the rest of bytes 0x80 to 0x9F; and the five of those it has no letter for, 0x81,
+ * 0x8D, 0x8F, 0x90 and 0x9D, as the control characters of the same numbers, as Android's ICU reads
+ * them, where Java's own decoder says they aren't text. So the tests read a guide as a phone does.
+ */
+internal val Windows1252Charset =
+    ByteCharset(
+        "x-kendai-windows-1252",
+        "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ" +
+            "\u00A0¡¢£¤¥¦§¨©ª«¬\u00AD®¯°±²³´µ¶·¸¹º»¼½¾¿" +
+            "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞß" +
+            "àáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ",
+    )
