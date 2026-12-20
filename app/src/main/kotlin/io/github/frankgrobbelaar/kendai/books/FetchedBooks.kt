@@ -125,7 +125,7 @@ class FetchedBooks(
 
     /**
      * The copy of the book with [fingerprint], opened, if one is kept and isn't being removed: the
-     * one opened last, or given the [name] of the file it's to be of, one with its extension, as
+     * one fetched last, or given the [name] of the file it's to be of, one with its extension, as
      * twins byte for byte under other extensions, such as a ZIP and a CBZ, each open as what its
      * name says it is. Null if there's none, so the file's fetched under its own name.
      */
@@ -175,14 +175,7 @@ class FetchedBooks(
             synchronized(open) {
                 val kept = File(folder, fingerprint)
                 if (copiesIn(kept).isEmpty()) return@synchronized
-                val stamp = File(kept, HANDED)
-                try {
-                    stamp.createNewFile()
-                } catch (_: IOException) {
-                    // No room even for the stamp: the copy only gives up its room sooner.
-                    return@synchronized
-                }
-                stamp.setLastModified(clock())
+                stamp(File(kept, HANDED))
             }
         }
 
@@ -678,6 +671,8 @@ class FetchedBooks(
                 StandardCopyOption.REPLACE_EXISTING,
                 StandardCopyOption.ATOMIC_MOVE,
             )
+            // Dated when it was fetched, by the clock its stamps go by, which opening it leaves.
+            copy.setLastModified(clock())
             // Kept again before an old copy that was being removed is closed: it stays.
             removing -= fingerprint
             File(copy.parentFile, REMOVED).delete()
@@ -689,10 +684,23 @@ class FetchedBooks(
     /** Opens [copy], of the book with [fingerprint]: it's the most recently opened now. */
     private fun opened(copy: File, fingerprint: String): FetchedCopy {
         open.merge(copy, 1, Int::plus)
-        // When it was last opened, the order copies go in to make room: one that can't be told
-        // goes a little sooner.
-        copy.setLastModified(clock())
+        // When it was last opened, the order copies go in to make room, is stamped beside it, not
+        // on it: its own date stays, as what's kept by it, such as a guide's index, goes by it.
+        stamp(File(copy.parentFile, OPENED))
         return FetchedCopy(copy, fingerprint) { closed(copy) }
+    }
+
+    /**
+     * Stamps [stamp] with the time now; with no room even for the stamp, its copy only gives up its
+     * room sooner.
+     */
+    private fun stamp(stamp: File) {
+        try {
+            stamp.createNewFile()
+        } catch (_: IOException) {
+            return
+        }
+        stamp.setLastModified(clock())
     }
 
     /**
@@ -745,7 +753,7 @@ class FetchedBooks(
             val dropped =
                 copies
                     .filterNot { it in open || handedSince(it, lately) }
-                    .sortedBy { it.lastModified() }
+                    .sortedBy { File(it.parentFile, OPENED).lastModified() }
                     .iterator()
             while (held + size > cap && dropped.hasNext()) {
                 val copy = dropped.next()
@@ -765,7 +773,7 @@ class FetchedBooks(
      * by.
      */
     private fun copiesIn(folder: File): List<File> =
-        folder.listFiles { file -> file.name != HANDED && file.name != REMOVED }.orEmpty().asList()
+        folder.listFiles { file -> file.name !in STAMPS }.orEmpty().asList()
 
     /** Whether [file] is a fetch's under way: its partial file, or its record. Under [open]. */
     private fun underWay(file: File): Boolean = File(file.path.removeSuffix(SYNCED)) in fetching
@@ -987,6 +995,12 @@ class FetchedBooks(
 
         /** The stamp in a copy's folder saying it's being removed, once it's closed. */
         const val REMOVED = ".removed"
+
+        /** The stamp in a copy's folder saying when it was last opened. */
+        const val OPENED = ".opened"
+
+        /** The stamps in a copy's folder, which aren't copies. */
+        val STAMPS = setOf(HANDED, REMOVED, OPENED)
     }
 }
 

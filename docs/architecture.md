@@ -100,7 +100,9 @@ second `FetchedBooks`), until the user frees its room.
   on their way. The least recently opened go first to make room for a new one, never one that's
   open, nor one handed to another app in the last day, which the app may read a while later
   (`FetchedBooks.handedOver`, a `.handed` stamp in the copy's folder): with only those left, the
-  copies go over the cap for a while. A copy's date is when it was last opened. A fetch sets the
+  copies go over the cap for a while. When a copy was last opened is the date of an `.opened` stamp
+  in its folder, not its own, which stays as it was fetched, so what's kept by it, as a guide's
+  index and its copy in UTF-8, holds from one open to the next. A fetch sets the
   book's room aside first with Android's `StorageManager.allocateBytes`, which clears other apps'
   caches if it must, or says there's no room.
 - **Opening one:** the reader's route sends a book on a server through `ServerBookViewModel` first.

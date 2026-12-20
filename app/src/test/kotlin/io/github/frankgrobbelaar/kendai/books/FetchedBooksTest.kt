@@ -318,6 +318,18 @@ class FetchedBooksTest {
     }
 
     @Test
+    fun `opening a copy leaves its date as it was, so what's kept by it, as a guide's index, holds`() =
+        runTest {
+            put("/Books/Guide.txt", MB)
+            val fetched = fetched()
+            val guide = fetched.fetchAndClose("/Books/Guide.txt")
+            val fetchedAt = fetched.kept(guide).use { checkNotNull(it).file.lastModified() }
+
+            now += DAY
+            fetched.kept(guide).use { assertEquals(fetchedAt, it?.file?.lastModified()) }
+        }
+
+    @Test
     fun `a copy that's open is never dropped to make room`() = runTest {
         for (name in listOf("A", "B", "C", "D")) put("/Books/$name.pdf", MB)
         val fetched = fetched(cap = 2L * MB + MB / 2)
