@@ -490,13 +490,16 @@ Tablets and e-ink come in slices, each released on its own:
   - Open with always offers a choice, in Android's chooser, titled "Open with", even with an app
     set to open the book's kind of file; a comic's offers the apps that know it only by its older
     type too.
+  - Rename names books with their series and numbers too: a third choice for several books,
+    "Author – Series N – Title", shown only when one of them has a series, a book without one
+    named "Author – Title"; and for one book in a series, a second link, "Name it with its series
+    too", under "Name it from its details".
 - **Share and Open with, if it's seen:** a book on a server is fetched for Share and Open with
   while the library waits, not as a job in Jobs, as it's wanted only while the user waits, and a
   job would wait behind long ones, such as a Clean up; its copy is kept a day for the other app, so
   one that reads it later may find it gone. A job, if that's seen.
 - **Delete, rename, and move or copy, the rest:**
-  - For the owner: naming several books with their series and numbers too, beside "Author – Title"
-    and the title alone; and whether Move or copy, which takes one of a book's files and leaves the
+  - For the owner: whether Move or copy, which takes one of a book's files and leaves the
     others where they are, should take them all, or ask which, once it's been lived with.
   - Move or copy's Device tab is the main storage: an SD card isn't offered, and the S24 has none
     to try one on. Polish.

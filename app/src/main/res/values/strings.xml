@@ -1055,7 +1055,10 @@
     <string name="rename_extension">Ends in .%s, as now</string>
     <string name="rename_bad">A name can\'t have %s in it</string>
     <string name="rename_from_details">Name it from its details</string>
+    <!-- Beside "Name it from its details", for a book in a series: "Author – Series 2 – Title". -->
+    <string name="rename_from_details_series">Name it with its series too</string>
     <string name="rename_author_title">Author – Title</string>
+    <string name="rename_author_series_title">Author – Series N – Title</string>
     <string name="rename_title_only">Title</string>
     <string name="files_this_device">this device</string>
     <plurals name="files_on">

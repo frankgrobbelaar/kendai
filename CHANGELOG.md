@@ -27,6 +27,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Open with always lets you choose the app, in Android's chooser, even when one is set to open that
   kind of book, and offers comic readers that know CBZ and CBR comics only by their older types
   too.
+- Rename can name books with their series and number too, as "Author – Series 4 – Title", for
+  several books at once or, with Name it with its series too, for one.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
   sliding it across; a page zoomed in still pans, and a drag up or down never turns it.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,

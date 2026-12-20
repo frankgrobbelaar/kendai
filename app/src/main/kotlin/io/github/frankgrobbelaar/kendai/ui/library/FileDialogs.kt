@@ -185,19 +185,35 @@ internal fun typedName(typed: String, extension: String): String {
     return fittedName(base, extension)
 }
 
-/** How several books' files are named from their details. */
+/** How books' files are named from their details. */
 enum class Naming {
     AuthorTitle,
+    /** "Author – Series N – Title", for a book with a series; as [AuthorTitle] for one without. */
+    AuthorSeriesTitle,
     Title,
 }
 
-/** The name [book]'s file takes from its details, as [naming] says, keeping its extension. */
+/**
+ * The name [book]'s file takes from its details, as [naming] says, keeping its extension: what it
+ * doesn't have, as an author, is left out.
+ */
 internal fun nameFromDetails(book: BookItem, naming: Naming): String {
     val old = nameOf(book.path)
-    val details =
-        if (naming == Naming.Title || book.author.isBlank()) book.title
-        else "${book.author} – ${book.title}"
+    val series = if (book.series.isBlank()) "" else "${book.series} ${book.seriesNumber}".trim()
+    val parts =
+        when (naming) {
+            Naming.AuthorTitle -> listOf(book.author, book.title)
+            Naming.AuthorSeriesTitle -> listOf(book.author, series, book.title)
+            Naming.Title -> listOf(book.title)
+        }
+    val details = parts.filter { it.isNotBlank() }.joinToString(" – ")
     return fittedName(cleanName(details).ifEmpty { baseOf(old) }, extensionOf(old))
+}
+
+/** The ways [books] can be named from their details: with their series only if one has one. */
+private fun namingsFor(books: List<BookItem>): List<Naming> {
+    val inSeries = books.any { it.series.isNotBlank() }
+    return Naming.entries.filter { it != Naming.AuthorSeriesTitle || inSeries }
 }
 
 /** Renaming one book's [files], each to the name typed, keeping its own extension. */
@@ -256,6 +272,15 @@ private fun RenameOne(
                 name.setTextAndPlaceCursorAtEnd(baseOf(nameFromDetails(book, Naming.AuthorTitle)))
             },
         )
+        if (book.series.isNotBlank()) {
+            LinkButton(
+                text = stringResource(R.string.rename_from_details_series),
+                onClick = {
+                    val named = nameFromDetails(book, Naming.AuthorSeriesTitle)
+                    name.setTextAndPlaceCursorAtEnd(baseOf(named))
+                },
+            )
+        }
         // A book with several files renames them all, each shown where it is.
         if (files.size > 1) RenamedFiles(filesIn(listOf(files)), names, places)
     }
@@ -271,6 +296,7 @@ private fun RenameMany(
 ) {
     var naming by rememberSaveable { mutableStateOf(Naming.AuthorTitle) }
     val files = remember(books) { filesIn(books) }
+    val namings = remember(files) { namingsFor(files.map { it.file }) }
     val names =
         remember(files, naming) {
             files.associate { (file) -> file.path to nameFromDetails(file, naming) }
@@ -294,7 +320,7 @@ private fun RenameMany(
             style = MaterialTheme.typography.bodyMedium,
         )
         Column(Modifier.selectableGroup()) {
-            Naming.entries.forEach { choice ->
+            namings.forEach { choice ->
                 NamingRow(choice, chosen = choice == naming, onChoose = { naming = choice })
             }
         }
@@ -339,6 +365,7 @@ private fun NamingRow(naming: Naming, chosen: Boolean, onChoose: () -> Unit) =
                 stringResource(
                     when (naming) {
                         Naming.AuthorTitle -> R.string.rename_author_title
+                        Naming.AuthorSeriesTitle -> R.string.rename_author_series_title
                         Naming.Title -> R.string.rename_title_only
                     }
                 ),

@@ -48,6 +48,8 @@ data class BookItem(
     val where: String? = null,
     /** How far through it its reader has got, or null if it's never been opened. */
     val progress: Progress? = null,
+    /** Its series, or empty. */
+    val series: String = "",
     /** Its number in its series, as it writes it, or empty. */
     val seriesNumber: String = "",
     /** Its status: as it's marked by hand, while that holds, or else as far as it's been read. */
@@ -240,6 +242,7 @@ internal fun itemOf(shelved: ShelvedBook, coverOf: (String) -> File, where: Stri
         addedAt = book.addedAt,
         size = book.size,
         where = where,
+        series = book.series,
         seriesNumber = book.seriesNumber,
     )
 }

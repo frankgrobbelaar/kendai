@@ -1728,18 +1728,20 @@ says so as it comes, as the reader does, in kendai's own look (`WithServerCopy`)
 Under Files too, for up to 500, each book by its files (`LibraryUiState.chosenFiles`, see Jobs):
 Rename, which asks once (`RenameBooksDialog`), a name typed for one book given to each of its
 files, each keeping its extension, which typed as well isn't doubled (`typedName`), and what no
-card or server takes refused, or names from several books' details, as "Author – Title", made fit
-(`cleanName`, `fittedName`, cut short between characters as they're seen, so a letter keeps its
-accent and a flag its two halves); Move or copy to…, a screen of its own (`MoveBooks`, with each
-book's paths); and last Delete, in the seal's colour, with how much all their files free, which
-asks once what, how much and where (`DeleteBooksDialog`), a row for each file with its place, and
-its folders too where a book has several. Each starts a job (`FileChange`). The question open is
-saved with the actions for the books chosen (`FileQuestion`, and `ReadingQuestion` for Export and
-Clear reading data), so it goes once they're no longer chosen, as when kendai comes back without
-them, as it does to more than it keeps or to books on a server out of reach: it's never asked of
-the next books chosen. Each of the sheet's rows is at least 48 dp tall.
-Move or copy (`ui/move`) reads the books as the library shows them (`Library.shelvedAt`, only the
-files chosen, a batch at a time, rather than every book's) and opens
+card or server takes refused, or names from several books' details, as "Author – Title", or
+"Author – Series N – Title", offered only when a book chosen has a series, a book's without one
+named as it would be without (`Naming`, `nameFromDetails`), with one book's link to its series
+name beside its link to "Author – Title", made fit (`cleanName`, `fittedName`, cut short between
+characters as they're seen, so a letter keeps its accent and a flag its two halves); Move or copy
+to…, a screen of its own (`MoveBooks`, with each book's paths); and last Delete, in the seal's
+colour, with how much all their files free, which asks once what, how much and where
+(`DeleteBooksDialog`), a row for each file with its place, and its folders too where a book has
+several. Each starts a job (`FileChange`). The question open is saved with the actions for the books
+chosen (`FileQuestion`, and `ReadingQuestion` for Export and Clear reading data), so it goes once
+they're no longer chosen, as when kendai comes back without them, as it does to more than it keeps
+or to books on a server out of reach: it's never asked of the next books chosen. Each of the sheet's
+rows is at least 48 dp tall. Move or copy (`ui/move`) reads the books as the library shows them
+(`Library.shelvedAt`, only the files chosen, a batch at a time, rather than every book's) and opens
 where the first is, with a tab for the device and each server, as the Folders view has them, from
 the top of the device's storage, or where kendai starts on a server: each folder in the one open
 with the books it holds, counted as Choose folders counts them, the folder opened listed in its

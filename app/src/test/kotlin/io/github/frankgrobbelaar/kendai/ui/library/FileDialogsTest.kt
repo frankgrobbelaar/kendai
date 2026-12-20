@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -32,6 +35,8 @@ class FileDialogsTest {
         title: String = "",
         author: String = "",
         fingerprint: String = path,
+        series: String = "",
+        number: String = "",
     ) =
         BookItem(
             fingerprint = fingerprint,
@@ -45,6 +50,8 @@ class FileDialogsTest {
             excerpt = "",
             addedAt = 0,
             size = size,
+            series = series,
+            seriesNumber = number,
         )
 
     @Test
@@ -155,6 +162,8 @@ class FileDialogsTest {
         }
 
         compose.onNodeWithText("Ends in .epub, as now").assertExists()
+        // It has no series to name it with.
+        compose.onNodeWithText("Name it with its series too").assertDoesNotExist()
         compose.onNodeWithText("Rename").assertIsNotEnabled()
         compose.onNodeWithText("Kokoro").performTextReplacement("Kokoro: a novel?")
         compose.onNodeWithText("A name can't have : ? in it").assertExists()
@@ -209,6 +218,8 @@ class FileDialogsTest {
 
         compose.onNodeWithText("Natsume Soseki – Kokoro.epub").assertExists()
         compose.onNodeWithText("The Hound - A Mystery.pdf").assertExists()
+        // Neither has a series to name it with.
+        compose.onNodeWithText("Author – Series N – Title").assertDoesNotExist()
         compose.onNodeWithText("Title").performClick()
         compose.onNodeWithText("Kokoro.epub").assertExists()
         compose.onNodeWithText("Rename").performClick()
@@ -222,6 +233,47 @@ class FileDialogsTest {
             ),
             renamed,
         )
+    }
+
+    @Test
+    fun `books in a series can be named with their series and number too`() {
+        val mort =
+            book(
+                "/Books/mort.epub",
+                title = "Mort",
+                author = "Terry Pratchett",
+                series = "Discworld",
+                number = "4",
+            )
+        val emma = book("/Books/emma.epub", title = "Emma", author = "Jane Austen")
+        val renamed = mutableListOf<Map<String, String>>()
+        var books by mutableStateOf(listOf(mort, emma))
+        compose.setContent {
+            KendaiTheme {
+                RenameBooksDialog(books.map(::listOf), emptyList(), { renamed += it }, {})
+            }
+        }
+
+        compose.onNodeWithText("Author – Series N – Title").performClick()
+        compose.onNodeWithText("Terry Pratchett – Discworld 4 – Mort.epub").assertExists()
+        // One with no series is named as it would be without.
+        compose.onNodeWithText("Jane Austen – Emma.epub").assertExists()
+        compose.onNodeWithText("Rename").performClick()
+        books = listOf(mort)
+        compose.onNodeWithText("Name it with its series too").performClick()
+        compose.onNodeWithText("Rename").performClick()
+
+        val named = "Terry Pratchett – Discworld 4 – Mort.epub"
+        assertEquals(
+            listOf(
+                mapOf(mort.path to named, emma.path to "Jane Austen – Emma.epub"),
+                mapOf(mort.path to named),
+            ),
+            renamed,
+        )
+        // What a book doesn't have, as an author, is left out.
+        val anon = mort.copy(author = "")
+        assertEquals("Discworld 4 – Mort.epub", nameFromDetails(anon, Naming.AuthorSeriesTitle))
     }
 
     @Test
