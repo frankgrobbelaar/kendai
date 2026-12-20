@@ -101,6 +101,8 @@ private constructor(
 
     override fun readyLinks() = spots.openAhead()
 
+    override fun releaseLinks() = spots.letGo()
+
     override suspend fun close() {
         withContext(NonCancellable + Dispatchers.IO) {
             spots.close()
@@ -121,9 +123,10 @@ private constructor(
          * Opens [file], with its [password] if it's locked with one. Throws PDFium's password
          * exception for a PDF locked with a password that isn't [password], and an IOException for
          * one that's damaged. The password is kept, in memory only, until PDFBox has opened it to
-         * read where its links go ([PdfLinkSpots]), and isn't saved.
+         * read where its links go ([PdfLinkSpots]), and isn't saved; what PDFBox reads goes in
+         * [scratch].
          */
-        suspend fun open(file: File, password: String? = null): PdfBook {
+        suspend fun open(file: File, password: String?, scratch: File): PdfBook {
             val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             var document: PdfDocumentKt? = null
             var book: PdfBook? = null
@@ -136,7 +139,7 @@ private constructor(
                 book =
                     PdfBook(
                         document = opened,
-                        spots = PdfLinkSpots(file, password),
+                        spots = PdfLinkSpots(file, password, scratch),
                         title = pdfTitleOf(opened.getDocumentMeta().title),
                         aspects = sizes.map(::aspectOf),
                         outline = outline,

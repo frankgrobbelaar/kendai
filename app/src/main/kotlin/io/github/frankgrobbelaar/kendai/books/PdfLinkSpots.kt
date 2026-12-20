@@ -47,15 +47,20 @@ internal data class PageSpot(val across: Float?, val down: Float?)
  * as it opens it, which takes a while for a big PDF, so it's opened in the background as soon as a
  * page with links to other pages is shown ([openAhead]), and kept open for the next, as following
  * one link is often followed by another, until no such page has been shown nor link asked for in
- * [idle] milliseconds, as PDFBox holds much of a big PDF in memory. A PDF locked with a [password]
- * stays open until it's [close]d instead, as the password is let go once it's open, so it can't be
- * opened again.
+ * [idle] milliseconds, or kendai goes into the background ([letGo]), as PDFBox holds much of a big
+ * PDF in memory. A PDF over [mostAhead] bytes isn't opened ahead, as PDFBox reads all of it, and
+ * copies its streams, each time it opens it: it's opened as a link's first asked for, and kept open
+ * for the next the same way. The streams PDFBox reads are kept in a file in [scratch], a folder of
+ * kendai's own. A PDF locked with a [password] stays open until it's [close]d instead, as the
+ * password is let go once it's open, so it can't be opened again.
  */
 internal class PdfLinkSpots(
     private val file: File,
     password: String?,
+    private val scratch: File,
     private val idle: Long = IDLE_MILLIS,
     context: CoroutineContext = Dispatchers.IO,
+    mostAhead: Long = MOST_AHEAD_BYTES,
 ) : Closeable {
     private var password = password
     private val locked = password != null
@@ -63,9 +68,15 @@ internal class PdfLinkSpots(
     private var unreadable = false
     private var closed = false
 
-    // Where the PDF is let go once it's idle.
+    /** Whether it's small enough to open ahead. */
+    private val opensAhead = file.length() <= mostAhead
+
+    // Where the PDF is opened ahead, and let go once it's idle.
     private val scope = CoroutineScope(SupervisorJob() + context)
-    private var letGo: Job? = null
+    private var idling: Job? = null
+
+    /** The PDF opening ahead, while it is: a page with links shown meanwhile leaves it to. */
+    @Volatile private var ahead: Job? = null
 
     /** Whether PDFBox has the PDF open: from a link asked for until it's let go. */
     internal val isOpen: Boolean
@@ -84,12 +95,22 @@ internal class PdfLinkSpots(
     }
 
     /**
-     * Opens the PDF in the background, if it isn't open, as a page with links to other pages is
-     * shown, so the first followed needn't wait while PDFBox reads it; and keeps it open for [idle]
-     * milliseconds more.
+     * Opens the PDF in the background, if it isn't open and isn't too big to, as a page with links
+     * to other pages is shown, so the first followed needn't wait while PDFBox reads it; and keeps
+     * it open for [idle] milliseconds more. While it's opening, nothing more is done.
      */
     fun openAhead() {
-        scope.launch { synchronized(this@PdfLinkSpots) { reading {} } }
+        if (!opensAhead || ahead?.isActive == true) return
+        ahead = scope.launch { synchronized(this@PdfLinkSpots) { reading {} } }
+    }
+
+    /**
+     * Lets the PDF go, as kendai goes into the background, where Android may want the memory PDFBox
+     * holds; it's opened again as it's next wanted. One locked with a password stays open, as it
+     * couldn't be.
+     */
+    fun letGo() {
+        if (!locked) scope.launch { synchronized(this@PdfLinkSpots) { release() } }
     }
 
     /**
@@ -137,12 +158,14 @@ internal class PdfLinkSpots(
      */
     private fun load(): PDDocument {
         unreadable = true
+        scratch.mkdirs()
+        // The streams PDFBox reads are kept in a file rather than in memory, as a big PDF's are
+        // big, in kendai's own folder, so one left by kendai stopped as it read is deleted.
+        val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch)
         val loaded =
             RandomAccessBufferedFileInputStream(file).closedUnlessKept { source ->
-                // The streams PDFBox reads are kept in a file rather than in memory, as a big PDF's
-                // are big.
-                ScratchFile(MemoryUsageSetting.setupTempFileOnly()).closedUnlessKept { scratch ->
-                    PDFParser(source, password.orEmpty(), scratch).run {
+                ScratchFile(memory).closedUnlessKept { streams ->
+                    PDFParser(source, password.orEmpty(), streams).run {
                         parse()
                         pdDocument
                     }
@@ -156,8 +179,8 @@ internal class PdfLinkSpots(
 
     /** Lets the PDF go once [idle] has passed without another link asked for. */
     private fun letGoLater() {
-        letGo?.cancel()
-        letGo = scope.launch {
+        idling?.cancel()
+        idling = scope.launch {
             delay(idle)
             synchronized(this@PdfLinkSpots) { if (isActive) release() }
         }
@@ -324,6 +347,12 @@ private const val UNSAID = -1
  * next: minutes, as a page with links can take as long to read.
  */
 private const val IDLE_MILLIS = 5 * 60_000L
+
+/**
+ * The biggest PDF opened ahead, as a page with links shows: PDFBox reads all of a PDF it opens, and
+ * copies its streams, so a bigger one is opened only as a link's followed.
+ */
+private const val MOST_AHEAD_BYTES = 32L * 1024 * 1024
 
 /** How far down a tree of names is walked: deeper than a PDF's go, and short of the stack's end. */
 private const val DEEPEST = 32

@@ -68,6 +68,8 @@ class BookOpener(
     context: Context,
     /** Where comics keep the pictures read from archives that are read front to back. */
     private val pagesCache: File = File(context.cacheDir, "pages"),
+    /** Where PDFBox keeps what it reads of a PDF, to say where its links go ([PdfLinkSpots]). */
+    private val linksCache: File = File(context.cacheDir, "pdf-links"),
     private val converted: ConvertedBooks =
         ConvertedBooks(File(context.cacheDir, "converted"), BookConverter()),
     /**
@@ -215,15 +217,17 @@ class BookOpener(
         }
 
     /**
-     * Deletes what comics kept in earlier runs of kendai, which can't have closed them if it was
-     * stopped while they were open.
+     * Deletes what comics, and PDFBox reading PDFs' links, kept in earlier runs of kendai, which
+     * can't have closed them if it was stopped while they were open.
      */
     suspend fun clearLeftovers() =
         withContext(io) {
-            pagesCache
-                .listFiles()
-                ?.filterNot { it.name.startsWith(run) }
-                ?.forEach { it.deleteRecursively() }
+            for (cache in listOf(pagesCache, linksCache)) {
+                cache
+                    .listFiles()
+                    ?.filterNot { it.name.startsWith(run) }
+                    ?.forEach { it.deleteRecursively() }
+            }
         }
 
     /**
@@ -279,7 +283,7 @@ class BookOpener(
         if (Container.of(file) != Container.Pdf) return Opening.Failed(OpenFailure.Damaged)
         val book =
             try {
-                PdfBook.open(file, password)
+                PdfBook.open(file, password, File(linksCache, run))
             } catch (_: PdfPasswordException) {
                 return Opening.Failed(OpenFailure.Password)
             } catch (_: IOException) {

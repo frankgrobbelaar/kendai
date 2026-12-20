@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.library.Samples
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,6 +23,22 @@ class BookOpenerTest {
     private val opener = BookOpener(RuntimeEnvironment.getApplication())
 
     private fun file(name: String) = File(folder.root, name)
+
+    @Test
+    fun `what PDFBox kept reading PDFs' links in an earlier run goes as kendai starts`() = runTest {
+        val cache = File(folder.root, "pdf-links")
+        val earlier =
+            File(cache, "earlier/PDFBox1.tmp").apply {
+                parentFile?.mkdirs()
+                writeText("streams")
+            }
+
+        BookOpener(RuntimeEnvironment.getApplication(), linksCache = cache).clearLeftovers()
+
+        assertTrue(cache.isDirectory)
+        assertEquals(emptyList<String>(), cache.list().orEmpty().toList())
+        assertFalse(earlier.exists())
+    }
 
     @Test
     fun `an EPUB opens as a publication with its own title`() = runTest {

@@ -98,6 +98,12 @@ internal interface PdfText {
      * PDF is made ready to say, in the background.
      */
     fun readyLinks() = Unit
+
+    /**
+     * Kendai's gone into the background: what was made ready to say where links go ([readyLinks])
+     * is let go, as Android may want the memory, and made ready again as it's next wanted.
+     */
+    fun releaseLinks() = Unit
 }
 
 /**

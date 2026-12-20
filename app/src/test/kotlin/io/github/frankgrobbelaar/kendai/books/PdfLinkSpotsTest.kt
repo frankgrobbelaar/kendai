@@ -9,6 +9,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDestinationNameTreeNode
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDDocumentNameDictionary
 import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
@@ -22,6 +23,9 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitWidthDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageXYZDestination
 import java.io.File
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -42,6 +46,12 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PdfLinkSpotsTest {
     @get:Rule val folder = TemporaryFolder()
+
+    /** Where PDFBox keeps the streams it reads. */
+    private val scratch by lazy { folder.newFolder("pdf-links") }
+
+    /** What's in [scratch]. */
+    private fun kept(): List<String> = scratch.list().orEmpty().toList()
 
     /**
      * A PDF of three US Letter pages, 612 by 792 points, the last drawn on its side, whose first
@@ -162,7 +172,7 @@ class PdfLinkSpotsTest {
 
     /** Where on page [to] link [index] on page [from] of [pdf], opened with [password], goes. */
     private fun spotAt(pdf: File, index: Int, to: Int, from: Int = 0, password: String? = null) =
-        PdfLinkSpots(pdf, password).use { it.spotOf(from, index, to) }
+        PdfLinkSpots(pdf, password, scratch).use { it.spotOf(from, index, to) }
 
     @Test
     fun `a link goes to where the place it names is on its page, from the page's top`() {
@@ -215,7 +225,7 @@ class PdfLinkSpotsTest {
 
     @Test
     fun `the PDF stays open for the links after the first, and closed, it says nothing`() {
-        val spots = PdfLinkSpots(guide(), null)
+        val spots = PdfLinkSpots(guide(), null, scratch)
 
         assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
         assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
@@ -303,7 +313,13 @@ class PdfLinkSpotsTest {
     @Test
     fun `a page with links opens the PDF ahead, in the background, and keeps it open for minutes`() =
         runTest {
-            val spots = PdfLinkSpots(guide(), null, context = StandardTestDispatcher(testScheduler))
+            val spots =
+                PdfLinkSpots(
+                    guide(),
+                    null,
+                    scratch,
+                    context = StandardTestDispatcher(testScheduler),
+                )
 
             spots.openAhead()
             assertFalse(spots.isOpen)
@@ -324,7 +340,8 @@ class PdfLinkSpotsTest {
     @Test
     fun `the PDF is let go once no link's been asked for a while, and opened again for the next`() =
         runTest {
-            val spots = PdfLinkSpots(guide(), null, IDLE, StandardTestDispatcher(testScheduler))
+            val spots =
+                PdfLinkSpots(guide(), null, scratch, IDLE, StandardTestDispatcher(testScheduler))
 
             assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
             advanceTimeBy(IDLE - 1)
@@ -339,7 +356,8 @@ class PdfLinkSpotsTest {
     fun `a PDF locked with a password stays open, as the password is let go once it's open`() =
         runTest {
             val locked = guide(password = "loam")
-            val spots = PdfLinkSpots(locked, "loam", IDLE, StandardTestDispatcher(testScheduler))
+            val spots =
+                PdfLinkSpots(locked, "loam", scratch, IDLE, StandardTestDispatcher(testScheduler))
 
             assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
             advanceTimeBy(IDLE * 2)
@@ -347,6 +365,110 @@ class PdfLinkSpotsTest {
             assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
             spots.close()
         }
+
+    @Test
+    fun `a PDF over the size opened ahead opens as a link's followed, and stays open for the next`() =
+        runTest {
+            val guide = guide()
+            val spots =
+                PdfLinkSpots(
+                    guide,
+                    null,
+                    scratch,
+                    IDLE,
+                    StandardTestDispatcher(testScheduler),
+                    mostAhead = guide.length() - 1,
+                )
+
+            spots.openAhead()
+            runCurrent()
+            assertFalse(spots.isOpen)
+            assertEquals(0.5f, spots.spotOf(0, 0, 1)?.down ?: -1f, CLOSE)
+            advanceTimeBy(IDLE - 1)
+            assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
+            assertTrue(spots.isOpen)
+            spots.close()
+        }
+
+    @Test
+    fun `pages with links shown while the PDF opens ahead leave it to, rather than each opening it`() {
+        val waiting = mutableListOf<Runnable>()
+        val spots = PdfLinkSpots(guide(), null, scratch, context = held(waiting))
+
+        repeat(3) { spots.openAhead() }
+
+        assertEquals(1, waiting.size)
+        spots.close()
+    }
+
+    @Test
+    fun `what PDFBox copies as it opens a PDF goes in kendai's own folder, and goes with the PDF`() {
+        val spots = PdfLinkSpots(drawn(), null, scratch)
+
+        assertNull(spots.spotOf(0, 0, 0))
+        assertTrue(spots.isOpen)
+        assertEquals(1, kept().size)
+        spots.close()
+        assertEquals(emptyList<String>(), kept())
+    }
+
+    @Test
+    fun `a PDF closed as it opens ahead stays closed, keeping nothing, whichever comes first`() {
+        val waiting = mutableListOf<Runnable>()
+        val spots = PdfLinkSpots(drawn(), null, scratch, context = held(waiting))
+        spots.openAhead()
+
+        val opening = thread { waiting.single().run() }
+        spots.close()
+        opening.join()
+
+        assertFalse(spots.isOpen)
+        assertNull(spots.spotOf(0, 0, 0))
+        assertEquals(emptyList<String>(), kept())
+    }
+
+    @Test
+    fun `the PDF is let go as kendai goes into the background, unless it's locked`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val spots = PdfLinkSpots(guide(), null, scratch, context = dispatcher)
+        val locked = PdfLinkSpots(guide(password = "loam"), "loam", scratch, context = dispatcher)
+        spots.spotOf(0, 0, 1)
+        locked.spotOf(0, 0, 1)
+
+        spots.letGo()
+        locked.letGo()
+        runCurrent()
+
+        assertFalse(spots.isOpen)
+        assertTrue(locked.isOpen)
+        // It's opened again as it's next wanted.
+        assertEquals(0.75f, spots.spotOf(0, 1, 1)?.down ?: -1f, CLOSE)
+        spots.close()
+        locked.close()
+    }
+
+    /** A dispatcher that runs nothing, keeping what it's given to run in [waiting]. */
+    private fun held(waiting: MutableList<Runnable>) =
+        object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                waiting += block
+            }
+        }
+
+    /** A PDF of one page with something drawn on it, in a stream, which PDFBox copies. */
+    private fun drawn(): File {
+        val file = folder.newFile()
+        PDDocument().use { document ->
+            val page = PDPage(PDRectangle.LETTER)
+            document.addPage(page)
+            PDPageContentStream(document, page).use {
+                it.addRect(72f, 72f, 144f, 144f)
+                it.fill()
+            }
+            document.save(file)
+        }
+        return file
+    }
 
     private companion object {
         /** How long the PDF is kept open in the tests after a link's asked for. */

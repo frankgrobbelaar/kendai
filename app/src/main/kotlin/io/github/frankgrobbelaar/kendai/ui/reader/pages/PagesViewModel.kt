@@ -998,6 +998,14 @@ class PagesViewModel(
     }
 
     /**
+     * Lets go of what a PDF holds to say where its links go ([PdfText.releaseLinks]), as kendai
+     * goes into the background, where Android may want the memory.
+     */
+    fun releaseLinks() {
+        (opened as? PdfText)?.releaseLinks()
+    }
+
+    /**
      * Offers where another device got further in the book than [here], this device's place as it
      * opened, which [placeOf] reads; and again, from this device's place then, each time kendai
      * comes back into the front, which opens the book again.

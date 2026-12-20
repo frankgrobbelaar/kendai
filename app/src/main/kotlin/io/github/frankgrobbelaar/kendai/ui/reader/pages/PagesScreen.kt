@@ -132,8 +132,12 @@ fun PagesRoute(
     viewModel: PagesViewModel = viewModel(factory = PagesViewModel.factory(book)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // The place is saved before Android might close kendai in the background.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveNow() }
+    // The place is saved before Android might close kendai in the background, and what a PDF
+    // holds to say where its links go is let go.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.saveNow()
+        viewModel.releaseLinks()
+    }
     val leaving =
         LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
     val actions =

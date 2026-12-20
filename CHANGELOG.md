@@ -56,7 +56,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   for more than 30, how many, and the first and last few.
 - A link in a PDF to a place on another page takes you to that place, a third of the way down the
   screen and across to it, or to its half of a double page shown in halves, rather than to the top
-  of its page.
+  of its page. In a PDF over 32 MB, the first link you follow can still go to the top of its page,
+  while kendai reads where the PDF's links go.
 - On a tablet, the contents or the search beside the page shrink toward their side as you swipe
   back, and close as you let go, or grow back if you don't.
 - A PDF scrolled two pages to a row stays on the page you were on as the panel beside it opens or
