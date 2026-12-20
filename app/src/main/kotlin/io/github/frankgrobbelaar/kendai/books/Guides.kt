@@ -207,16 +207,23 @@ class Guides(
 
     /**
      * Writes the guide in [file], written in [from], to [copy] in UTF-8, telling [onCopied] how far
-     * it's got, from 0 to 1; then the copy says it was last changed when the guide was, as a copy
-     * of the guide as it is.
+     * it's got, from 0 to 1, and onto the disk before it's named [copy], so a phone reset then
+     * can't leave part of one. Then the copy says it was last changed when the guide was before it
+     * was copied, as a copy of the guide as it is; but not if the guide's size or date changed as
+     * it was copied, as a download still under way changes them, so it's copied again next time.
      */
     private fun write(file: File, from: TextEncoding, copy: File, onCopied: (Float) -> Unit) {
         folder.mkdirs()
         val part = File(folder, copy.name + PART)
+        val modified = file.lastModified()
+        val length = file.length()
         try {
             TextRecoder.write(file, from, part, onCopied)
+            FileOutputStream(part, true).use { it.fd.sync() }
             Files.move(part.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            copy.setLastModified(file.lastModified())
+            if (file.lastModified() == modified && file.length() == length) {
+                copy.setLastModified(modified)
+            }
         } finally {
             part.delete()
         }

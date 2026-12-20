@@ -336,6 +336,32 @@ class GuidesTest {
         }
 
     @Test
+    fun `a guide written again as it's copied, as by a download, is copied again the next time`() =
+        runTest {
+            val file = write("Rewritten.txt", "First guide\n", Charsets.UTF_16)
+            val readings = mutableListOf<Boolean>()
+            var rewritten = false
+            suspend fun lines(onProgress: (Float) -> Unit = {}) =
+                (guides.open(file.path, "rewritten", readings::add, onProgress) as Opening.Ready)
+                    .book
+                    .use { it.lines(0, it.index.lines) }
+
+            // Written again once the copy has read all there was, so the copy is of the guide
+            // before.
+            val first = lines {
+                if (!rewritten) {
+                    rewritten = true
+                    write("Rewritten.txt", "New\n", Charsets.UTF_16)
+                    file.setLastModified(file.lastModified() + 2_000)
+                }
+            }
+
+            assertEquals(listOf("First guide"), first)
+            assertEquals(listOf("New"), lines())
+            assertEquals(2, readings.size)
+        }
+
+    @Test
     fun `a guide says how far it has read as it's first read through, and the next time opens at once`() =
         runTest {
             val file = write("Long.txt", SampleGuides.starfall(LONG_TURNS))
