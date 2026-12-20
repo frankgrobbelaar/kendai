@@ -14,6 +14,7 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
+import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
@@ -361,6 +362,38 @@ class ServerJobsTest {
             assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
             assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
             assertTrue(nas.answersLost.isEmpty())
+        }
+
+    @Test
+    fun `saving again after a server stops answering as the original goes saves the book once`() =
+        runTest {
+            val scan = onNas("Scan.pdf")
+            // The original deleted, with the answer lost on the way, and the server out of reach.
+            nasFiles =
+                object : FileSystem by nas {
+                    override suspend fun delete(path: String) {
+                        try {
+                            nas.delete(path)
+                        } catch (e: FileSystemException.Unreachable) {
+                            nas.reachable = false
+                            throw e
+                        }
+                    }
+                }
+            val jobs = jobs()
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+            advanceUntilIdle()
+            nas.answersLost += "/Books/Scan.pdf"
+
+            assertEquals(SaveOutcome.Failed(SaveFailure.OutOfReach), jobs.save(id, Saving.Replace))
+            assertEquals(setOf("/Books/Scan (1).pdf"), nas.paths)
+            nas.reachable = true
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
         }
 
     @Test

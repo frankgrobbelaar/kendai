@@ -131,6 +131,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   or on the phone. A server that stops answering as a book is saved leaves no half-written book, and
   Save tries again; a book that changed on the server meanwhile, even as the new one was copied
   there, isn't replaced, and a book saved in place of one that's gone since is saved all the same.
+  Saving again after the server stopped answering as the old book was deleted saves the new one
+  once, rather than twice.
   A book converted after it changed on its server, before kendai looked again, is converted as it
   is now, and saved in its place; one cleaned up or converted to UTF-8 after it changed on its
   server stops, saying so, as what was chosen for it may not fit it any more. A phone whose clock

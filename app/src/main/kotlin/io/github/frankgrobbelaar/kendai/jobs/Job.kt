@@ -59,6 +59,12 @@ data class Job(
      * that fails.
      */
     val replaces: Boolean = false,
+    /**
+     * Where each book saved in another's place on a server was left beside it, by the other's path,
+     * as removing the other failed: saving it in its place again carries on with it, if it's still
+     * there whole, rather than saving the book there twice.
+     */
+    val placed: Map<String, String> = emptyMap(),
     @Transient val progress: Progress = Progress(),
     /** What it does to its books' files, for a job that deletes, renames, moves or copies them. */
     val change: FileChange? = null,

@@ -88,7 +88,11 @@ internal sealed interface Planned {
 internal sealed interface Written {
     data class At(val place: String) : Written
 
-    data class Failed(val why: SaveFailure) : Written
+    /**
+     * Not saved, saying [why]; a book saved in another's place on a server that's left beside it,
+     * as the other couldn't be removed, says where it was [placed], for the next try.
+     */
+    data class Failed(val why: SaveFailure, val placed: String? = null) : Written
 }
 
 /**
@@ -168,7 +172,8 @@ internal class SavedFiles(private val files: FileSystem) {
      * Saves [made] as [place], in place of the book it's [replacing], if any, for a job saving
      * [byItself] or not ([plan]): where it was saved, or why it couldn't be, leaving things as they
      * were. On a server, where a name can be taken between planning and saving, the name may then
-     * take a number, unless the user [asked] for it.
+     * take a number, unless the user [asked] for it; and the book an earlier try [placed] there,
+     * but couldn't remove what it's [replacing] for, is carried on with, if it's still there whole.
      */
     suspend fun write(
         made: File,
@@ -176,12 +181,16 @@ internal class SavedFiles(private val files: FileSystem) {
         replacing: JobBook?,
         asked: Boolean = false,
         byItself: Boolean = false,
+        placed: String? = null,
     ): Written {
         if (serverIdOf(place) != null) {
             return try {
-                Written.At(writeOnServer(made, place, replacing, byItself, numbered = !asked))
+                val saved =
+                    placed?.takeIf { onServer { isCopyOf(made, it) } }
+                        ?: uploaded(made, place, replacing, byItself, numbered = !asked)
+                Written.At(replaced(saved, place, replacing))
             } catch (e: SaveException) {
-                Written.Failed(e.why)
+                Written.Failed(e.why, e.placed)
             }
         }
         val why = writeOnDevice(made, File(place), replacing?.let { File(it.path) })
@@ -240,16 +249,13 @@ internal class SavedFiles(private val files: FileSystem) {
     }
 
     /**
-     * Saves [made] on a server as [place]: copied under a hidden name of this try's own, checked to
-     * be whole there, and given its name, or if that's been taken meanwhile and it can be
-     * [numbered], the first numbered one free. The book it's [replacing], for a job saving
-     * [byItself] or not, is checked again just before, as an upload can take minutes ([plan]), and
-     * then removed. A book taking the place of one in its own format is saved under a numbered name
-     * first, as a server can't rename over a file, and takes the original's name once that's gone:
-     * so the book is never under a hidden name alone, and if the name can't be taken back, it stays
-     * numbered. One whose original has gone meanwhile takes its name at once. Where it was saved.
+     * Copies [made] to its server as [place]: under a hidden name of this try's own, checked to be
+     * whole there, and given its name, or if that's been taken meanwhile and it can be [numbered],
+     * the first numbered one free. The book it's [replacing], for a job saving [byItself] or not,
+     * is checked again just before, as an upload can take minutes ([plan]); one taking the place of
+     * a book in its own format is given a numbered name ([replaced]). Where it is then.
      */
-    private suspend fun writeOnServer(
+    private suspend fun uploaded(
         made: File,
         place: String,
         replacing: JobBook?,
@@ -257,15 +263,24 @@ internal class SavedFiles(private val files: FileSystem) {
         numbered: Boolean,
     ): String {
         val part = join(parentOf(place), partName())
-        val saved =
-            try {
-                onServer { upload(made, part) }
-                replacing?.let { replaceFailure(it, byItself) }?.let { throw SaveException(it) }
-                onServer { placed(part, nameOf(place), numbered || replacing?.path == place) }
-            } finally {
-                // Whatever stopped the save, even its coroutine being cancelled.
-                withContext(NonCancellable) { clearQuietly(part) }
-            }
+        try {
+            onServer { upload(made, part) }
+            replacing?.let { replaceFailure(it, byItself) }?.let { throw SaveException(it) }
+            return onServer { placed(part, nameOf(place), numbered || replacing?.path == place) }
+        } finally {
+            // Whatever stopped the save, even its coroutine being cancelled.
+            withContext(NonCancellable) { clearQuietly(part) }
+        }
+    }
+
+    /**
+     * Removes what the book [saved] on its server is [replacing], if anything. A book taking the
+     * place of one in its own format was saved under a numbered name, as a server can't rename over
+     * a file, and takes the original's name, its [place], once that's gone: so the book is never
+     * under a hidden name alone, and if the name can't be taken back, it stays numbered. One whose
+     * original had gone took its name at once. Where the book is then.
+     */
+    private suspend fun replaced(saved: String, place: String, replacing: JobBook?): String {
         // In its place already, as the original had gone, and left its name free.
         if (replacing == null || saved == replacing.path) return saved
         removeOriginal(replacing.path, saved)
@@ -288,7 +303,8 @@ internal class SavedFiles(private val files: FileSystem) {
      * Deletes the [original] that the book [saved] on its server replaces. If that fails, the new
      * file goes again, so the book isn't there twice, but only once the original's found still
      * there: one that's gone was deleted, its answer lost on the way. One that can't be found out
-     * about stays, with the new file, and the save fails.
+     * about stays, with the new file, and the save fails, saying where that is, for the next try to
+     * carry on with.
      */
     private suspend fun removeOriginal(original: String, saved: String) {
         try {
@@ -299,7 +315,7 @@ internal class SavedFiles(private val files: FileSystem) {
                 true -> clearQuietly(saved)
                 null -> Unit
             }
-            throw e
+            throw SaveException(e.why, e, placed = saved)
         }
     }
 
@@ -372,11 +388,13 @@ internal class SavedFiles(private val files: FileSystem) {
             }
             sink.finish()
         }
-        val whole =
-            files.find(part)?.size == made.length() &&
-                files.open(part).use { Fingerprint.of(it) } == Fingerprint.of(made)
-        if (!whole) throw SaveException(SaveFailure.NoSpace)
+        if (!isCopyOf(made, part)) throw SaveException(SaveFailure.NoSpace)
     }
+
+    /** Whether the file at [path] on its server is [made], whole: as big, and the same. */
+    private suspend fun isCopyOf(made: File, path: String): Boolean =
+        files.find(path)?.size == made.length() &&
+            files.open(path).use { Fingerprint.of(it) } == Fingerprint.of(made)
 
     /**
      * Gives the hidden [part] its [name] in its folder, or, if it's [numbered], the first numbered
@@ -575,6 +593,12 @@ internal class SavedFiles(private val files: FileSystem) {
     }
 }
 
-/** A save that can't go on, saying [why]. */
-private class SaveException(val why: SaveFailure, cause: Throwable? = null) :
-    Exception(why.name, cause)
+/**
+ * A save that can't go on, saying [why], and where a book saved in another's place on a server was
+ * left beside it, if it was ([Written.Failed.placed]).
+ */
+private class SaveException(
+    val why: SaveFailure,
+    cause: Throwable? = null,
+    val placed: String? = null,
+) : Exception(why.name, cause)

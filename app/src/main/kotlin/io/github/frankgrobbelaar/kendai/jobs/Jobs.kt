@@ -887,9 +887,12 @@ class Jobs(
                     return SaveOutcome.Failed(SaveFailure.NotAllowed)
                 }
             val original = book.takeIf { saving == Saving.Replace }
+            // Left beside its original by a try that couldn't remove it.
+            val placed = job.placed[book.path]?.takeIf { original != null }
+            val written = savedFiles.write(made, place, original, asked, job.replaces, placed)
             val at =
-                when (val written = savedFiles.write(made, place, original, asked, job.replaces)) {
-                    is Written.Failed -> return SaveOutcome.Failed(written.why)
+                when (written) {
+                    is Written.Failed -> return failed(job, book, written)
                     is Written.At -> written.place
                 }
             val size = job.made.getValue(book.path).size
@@ -898,6 +901,7 @@ class Jobs(
                     made = it.made - book.path,
                     saved = it.saved + at,
                     savedBytes = it.savedBytes + size,
+                    placed = it.placed - book.path,
                 )
             }
             // Written down before its converted file goes, so kendai closing now doesn't make it
@@ -934,6 +938,18 @@ class Jobs(
             } catch (_: Exception) {
                 // As said above.
             }
+        }
+
+        /**
+         * Why [book], one of [job]'s, wasn't saved, as [written] says, noting down where it was
+         * left on its server beside its original, if it was, for the next try to carry on with.
+         */
+        private fun failed(job: Job, book: JobBook, written: Written.Failed): SaveOutcome {
+            written.placed?.let { placed ->
+                change(job.id) { it.copy(placed = it.placed + (book.path to placed)) }
+                writeDown()
+            }
+            return SaveOutcome.Failed(written.why)
         }
     }
 
