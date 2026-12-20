@@ -43,23 +43,42 @@ abstract class StampsDao {
  */
 abstract class SeenStampsDao : StampsDao() {
     /**
-     * Brings when books were read or marked, by this device's clock, that comes after [now] back to
-     * just before it, as only a clock put back since makes those: a book read or marked [now] comes
-     * first then, as it should, rather than after those read while the clock was ahead.
+     * Brings when books were read or marked, by this device's clock, at or after [now] back before
+     * it, as only a clock put back since makes those: a book read or marked [now] comes first then,
+     * as it should, rather than after those read while the clock was ahead. They're moved together,
+     * keeping their order and the time between them, to start just after the last seen before them,
+     * so a book read on another device since, which sync brings, comes after them; or, if they'd
+     * run past [now] from there, to end just before it.
      */
     protected suspend fun seenBefore(now: Long) {
-        val before = now - 1
-        placesSeenBefore(before)
-        devicePlacesSeenBefore(before)
-        statusesSeenBefore(before)
+        val first = firstSeenFrom(now) ?: return
+        val last = checkNotNull(lastSeen())
+        val before = lastSeenBefore(now)
+        val by = maxOf(last - (now - 1), if (before == null) 0 else first - (before + 1))
+        placesSeenBefore(now, by)
+        devicePlacesSeenBefore(now, by)
+        statusesSeenBefore(now, by)
     }
 
-    @Query("UPDATE places SET seenAt = :at WHERE seenAt > :at")
-    protected abstract suspend fun placesSeenBefore(at: Long)
+    @Query("SELECT MIN(seenAt) FROM $SEEN WHERE seenAt >= :now")
+    protected abstract suspend fun firstSeenFrom(now: Long): Long?
 
-    @Query("UPDATE device_places SET seenAt = :at WHERE seenAt > :at")
-    protected abstract suspend fun devicePlacesSeenBefore(at: Long)
+    @Query("SELECT MAX(seenAt) FROM $SEEN") protected abstract suspend fun lastSeen(): Long?
 
-    @Query("UPDATE statuses SET seenAt = :at WHERE seenAt > :at")
-    protected abstract suspend fun statusesSeenBefore(at: Long)
+    @Query("SELECT MAX(seenAt) FROM $SEEN WHERE seenAt < :now")
+    protected abstract suspend fun lastSeenBefore(now: Long): Long?
+
+    @Query("UPDATE places SET seenAt = seenAt - :by WHERE seenAt >= :from")
+    protected abstract suspend fun placesSeenBefore(from: Long, by: Long)
+
+    @Query("UPDATE device_places SET seenAt = seenAt - :by WHERE seenAt >= :from")
+    protected abstract suspend fun devicePlacesSeenBefore(from: Long, by: Long)
+
+    @Query("UPDATE statuses SET seenAt = seenAt - :by WHERE seenAt >= :from")
+    protected abstract suspend fun statusesSeenBefore(from: Long, by: Long)
 }
+
+/** When each place, other device's place and mark was seen by this device. */
+private const val SEEN =
+    "(SELECT seenAt FROM places UNION ALL SELECT seenAt FROM device_places " +
+        "UNION ALL SELECT seenAt FROM statuses)"

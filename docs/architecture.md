@@ -1990,16 +1990,18 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   device's clock saw each place and mark, as it was kept here or sync brought it, or by its stamp if
   that's sooner (`seenAt`, Room 16, a sync's places and marks seen as it began, and those it brings
   again as they were seen first), so a book read here after one stamped far ahead came is first. A
-  book read or marked here once this device's clock is put back, after it was far ahead, brings
-  those it saw later than that to just before it (`seenBefore`), so it's first too. A file with a
-  change dated past
-  2100 (`LATEST_STAMP`), which no clock anywhere near right makes, but a file made to win forever
-  would, is left alone and said, so there's always a moment after a stamp; and none is written: a
-  book, or the groups, with a change here dated so, as only a clock set past 2100 makes, keeps what
-  changes here, here, and its file there as it was, while what changes elsewhere still comes, and
-  Settings › Sync says so (`SyncProblem.TooLate`). Where this device left a book is its own: what a
-  file says of it never counts. Clocks a little apart only change which of two changes made moments
-  apart wins.
+  book read or marked here once this device's clock is put back, after it was far ahead, and each
+  sync as it starts, bring those it saw later back before then (`seenBefore`): together,
+  keeping their order and the time between them, to start just after the last it saw before them,
+  so the book read now is first, and a book read on another device since, which the sync brings,
+  comes before them; or, if they'd run past now from there, to end just before it. A file with a
+  change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right makes, but a file
+  made to win forever would, is left alone and said, so there's always a moment after a stamp; and
+  none is written: a book, or the groups, with a change here dated so, as only a clock set past
+  2100 makes, keeps what changes here, here, and its file there as it was, while what changes
+  elsewhere still comes, and Settings › Sync says so (`SyncProblem.TooLate`). Where this device
+  left a book is its own: what a file says of it never counts. Clocks a little apart only change
+  which of two changes made moments apart wins.
 - **A sync** (`SyncRun`) lists the kendai folder, then takes the books open, as their readers wait
   on what's been read elsewhere, the groups, the other books 200 at a time, and last the devices, as
   what matters least. When a book's only file there is the one the last sync kept, and the book's

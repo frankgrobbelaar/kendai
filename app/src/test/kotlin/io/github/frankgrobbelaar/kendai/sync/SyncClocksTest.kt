@@ -300,11 +300,65 @@ class SyncClocksTest {
         phone.now = 2_000L
         phone.places.keep(TYPEE, at(0.1))
 
-        assertEquals(1_999L, phone.shown(MOBY).second)
+        // Read, then marked, which came after it, as it did.
+        assertEquals(1_998L, phone.shown(MOBY).second)
         assertEquals(2_000L, phone.shown(TYPEE).second)
         val marked = phone.database.syncedBooks().statuses(listOf(MOBY)).single()
         assertEquals(1_999L, marked.seenAt)
     }
+
+    @Test
+    fun `books read while a clock was far ahead keep their order once it's put back`() = runTest {
+        val phone = device("phone")
+        phone.shelve(MOBY)
+        phone.shelve(TYPEE, "Typee")
+        phone.shelve(OMOO, "Omoo")
+        phone.places.keep(OMOO, at(0.1))
+        phone.now = 300 * DAY
+        phone.places.keep(MOBY, at(0.3))
+        phone.now = 300 * DAY + HOUR
+        phone.places.keep(TYPEE, at(0.2))
+        phone.now = 300 * DAY + 2 * HOUR
+        phone.states.mark(listOf(TYPEE), ReadingStatus.Finished)
+
+        phone.now = 10 * DAY
+        phone.states.mark(listOf(OMOO), ReadingStatus.Finished)
+
+        // Just after Omoo was read, an hour apart, as they were read; then Omoo marked.
+        assertEquals(1_001L, phone.shown(MOBY).second)
+        assertEquals(1_001L + HOUR, phone.shown(TYPEE).second)
+        val marked = phone.database.syncedBooks().statuses(listOf(TYPEE, OMOO))
+        assertEquals(
+            listOf(1_001L + 2 * HOUR, 10 * DAY),
+            marked.sortedBy { it.fingerprint }.map { it.seenAt },
+        )
+    }
+
+    @Test
+    fun `a book read elsewhere after a clock far ahead is put back comes before those it read`() =
+        runTest {
+            val laptop = device("laptop")
+            val phone = device("phone")
+            phone.shelve(MOBY)
+            phone.shelve(TYPEE, "Typee")
+            phone.shelve(OMOO, "Omoo")
+            phone.places.keep(OMOO, at(0.1))
+            phone.now = 300 * DAY
+            phone.places.keep(MOBY, at(0.3))
+            phone.now = 300 * DAY + HOUR
+            phone.places.keep(TYPEE, at(0.2))
+
+            phone.now = 10 * DAY
+            laptop.now = 10 * DAY - MINUTE
+            laptop.places.keep(TYPHOON, at(0.4))
+            laptop.syncs()
+            phone.shelve(TYPHOON, "Typhoon")
+            phone.syncs()
+
+            assertEquals(10 * DAY - MINUTE, phone.shown(TYPHOON).second)
+            assertEquals(1_001L + HOUR, phone.shown(TYPEE).second)
+            assertEquals(1_001L, phone.shown(MOBY).second)
+        }
 
     @Test
     fun `where this device left a book stays its own, whatever a file says of it`() = runTest {
@@ -321,5 +375,13 @@ class SyncClocksTest {
 
         assertEquals(0.2, phone.database.places().place(MOBY)?.progression)
         assertEquals(listOf(0.2), synced.bookThere().places.map { it.progression })
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
+
+        /** A fourth book, Typhoon. */
+        const val TYPHOON = "0000000000000000000000000000000d"
     }
 }

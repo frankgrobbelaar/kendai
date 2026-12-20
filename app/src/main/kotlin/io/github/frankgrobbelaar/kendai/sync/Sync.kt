@@ -360,6 +360,8 @@ class Sync(
     private suspend fun runThrough(folder: String, me: String): SyncReport? =
         try {
             val now = clock()
+            // What was seen while the clock was ahead goes before what this sync brings.
+            database.syncedBooks().seenBy(now)
             val local = LocalData(database, me, settings, folder, thisDevice(), takenAt = now)
             val run =
                 SyncRun(

@@ -157,7 +157,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   from its More menu: it's off the list on all your devices once they sync, rather than for 30
   days. Two devices by one name are told apart by when each last synced.
 - Continue reading and Sort by Last read put the book read last on this phone first, even after
-  one read on a device whose clock was set far ahead, or on this phone while its clock was.
+  one read on a device whose clock was set far ahead, or on this phone while its clock was. Books
+  read on this phone while its clock was ahead keep their order among themselves once it's put
+  right, and a book read on another device since comes before them.
 - Sync: the same place bookmarked on two devices before they synced is one bookmark after it,
   keeping the name either was given, the newer if both were.
   Groups holding too many books to sync are said to, rather than counted as a book too big.

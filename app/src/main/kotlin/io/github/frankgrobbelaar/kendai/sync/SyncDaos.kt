@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
 import io.github.frankgrobbelaar.kendai.library.GroupEntity
 import io.github.frankgrobbelaar.kendai.library.HiddenBookEntity
 import io.github.frankgrobbelaar.kendai.library.RemovalEntity
+import io.github.frankgrobbelaar.kendai.library.SeenStampsDao
 import io.github.frankgrobbelaar.kendai.library.StatusEntity
 import io.github.frankgrobbelaar.kendai.places.BookmarkEntity
 import io.github.frankgrobbelaar.kendai.places.DevicePlaceEntity
@@ -41,7 +42,15 @@ abstract class SyncFilesDao {
  * What sync keeps of each book, as kendai's tables hold it, and how what it brings is put there.
  */
 @Dao
-abstract class SyncedBooksDao {
+abstract class SyncedBooksDao : SeenStampsDao() {
+    /**
+     * Brings when books were read or marked here, after [now], as a sync starts, back before it, as
+     * keeping a place does ([seenBefore]): so what the sync brings that was read since, on another
+     * device, comes after what was read while this device's clock was ahead. One seen at [now]
+     * itself isn't ahead.
+     */
+    suspend fun seenBy(now: Long) = seenBefore(now + 1)
+
     /** Every book with anything sync keeps, by its fingerprint. */
     @Query(
         "SELECT fingerprint FROM places UNION SELECT fingerprint FROM device_places " +
