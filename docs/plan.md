@@ -604,6 +604,17 @@ Tablets and e-ink come in slices, each released on its own:
   says the one before, then the second sentence there; marking the first itself, here and after a
   jump while paused, would mean kendai splitting the text where it jumped as the speech reader
   does, with its own `sentencesIn` over Readium's content iterator. Polish.
+- **Read-aloud and converting PDFs, as decided:** what the review fixes for 0.40.0 leave. Decided
+  on 2026-12-20.
+  - A highlight or place carried from a PDF to the book it's converted into can land about a
+    running head's length off within its page: a PDF's keeps only how far through the page's text
+    it is, the running head included, which the book leaves out.
+  - In a book, unlike a PDF or a guide, a sentence skipped to after a jump while paused is marked
+    only once it plays, as kendai doesn't know the book's sentences until it splits them itself
+    (the note above).
+  - A sentence skipped from the notification, the lock screen or a headset after a jump while
+    paused is skipped once it plays, unmarked meanwhile, and each sentence skipped over then can
+    start for a moment as it's passed.
 - **The small things from 0.39.0's and 0.39.1's reviews.** Convert to CBZ and Clean up read a comic
   over 100 MB whose pictures aren't stored in their pages' order two or three times through. And
   Pause and Cancel on a server that has stopped answering are tried by unit tests only, as the
