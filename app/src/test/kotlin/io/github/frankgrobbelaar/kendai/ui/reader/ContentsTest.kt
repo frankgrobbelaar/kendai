@@ -352,6 +352,25 @@ class ContentsTest {
     }
 
     @Test
+    fun `a file's first screen reaches as far as the last screen did that didn't reach its file's end`() {
+        val gauge = WhereaboutsGauge(now = { 0L }, keep = {}) {}
+        val short = TextOnScreen(2, first = 0, letters = 40, emptyMap(), end = 40)
+
+        // Before the page has said, about as far as a phone's.
+        assertEquals(800, gauge.firstScreen)
+        // A file's first screen, to its end, and another, as far as it holds.
+        gauge.shown(TextOnScreen(0, first = 0, letters = 5_000, emptyMap(), end = 3_000))
+        assertEquals(3_000, gauge.firstScreen)
+        gauge.shown(TextOnScreen(1, first = 1_000, letters = 5_000, emptyMap(), end = 2_500))
+        assertEquals(1_500, gauge.firstScreen)
+        // A chapter's short last screen, and a file shorter than a screen, say nothing of it.
+        gauge.shown(TextOnScreen(1, first = 4_900, letters = 5_000, emptyMap(), end = 5_000))
+        gauge.shown(short)
+        assertEquals(1_500, gauge.firstScreen)
+        assertNull(firstScreenBy(short))
+    }
+
+    @Test
     fun `until the page says where a screen it moved to is, it's that far through the file's text`() {
         val gauge = WhereaboutsGauge(now = { 0L }, keep = {}) {}
         fun at(progression: Double) =

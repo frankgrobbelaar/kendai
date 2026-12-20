@@ -15,7 +15,7 @@ import org.readium.r2.shared.publication.Publication
 internal class MarkChapters(
     private val publication: Publication,
     private val contents: List<ContentsItem>,
-    private val firstScreen: Int = FIRST_SCREEN_LETTERS,
+    private val firstScreen: Int,
 ) {
     private val inside = placesInside(contents)
     private val texts = mutableMapOf<Int, ChapterText?>()
@@ -85,40 +85,32 @@ internal fun wordsIn(
     )
 
 /**
- * How far a file's first screen reaches, in letters, by the screen [shown] as the page last said
- * it: to its end, if it's a file's first; else as far as it holds, as screens hold about as many;
- * or about as far as a phone's, before the page has said.
+ * How far a file's first screen reaches, in letters, by the screen [shown] as the page said it: to
+ * its end, if it's a file's first; else as far as it holds, as screens hold about as many. Null for
+ * a screen that reaches its file's end, as a short file's, or a chapter's last, can hold less than
+ * a screen's worth.
  */
-internal fun firstScreenBy(shown: TextOnScreen?): Int =
-    when {
-        shown == null -> FIRST_SCREEN_LETTERS
-        shown.first == 0 -> shown.end
-        else -> shown.end - shown.first
-    }.takeIf { it > 0 } ?: FIRST_SCREEN_LETTERS
+internal fun firstScreenBy(shown: TextOnScreen): Int? {
+    val reach = if (shown.first == 0) shown.end else shown.end - shown.first
+    return reach.takeIf { it > 0 && shown.end < shown.letters }
+}
 
 /**
  * The chapter of the book's [contents] that words selected on the screen in [resource] are in, as
  * the Highlights tab will name it: by the [letters] of the file's text they take, where the page's
- * [text] places the contents' lines, if both are known; else [bars], the chapter the bars name, if
- * the screen is in the file; else the file's first.
+ * text, as the [gauge] last has it, places the contents' lines, if both are known; else [bars], the
+ * chapter the bars name, if the screen is in the file; else the file's first.
  */
 internal fun chapterOfSelected(
     resource: Int,
     contents: List<ContentsItem>,
     letters: IntRange?,
-    text: TextOnScreen?,
+    gauge: WhereaboutsGauge,
     bars: String?,
 ): String? {
-    val screen = text?.takeIf { it.resource == resource }
+    val screen = gauge.text?.takeIf { it.resource == resource }
     val words = letters?.let {
-        screen?.let { wordsIn(resource, letters, it.letters, it.places, firstScreenBy(it)) }
+        screen?.let { wordsIn(resource, letters, it.letters, it.places, gauge.firstScreen) }
     }
     return words?.let { chapterAt(resource, contents, it) } ?: bars ?: chapterAt(resource, contents)
 }
-
-/**
- * About as many letters as a phone's screen shows at the size books open at, a little fewer, so
- * words before a chapter's heading that a screen can't show with it stay in the chapter before: how
- * far a file's first screen is taken to reach until the page says how far one does.
- */
-private const val FIRST_SCREEN_LETTERS = 800

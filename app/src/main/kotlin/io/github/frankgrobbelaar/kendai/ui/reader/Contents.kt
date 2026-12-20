@@ -210,7 +210,8 @@ data class TextOnScreen(
  * they turn pages ([on]), and learned into the pace kept by [keep], as [learning] makes it from the
  * one kept, which readers open at once each learn into, and which it follows ([paceKept]); and
  * where the screen is in its chapter's text, as the page last said it ([shown]), after which
- * [onShown] tells where the reader is again.
+ * [onShown] tells where the reader is again, and how far a file's first screen is taken to reach
+ * ([firstScreen]).
  */
 class WhereaboutsGauge(
     now: () -> Long,
@@ -221,6 +222,14 @@ class WhereaboutsGauge(
     private val timer = PageTimer(now)
     /** Where the screen is in its chapter's text, as the page last said it. */
     var text: TextOnScreen? = null
+        private set
+
+    /**
+     * How far a file's first screen reaches, in letters, as the last screen the page said that
+     * didn't reach its file's end held ([firstScreenBy]); or about as far as a phone's, before one
+     * has.
+     */
+    var firstScreen = FIRST_SCREEN_LETTERS
         private set
 
     /** How many times the voice had been skipped as the reader last came to a page. */
@@ -250,6 +259,7 @@ class WhereaboutsGauge(
     /** The page says where its screen is in its chapter's [text]. */
     fun shown(text: TextOnScreen) {
         this.text = text
+        firstScreenBy(text)?.let { firstScreen = it }
         onShown()
     }
 
@@ -271,6 +281,13 @@ class WhereaboutsGauge(
             text = text?.movedTo(location),
         )
 }
+
+/**
+ * About as many letters as a phone's screen shows at the size books open at, a little fewer, so
+ * words before a chapter's heading that a screen can't show with it stay in the chapter before: how
+ * far a file's first screen is taken to reach until the page says how far one does.
+ */
+private const val FIRST_SCREEN_LETTERS = 800
 
 /**
  * The text on the screen at [location]: this, if the page said it of that screen; else, as the page
