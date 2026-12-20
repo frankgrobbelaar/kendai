@@ -179,9 +179,9 @@ internal constructor(
 
         /**
          * Where what's made of [source] is kept beside [to], in the job's folder, for a paused job
-         * to carry on from: in a folder named by its fingerprint, so a book changed since, as a
-         * server's fetched again may be, isn't made of pages of both, and what was made of it
-         * before goes.
+         * to carry on from: in a folder named by its fingerprint, so pages made of another version
+         * of the book are never carried on with, and go. A job doesn't clean up a book changed
+         * since its pages were chosen, on the phone or on its server: it stops, saying so.
          */
         fun keptFor(source: File, to: File): File {
             val made = File(to.parentFile, MADE)

@@ -9,6 +9,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.File
 import java.io.IOException
 
@@ -31,8 +32,8 @@ internal class ServerCopies(
      * meanwhile, so the cache can't drop it. One that isn't the book the library knew is done as it
      * is now, its own fingerprint handed on, unless the job was [chosen] for the book as it was, as
      * Clean up's pages and Convert to UTF-8's encoding are: that fails, with
-     * [ConvertFailure.Changed]. A book that can't be fetched fails with a [ConvertException],
-     * saying why.
+     * [ConvertFailure.Changed], as a book on the phone changed in place since does. A book that
+     * can't be fetched fails with a [ConvertException], saying why.
      */
     suspend fun <T> onDevice(
         book: JobBook,
@@ -41,7 +42,7 @@ internal class ServerCopies(
         fetching: (Float) -> Unit,
         block: suspend (file: File, fingerprint: String) -> T,
     ): T {
-        val serverId = serverIdOf(book.path) ?: return block(File(book.path), book.fingerprint)
+        val serverId = serverIdOf(book.path) ?: return onPhone(book, chosen, block)
         val copy = copyOf(book, partial, fetching)
         if (copy.fingerprint != book.fingerprint) {
             onChanged(serverId)
@@ -51,6 +52,23 @@ internal class ServerCopies(
             }
         }
         return copy.use { block(it.file, it.fingerprint) }
+    }
+
+    /**
+     * Does [block] with [book]'s own file on the phone, unless the job was [chosen] for the book as
+     * it was and it's been changed in place since, by another app, a sync or a Clean up saved in
+     * its place: that fails, with [ConvertFailure.Changed]. One that's gone says so as it's opened.
+     */
+    private suspend fun <T> onPhone(
+        book: JobBook,
+        chosen: Boolean,
+        block: suspend (file: File, fingerprint: String) -> T,
+    ): T {
+        val file = File(book.path)
+        if (chosen && file.isFile && Fingerprint.of(file) != book.fingerprint) {
+            throw ConvertException(ConvertFailure.Changed)
+        }
+        return block(file, book.fingerprint)
     }
 
     /**

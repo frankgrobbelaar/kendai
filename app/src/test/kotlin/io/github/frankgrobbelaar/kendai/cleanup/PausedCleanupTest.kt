@@ -95,27 +95,27 @@ class PausedCleanupTest {
         }
 
     @Test
-    fun `a book changed while its clean-up is paused is made again from its first page`() =
-        runTest {
-            val cleanup = Cleanup(Fixes(split = true), List(3) { PlannedPage(it) })
-            val source = File(folder.root, "scans.pdf").apply { writeText("Scans, as they were") }
-            val to = File(folder.newFolder(), "clean.pdf")
-            paused(2) { progress ->
-                BookCleaner(open = { _, _, _ -> scans() })
-                    .clean(source, BookFormat.Pdf, cleanup, to, progress)
-            }
-            source.writeText("Scans, as they are now")
-
-            val pages = scans()
-            BookCleaner(open = { _, _, _ -> pages }).clean(source, BookFormat.Pdf, cleanup, to) {}
-
-            // The first page, made of the book as it was before the pause, is made again.
-            assertTrue(0 in pages.drawn)
-            assertEquals(
-                listOf(Fingerprint.of(source)),
-                File(to.parentFile, "made").list()?.toList(),
-            )
+    fun `pages made of another version of a book aren't carried on with`() = runTest {
+        val cleanup = Cleanup(Fixes(split = true), List(3) { PlannedPage(it) })
+        val source = File(folder.root, "scans.pdf").apply { writeText("Scans, as they were") }
+        val to = File(folder.newFolder(), "clean.pdf")
+        paused(2) { progress ->
+            BookCleaner(open = { _, _, _ -> scans() })
+                .clean(source, BookFormat.Pdf, cleanup, to, progress)
         }
+        source.writeText("Scans, as they are now")
+
+        val pages = scans()
+        BookCleaner(open = { _, _, _ -> pages }).clean(source, BookFormat.Pdf, cleanup, to) {}
+
+        // A job stops for a book changed since its pages were chosen; were one cleaned up,
+        // the first page, made of the book as it was before the pause, would be made again.
+        assertTrue(0 in pages.drawn)
+        assertEquals(
+            listOf(Fingerprint.of(source)),
+            File(to.parentFile, "made").list()?.toList(),
+        )
+    }
 
     @Test
     fun `a paused comic carries on from the page it reached, its own pictures read again`() =

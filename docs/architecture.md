@@ -2213,7 +2213,9 @@ moving and copying books' files run as jobs.
   from it is kept offline too, and saving it in its place finds the original changed. Clean up and Convert to UTF-8 aren't done on a
   book changed since: what was chosen for it, its pages or its encoding, was chosen for the book as
   their screens found it, which the job's book's fingerprint is, so the job stops, saying the file
-  changed since the job was added (`ConvertFailure.Changed`), and the library looks again.
+  changed since the job was added (`ConvertFailure.Changed`), and the library looks again. So it
+  does for a book on the phone changed in place before its job runs, or while it's paused, by
+  another app, a sync or another Clean up saved in its place.
   A book that can't be fetched fails, saying why: gone, no room on the phone, or its server out of
   reach or turning kendai away ("Couldn't get it from its server", `ConvertFailure.NotFetched`).
 - **Cleaning up** is a job for one book (`Job.cleanup`: the fixes, the pages in their
@@ -3197,9 +3199,9 @@ asks for a language, and fixing details.
     reached: each page drawn again is kept in the job's folder as soon as it's made (`MadePages`),
     its pieces' pictures as the PDF or the CBZ keeps them, each after what's said of it as JSON, the
     text read on it among that, so the pages before it are neither drawn nor read again. They're
-    kept under the fingerprint of the book they were made of (`made/<fingerprint>/pages`), so a book
-    on the phone changed while its job was paused, which the job goes on with, isn't made of pages
-    of both: what was made of another goes. A comic's own picture, kept as it is, is read from the
+    kept under the fingerprint of the book they were made of (`made/<fingerprint>/pages`), so pages
+    made of another version of the book are never carried on with: they go. A job doesn't clean up
+    a book changed since its pages were chosen, on the phone or on its server, but stops. A comic's own picture, kept as it is, is read from the
     comic again rather than kept twice. Each page's file is written as a part and renamed, and ends
     with a mark, so one a device's crash left cut short or as zeros is made again. A PDF whose pages
     are kept as they are is rearranged from its first page again, which is quick, but the text

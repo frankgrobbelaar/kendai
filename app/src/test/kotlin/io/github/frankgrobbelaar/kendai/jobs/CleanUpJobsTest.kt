@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
+import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
@@ -63,6 +64,7 @@ class CleanUpJobsTest {
             moves += move
             replaced += saved.replaced
         },
+        cleaner: Cleaner = this@CleanUpJobsTest.cleaner,
     ): Jobs {
         val io = StandardTestDispatcher(testScheduler)
         val locations =
@@ -178,17 +180,43 @@ class CleanUpJobsTest {
 
     @Test
     fun `a job whose book changed meanwhile waits to be saved by hand`() = runTest {
-        val jobs = jobs()
+        // Changed as the job finishes, once it's found the book the one it was chosen for.
+        val changing = Cleaner { source, _, _, to, _ ->
+            to.writeText("Details of ${source.name}")
+            source.writeText("Emma, changed")
+            emptyList()
+        }
+        val jobs = jobs(cleaner = changing)
         val emma = book("Emma.epub")
         val cleanup = Cleanup(Fixes.none, emptyList(), details = NewDetails(title = "Emma"))
         val id = jobs.cleanUp(emma, cleanup, BookFormat.Epub, replaces = true)
-        File(emma.path).writeText("Emma, changed")
         advanceUntilIdle()
 
         assertEquals(Job.Status.Ready, jobs.all.value.single { it.id == id }.status)
         assertEquals("Emma, changed", File(emma.path).readText())
         assertEquals(emptyList<PlaceMove?>(), moves)
     }
+
+    @Test
+    fun `a book on the phone changed in place since its job was chosen stops it, saying so`() =
+        runTest {
+            val jobs = jobs()
+            val scan = book("Scan.pdf")
+            val guide = book("Walkthrough.txt")
+            val pages = Cleanup(Fixes.none, listOf(PlannedPage(1), PlannedPage(0)))
+            val cleaned = jobs.cleanUp(scan, pages, BookFormat.Pdf)
+            val converted = jobs.convertGuide(guide, TextEncoding.ShiftJis)
+            // As another app or a sync could, before the jobs run.
+            File(scan.path).writeText("Scan, with a page fewer")
+            File(guide.path).writeText("Walkthrough, in another encoding")
+            advanceUntilIdle()
+
+            for ((id, book) in listOf(cleaned to scan, converted to guide)) {
+                val job = jobs.all.value.single { it.id == id }
+                assertEquals(Job.Status.Stopped, job.status)
+                assertEquals(mapOf(book.path to ConvertFailure.Changed), job.failures)
+            }
+        }
 
     @Test
     fun `a job that replaces a book open in the reader waits until it's closed`() = runTest {

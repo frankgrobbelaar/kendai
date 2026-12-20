@@ -23,6 +23,7 @@ import io.github.frankgrobbelaar.kendai.jobs.Progress
 import io.github.frankgrobbelaar.kendai.jobs.SaveFailure
 import io.github.frankgrobbelaar.kendai.jobs.Shelf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobPassword
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobSection
 import io.github.frankgrobbelaar.kendai.ui.jobs.JobWords
@@ -80,7 +81,7 @@ class JobsViewModelTest {
 
     private fun book(name: String, text: String = name): JobBook {
         val file = File(books, name).apply { writeText(text) }
-        return JobBook(file.path, name.substringBeforeLast('.'), "fingerprint-$name")
+        return JobBook(file.path, name.substringBeforeLast('.'), Fingerprint.of(file))
     }
 
     private fun jobs(
