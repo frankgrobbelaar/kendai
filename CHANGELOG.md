@@ -51,6 +51,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Details shows how many pages a PDF or a comic has before it's ever opened, counted from its file,
   and a PDF's description, from its subject. On a server, only a CBZ's pages are counted, as the
   rest would be downloaded each time.
+- A comic's page or a folder whose name starts with a mark that shows nothing, as a direction mark,
+  now sorts among the rest by its name, rather than after them.
 - Choose folders asks a server no more than four things at once, the folder opened too, where it
   could ask six as one folder was opened while another's were still being counted.
 - A folder added to the library inside one left out of another folder of it now shows its books

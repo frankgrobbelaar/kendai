@@ -1197,7 +1197,10 @@ second `FetchedBooks`), until the user frees its room.
   `alphabetical()` compares names without the characters that show nothing but format the rest
   (`Character.FORMAT`), as the direction mark or byte-order mark some books' details start with:
   collated as nothing, one put a title numbered after it before every other. `NaturalOrder`, for a
-  comic's pages and the names of folders and groups, keeps nothing, so it's shared: it reads two
+  comic's pages and the names of folders and groups, keeps nothing, so it's shared. It compares
+  names without the characters that show nothing (`Character.FORMAT`), as `alphabetical()` does, so
+  a page or folder named with a direction mark first goes among the rest, not after the letters,
+  names alike without them going by them as they're written, so each has one place; and it reads two
   names side by side, a run of digits or of anything else at a time, only as far as the first runs
   that differ, where cutting each up whole by a regular expression at every compare took most of a
   sort's time. A number goes by its value, whichever script its digits are in, and where "0" to "9"

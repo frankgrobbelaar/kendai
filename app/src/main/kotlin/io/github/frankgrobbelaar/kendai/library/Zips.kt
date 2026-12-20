@@ -150,22 +150,31 @@ private const val CHUNK = 64 * 1024
  * names are read side by side, a run of digits or of anything else at a time, and only as far as
  * the first runs that differ, as a sort compares each name many times: cutting each up whole by a
  * regular expression at every compare took most of a sort's time. It keeps nothing, so it can be
- * shared.
+ * shared. Names are compared without the characters that show nothing but format the rest
+ * ([Character.FORMAT]), as titles are ([alphabetical]), so one starting with a direction mark goes
+ * among the rest, not after the letters; names alike without them go by them.
  */
 internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
+    if (a == b) return@Comparator 0
+    val order = naturalOrderOf(unformatted(a), unformatted(b))
+    if (order != 0) order else naturalOrderOf(a, b)
+}
+
+/** Names in [NaturalOrder], as they're written. */
+private fun naturalOrderOf(a: String, b: String): Int {
     var i = 0
     var j = 0
     while (i < a.length && j < b.length) {
         val x = a.substring(i, runEnd(a, i))
         val y = b.substring(j, runEnd(b, j))
         val order = compareRuns(x, y)
-        if (order != 0) return@Comparator order
+        if (order != 0) return order
         i += x.length
         j += y.length
     }
     // Alike as far as one goes: the one with fewer runs comes first.
     val runs = runsFrom(a, i) - runsFrom(b, j)
-    when {
+    return when {
         runs != 0 -> runs
         a.length != b.length -> a.length - b.length
         else -> a.compareTo(b)
@@ -320,13 +329,26 @@ private class Alphabetical(private val collator: Collator) : Comparator<String> 
         zero.compareTo(other.letters).takeIf { it != 0 } ?: -1
 }
 
-/** [text] without the characters that show nothing but format the rest ([Character.FORMAT]). */
-private fun unformatted(text: String): String =
-    buildString(text.length) {
-        var at = 0
+/**
+ * [text] without the characters that show nothing but format the rest ([Character.FORMAT]): [text]
+ * itself, as most names are, if it has none.
+ */
+private fun unformatted(text: String): String {
+    var at = 0
+    while (at < text.length) {
+        val c = text.codePointAt(at)
+        if (isFormat(c)) break
+        at += Character.charCount(c)
+    }
+    if (at == text.length) return text
+    return buildString(text.length) {
+        append(text, 0, at)
         while (at < text.length) {
             val c = text.codePointAt(at)
-            if (Character.getType(c).toByte() != Character.FORMAT) appendCodePoint(c)
+            if (!isFormat(c)) appendCodePoint(c)
             at += Character.charCount(c)
         }
     }
+}
+
+private fun isFormat(c: Int) = Character.getType(c).toByte() == Character.FORMAT

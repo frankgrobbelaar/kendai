@@ -89,6 +89,9 @@ class NaturalOrderTest {
             "Z",
             "\u00e4",
             "\u2462",
+            "\u200Fpage2.jpg",
+            "\u200E10",
+            "\u200E",
         )
 
     @Test
@@ -113,6 +116,38 @@ class NaturalOrderTest {
         assertEquals(
             listOf("page1.jpg", "page01a.jpg", "page1b.jpg", "Page2.jpg", "page10.jpg"),
             sorted,
+        )
+    }
+
+    @Test
+    fun `marks that show nothing are left out, as a direction mark a name starts with`() {
+        val sorted =
+            listOf(
+                    "page10.jpg",
+                    "\u200Fpage2.jpg",
+                    "page1.jpg",
+                    "Drama",
+                    "\u200EComics",
+                    "Anthologies",
+                )
+                .sortedWith(NaturalOrder)
+
+        assertEquals(
+            listOf(
+                "Anthologies",
+                "\u200EComics",
+                "Drama",
+                "page1.jpg",
+                "\u200Fpage2.jpg",
+                "page10.jpg",
+            ),
+            sorted,
+        )
+        // Names alike without them still have one place each.
+        assertTrue(NaturalOrder.compare("\u200Fpage2.jpg", "page2.jpg") != 0)
+        assertEquals(
+            -NaturalOrder.compare("page2.jpg", "\u200Fpage2.jpg").sign,
+            NaturalOrder.compare("\u200Fpage2.jpg", "page2.jpg").sign,
         )
     }
 
