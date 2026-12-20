@@ -350,10 +350,9 @@ Tablets and e-ink come in slices, each released on its own:
   three seconds of the book opening, or the phone turning, counts as where it's laid out, so if it's
   the only one, it isn't kept, and an offer can still come after it; a layout slower than that, as a
   long chapter's in e-ink, counts as reading on.
-- **Banners in a guide drawn in other letters:** those whose strokes are stems of one capital, as
-  `HH`, bars of one letter in both cases, or 8s with tildes, aren't read aloud, but the serifs over
-  and under some letters still are, as Georgia11's `7MMF'` and `.JMML.`: they look like codes.
-  Polish, if real guides need it.
+- **Banners in a guide, as decided:** the serifs some fonts draw over and under their letters, as
+  Georgia11's `7MMF'` and `.JMML.`, are read aloud with a guide, as they look like codes, and a code
+  lost is worse than a banner read aloud. Decided on 2026-12-20.
 - **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which won't
   pick the Download folder itself or the top of the storage. Iteration 8 built a folder chooser for
   servers, but it's a server's throughout: it takes a server's id, name and top folder, says a
@@ -457,8 +456,9 @@ Tablets and e-ink come in slices, each released on its own:
     Large.
   - There's no full refresh: the E-ink reader board's "full refresh every 6 pages" needs a setting,
     whose place and choices aren't on the boards. A design.
-  - A question's window, made still in e-ink, stays still if e-ink is turned off while it's open
-    (`StillWindow`); moot while the switch is only in Settings.
+- **E-ink, as decided:** a question's window, made still in e-ink, would stay still if e-ink were
+  turned off while it's open (`StillWindow`), but e-ink is switched only in Settings, which can't
+  be done while a question's window is open. Decided on 2026-12-20.
 - **Fixed-layout EPUBs, as decided:** zooming in, by pinching, is Readium's and isn't kept with the
   place, as Readium's fixed-layout view says nothing of how far it's zoomed in, or where, for kendai
   to keep; and a page a book marks as reflowed among fixed ones, or fixed among reflowed ones, is
