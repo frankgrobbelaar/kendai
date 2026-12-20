@@ -457,9 +457,6 @@ Tablets and e-ink come in slices, each released on its own:
     Large.
   - There's no full refresh: the E-ink reader board's "full refresh every 6 pages" needs a setting,
     whose place and choices aren't on the boards. A design.
-  - A swipe slides a reflowed book's page across, as Readium 3.4.0's pager follows the finger,
-    though taps and the keys turn at once; a fixed-layout book's turns at once.
-  - Under predictive back, a sheet's rule stays put while the sheet shrinks.
   - A question's window, made still in e-ink, stays still if e-ink is turned off while it's open
     (`StillWindow`); moot while the switch is only in Settings.
 - **Fixed-layout EPUBs, as decided:** zooming in, by pinching, is Readium's and isn't kept with the

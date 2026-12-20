@@ -2,6 +2,8 @@ package io.github.frankgrobbelaar.kendai.ui.kit
 
 import android.graphics.Bitmap
 import android.view.WindowManager
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,6 +92,50 @@ class SheetTest {
     }
 
     @Test
+    fun `in e-ink, Back closes a sheet at once, as its gesture goes, without shrinking it`() {
+        var closed = false
+        compose.setContent {
+            KendaiTheme(darkTheme = false, eink = true) {
+                KendaiSheet(onDismiss = { closed = true }) { Text(WORDS, Modifier.height(200.dp)) }
+            }
+        }
+        val before = drawn()
+        val back = (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher
+
+        compose.runOnUiThread {
+            back.dispatchOnBackStarted(gesture(0f))
+            back.dispatchOnBackProgressed(gesture(HALFWAY))
+        }
+        assertTrue(drawn().sameAs(before))
+        compose.runOnUiThread { back.onBackPressed() }
+
+        assertTrue(closed)
+    }
+
+    @Test
+    fun `out of e-ink, a sheet shrinks as Back's gesture goes, as Material's does`() {
+        show(eink = false)
+        val before = drawn()
+        val back = (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher
+
+        compose.runOnUiThread {
+            back.dispatchOnBackStarted(gesture(0f))
+            back.dispatchOnBackProgressed(gesture(HALFWAY))
+        }
+
+        assertFalse(drawn().sameAs(before))
+    }
+
+    /** Back's gesture [progress] of the way, from the screen's left edge. */
+    private fun gesture(progress: Float) =
+        BackEventCompat(
+            touchX = 0f,
+            touchY = 900f,
+            progress = progress,
+            swipeEdge = BackEventCompat.EDGE_LEFT,
+        )
+
+    @Test
     fun `out of e-ink, a sheet dims the page above it`() {
         show(eink = false)
         val window = drawn()
@@ -135,6 +182,9 @@ class SheetTest {
 
         /** Past the 2 dp rule, in pixels at xxhdpi's 3 to the dp. */
         const val RULE_AND_MORE = 9
+
+        /** Halfway through Back's gesture, where Material's sheet would have shrunk. */
+        const val HALFWAY = 0.5f
         val CLEAR = Color.Transparent.toArgb()
         val BLACK = Color.Black.toArgb()
         val WHITE = Color.White.toArgb()

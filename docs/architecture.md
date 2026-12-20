@@ -3353,8 +3353,11 @@ UTF-8.
   is where it's going at once, the theme's motion scheme being all snaps (`StillMotion`). A sheet
   leaves the page above it as it is, rather than dimming it in a grey that ghosts, and has a 2 dp
   black rule round it, as the E-ink reader board's card has, drawn where the sheet is as it's
-  dragged (`KendaiSheet`). A question's window neither dims the page nor fades, and has the rule too
-  (`KendaiDialog`, `StillWindow`). Pull to refresh shows a still ring where Material's would spin,
+  dragged (`KendaiSheet`). Back closes it at once, rather than shrinking it with the predictive
+  gesture, which would ghost and leave the rule where the sheet was, as Material draws the shrink
+  inside what kendai's rule is drawn round. A question's window neither dims the page nor fades,
+  and has the rule too (`KendaiDialog`, `StillWindow`). Pull to refresh shows a still ring where
+  Material's would spin,
   once pulled far enough and while kendai looks (`PullIndicator`). Icons are drawn in 2 dp lines
   rather than 1.6, each kept drawn both ways (`KendaiIcons`). A PDF's page thumbnails are edged in
   black rather than shadowed. A button that can't be used yet is ink on paper inside a dotted rule,
@@ -3370,9 +3373,9 @@ UTF-8.
   settings as seen (`TapZones`), and each reader's route holds two state holders: its reader's view
   model, and `TapZonesViewModel`, which says only whether the zones show. E-ink mode is switched on
   for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn
-  buttons arrive as page and volume key events. The library's lists still scroll, there's no full
-  refresh yet, and a swipe still slides a reflowed book's page across, as Readium's pager follows
-  the finger, though a fixed-layout book's turns at once; see the plan's Left for later.
+  buttons arrive as page and volume key events. A swipe turns a book's page at once, reflowed or
+  fixed (`swipesTurnAtOnce`), rather than Readium's pager following the finger. The library's lists
+  still scroll, and there's no full refresh yet; see the plan's Left for later.
 
 ## Accessibility
 

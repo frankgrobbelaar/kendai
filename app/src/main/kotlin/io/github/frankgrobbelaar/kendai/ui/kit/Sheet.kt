@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.kit
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,6 +11,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
@@ -32,7 +34,9 @@ import kotlin.math.roundToInt
  * A sheet that rises for choices about the screen under it, as the design's sheets do: on the sheet
  * colour, 16 dp corners at the top, and a short handle. In e-ink it's there at once, as e-ink's
  * theme stills Material's motion, and the page around it isn't dimmed in grey, which would ghost: a
- * rule edges it instead, as the E-ink boards edge what's over the page.
+ * rule edges it instead, as the E-ink boards edge what's over the page. Back closes it at once
+ * there too, rather than shrinking it as the gesture goes, which would ghost as well, and leave the
+ * rule where the sheet was.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +63,7 @@ fun KendaiSheet(
         shape = WashiCorners.Sheet,
         containerColor = colors.surfaceContainer,
         scrimColor = if (eink) Color.Transparent else BottomSheetDefaults.ScrimColor,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !eink),
         dragHandle = {
             Box(
                 Modifier.padding(top = 10.dp)
@@ -66,7 +71,10 @@ fun KendaiSheet(
                     .background(colors.outlineVariant, RoundedCornerShape(2.dp))
             )
         },
-        content = content,
+        content = {
+            if (eink) BackHandler(onBack = onDismiss)
+            content()
+        },
     )
 }
 

@@ -1150,7 +1150,8 @@ internal suspend fun OverflowController.turn(turn: PageTurn) =
  * The reader's own touches on the page. As a finger touches down, before what's under it takes the
  * touch, the [keeper] lets go of the place it keeps; and once every finger is up, a page of
  * [turned] pages is settled on a [screen], should Readium have left it between two
- * ([PageSettling]), as scrolling text rests anywhere, till the next touch ([PageSettler]).
+ * ([PageSettling]), as scrolling text rests anywhere, till the next touch ([PageSettler]). In
+ * [eink], a swipe across turned pages turns them at once ([einkSwipes]).
  */
 private fun Modifier.ownTouches(
     keeper: PlaceKeeper?,
@@ -1159,21 +1160,31 @@ private fun Modifier.ownTouches(
     screen: View,
 ): Modifier =
     pointerInput(keeper, turned, eink, screen) {
-        coroutineScope {
-            val settler = PageSettler(this) { PageSettling.settle(screen, eink) }
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                settler.touched()
-                keeper?.letGo()
-                if (turned) {
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                    } while (event.changes.any { it.pressed })
-                    settler.lifted()
+            coroutineScope {
+                val settler = PageSettler(this) { PageSettling.settle(screen, eink) }
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    settler.touched()
+                    keeper?.letGo()
+                    if (turned) {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                        settler.lifted()
+                    }
                 }
             }
         }
-    }
+        .einkSwipes(eink && turned, keeper)
+
+/**
+ * In [eink], where pages don't slide, a swipe across turned pages turns them at once, as the
+ * [keeper] turns them, rather than Readium's pager dragging them across ([swipesTurnAtOnce]). A
+ * reflowed page doesn't zoom, so has nowhere to pan.
+ */
+private fun Modifier.einkSwipes(eink: Boolean, keeper: PlaceKeeper?): Modifier =
+    if (eink) swipesTurnAtOnce(keeper, canPan = { false }) { way -> keeper?.move { turn(way) } }
+    else this
 
 /**
  * How long a picture of the page may stand in for it while it's laid out again at another size, at
