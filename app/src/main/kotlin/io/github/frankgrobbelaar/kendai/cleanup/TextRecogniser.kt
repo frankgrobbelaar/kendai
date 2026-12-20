@@ -3,6 +3,7 @@ package io.github.frankgrobbelaar.kendai.cleanup
 import java.io.Closeable
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.sqrt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -33,18 +34,23 @@ interface TextRecogniser : Closeable {
 
 /**
  * The lines [engine] reads on [page], drawn at [dpi], telling [progress] how far it's got: a page
- * under 200 dpi is read scaled up to 300, as Tesseract reads small letters better so, and its
- * words' boxes are then scaled back to the page's pixels.
+ * under 200 dpi is read scaled up to 300, as Tesseract reads small letters better so, but to no
+ * more than [mostPixels], as many as a page is drawn with, so a big page, drawn under 200 dpi to
+ * fit them, isn't drawn again bigger, and one that can be scaled up only a little is read as it is;
+ * the words' boxes are then scaled back to the page's pixels.
  */
 internal suspend fun readText(
     engine: TextRecogniser,
     page: Plane,
     dpi: Float,
+    mostPixels: Int,
     progress: (Float) -> Unit,
 ): List<TextLine> {
-    if (dpi >= LEAST_READ_DPI) return engine.read(page, dpi, progress)
-    val factor = READ_DPI / dpi
-    val lines = engine.read(page.scaled(factor), READ_DPI, progress)
+    val fits = sqrt(mostPixels / (page.width.toDouble() * page.height)).toFloat()
+    val readDpi = minOf(READ_DPI, dpi * fits)
+    val factor = readDpi / dpi
+    if (dpi >= LEAST_READ_DPI || factor < LEAST_SCALE) return engine.read(page, dpi, progress)
+    val lines = engine.read(page.scaled(factor), readDpi, progress)
     return lines.map { line ->
         TextLine(line.words.map { it.copy(box = it.box.scaledBack(factor, page.whole)) })
     }
@@ -64,3 +70,6 @@ private const val READ_DPI = 300f
 
 /** The least resolution a page's text is read at as it is. */
 private const val LEAST_READ_DPI = 200f
+
+/** The least a page is scaled up by to read its text: any less isn't worth a copy of it. */
+private const val LEAST_SCALE = 1.1f

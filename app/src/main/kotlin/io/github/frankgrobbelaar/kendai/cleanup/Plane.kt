@@ -11,9 +11,13 @@ import kotlin.math.sin
  * One channel of a page's picture: [width] by [height] levels, row by row, each from 0 for black to
  * 255 for white. A grey page has one; a colour page has three, red, green and blue.
  */
-class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(width * height)) {
+class Plane(
+    val width: Int,
+    val height: Int,
+    val levels: ByteArray = ByteArray(levelsOf(width, height)),
+) {
     init {
-        require(width > 0 && height > 0 && levels.size == width * height) {
+        require(levels.size == levelsOf(width, height)) {
             "A plane of $width × $height with ${levels.size} levels"
         }
     }
@@ -271,3 +275,13 @@ private const val SIGMAS = 3
 private const val HALF = 0.5
 private const val WEIGHT_BITS = 12
 private const val HALF_WEIGHT = 1 shl (WEIGHT_BITS - 1)
+
+/**
+ * How many levels a plane [width] by [height] has, counted so a big one doesn't wrap round: one
+ * that has none, or more than an array holds, can't be made.
+ */
+private fun levelsOf(width: Int, height: Int): Int {
+    val levels = width.toLong() * height
+    require(width > 0 && height > 0 && levels <= Int.MAX_VALUE) { "A plane of $width × $height" }
+    return levels.toInt()
+}

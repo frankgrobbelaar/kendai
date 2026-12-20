@@ -395,6 +395,11 @@ Tablets and e-ink come in slices, each released on its own:
     counts as art, so the crop keeps that edge; with Whiten on, it's paper, and cut. Polish, if
     it's seen.
 - **Clean up, from Recognise text:**
+  - A page drawn under 200 dpi is read scaled up to 300 only as far as the pixels a page is drawn
+    with, as decided on 2026-12-20, as 300 dpi would take 35 million pixels for an A2 page and 139
+    million for A0, twice over in memory: so a page bigger than A4, drawn under 200 dpi to fit
+    them, is read as it's drawn, an A1 map at about 108 dpi, where its small letters read less
+    well. Reading such a page in strips at 300 dpi would read them better. Polish.
   - Vertical Japanese and Chinese aren't offered: tessdata_fast's vertical models aren't among the
     25, and the layer lays words along level lines. Left as it is, as decided on 2026-12-20, as it
     can't be checked without Tesseract's Chinese and Japanese data on a device.

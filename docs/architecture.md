@@ -3244,8 +3244,11 @@ asks for a language, and fixing details.
     they are, so their words aren't read as its own, and a page's two halves are read once. Each is
     read at the resolution it's drawn at: a page drawn again at its scan's own, 150 to 400 dpi, or
     no more than 300 with Shrink, as Tesseract reads 400 dpi as well as 300, if a little slower.
-    One under 200 dpi is read scaled up to 300, as Tesseract reads small letters better so, its
-    words' boxes then scaled back to the page's pixels (`readText`).
+    One under 200 dpi is read scaled up to 300, as Tesseract reads small letters better so, but to
+    no more pixels than a page is drawn with, so a page bigger than A4, drawn under 200 dpi to fit
+    them, isn't drawn again at 300, which for A1 would be 70 million pixels, a byte each in kendai's
+    memory and again in Tesseract's; one that would be scaled up by less than a tenth is read as it
+    is. The words' boxes are then scaled back to the page's pixels (`readText`).
     Reading takes most of a job's time, so the job says which page it's reading, "Recognising text ·
     page 32 of 64 · 3 min left", from the moment it starts on one. It counts the book's own pages,
     64 being how many the file has, known as the job starts, whichever are planned, and a page split

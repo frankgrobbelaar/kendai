@@ -4,12 +4,23 @@ import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaneTest {
     /** A 3 by 2 plane: 1 2 3 above 4 5 6. */
     private fun small() = Plane(3, 2, byteArrayOf(1, 2, 3, 4, 5, 6))
+
+    @Test
+    fun `a plane with no levels, or more than an array holds, can't be made`() {
+        // 100,000 by 100,000 levels, which counted in an Int wrap round to 1,410,065,408.
+        for ((width, height) in listOf(100_000 to 100_000, 0 to 10)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                Plane(width, height).levels.fill(0)
+            }
+        }
+    }
 
     @Test
     fun `a quarter turn clockwise puts the left column along the top`() {
