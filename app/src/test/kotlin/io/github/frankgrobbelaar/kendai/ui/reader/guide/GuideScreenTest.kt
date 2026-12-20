@@ -369,6 +369,29 @@ class GuideScreenTest : GuideScreenTesting() {
         assertTrue(wide.fetchSemanticsNode().positionInRoot.x < left - SHORT_SWIPE)
     }
 
+    @Test
+    fun `a line whose first strong letter runs right to left is set against the guide's right edge`() {
+        open(RIGHT_TO_LEFT_GUIDE)
+        val full = across(FULL_LINE)
+        val column = (full.endInclusive - full.start) / FULL_LINE.length
+
+        // Hebrew, and Hebrew after a number, end where the guide's widest lines end.
+        assertEquals(full.endInclusive, across(HEBREW_LINE).endInclusive, column)
+        assertEquals(full.endInclusive, across(NUMBERED_HEBREW).endInclusive, column)
+        // English, and English before Hebrew, start where those lines start.
+        assertEquals(full.start, across(ENGLISH_LINE).start, column)
+        assertEquals(full.start, across(ENGLISH_THEN_HEBREW).start, column)
+    }
+
+    /** Where the letters of [text], a line of the guide, start and end across the screen. */
+    private fun across(text: String): ClosedFloatingPointRange<Float> {
+        val node = compose.onNodeWithText(text).fetchSemanticsNode()
+        val layout = layoutOf(node)
+        val boxes = text.indices.map(layout::getBoundingBox)
+        val x = node.positionInRoot.x
+        return x + boxes.minOf { it.left }..x + boxes.maxOf { it.right }
+    }
+
     // The phone's language is right to left, so the sheets' windows are too.
     @Test
     @Config(qualifiers = "+ldrtl")
@@ -562,6 +585,26 @@ class GuideScreenTest : GuideScreenTesting() {
     }
 
     private companion object {
+        const val ENGLISH_LINE = "Hello there"
+
+        /** "Shalom olam", in Hebrew, which runs right to left. */
+        const val HEBREW_LINE = "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD"
+
+        /** A number, which runs either way, and then "boker tov", in Hebrew. */
+        const val NUMBERED_HEBREW = "1. \u05D1\u05D5\u05E7\u05E8 \u05D8\u05D5\u05D1"
+
+        /** English, and then "the cave", in Hebrew. */
+        const val ENGLISH_THEN_HEBREW = "Go to \u05D4\u05DE\u05E2\u05E8\u05D4"
+
+        /** One of [RIGHT_TO_LEFT_GUIDE]'s widest lines, which set its width. */
+        val FULL_LINE = "Line 1 ".padEnd(40, '.')
+
+        /** A guide of English lines 40 letters wide, after lines in English and Hebrew. */
+        val RIGHT_TO_LEFT_GUIDE =
+            (listOf(ENGLISH_LINE, HEBREW_LINE, NUMBERED_HEBREW, ENGLISH_THEN_HEBREW) +
+                    List(30) { "Line ${it + 1} ".padEnd(40, '.') })
+                .joinToString("\n")
+
         /** A moment, after which a guide being read through says how far it's got. */
         const val SOON = 400L
 

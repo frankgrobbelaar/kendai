@@ -689,7 +689,9 @@ second `FetchedBooks`), until the user frees its room.
   the app's language, so its tables keep their columns in a right-to-left one; a line in a
   right-to-left script still runs that way (`TextDirection.ContentOrLtr`), each line on its own, so
   one that starts with a Hebrew or Arabic letter runs right to left in a guide that's otherwise left
-  to right. The bars and sheets follow the app, but what they quote from the guide runs as the guide
+  to right, and is set against the guide's right edge, where its columns end, as the first of its
+  letters that has a direction says, as Android finds it (`startsRightToLeft`): its box is as wide
+  as the columns, where the others' are as wide as their words. The bars and sheets follow the app, but what they quote from the guide runs as the guide
   does: a find's lines as on the page, and sections' titles and bookmarks' words as their letters
   run (`TextDirection.Content`). A bookmark's words run so in every reader: as the first of their
   letters that has a direction says, which suits a book in a language other than the app's, as most

@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- In a guide, a line in Hebrew, Arabic or another right-to-left script is set against the guide's
+  right edge, as the first of its letters with a direction says, rather than at its left.
 - When two jobs end at almost the same moment, TalkBack says how each of them ended, rather than
   only the later.
 - In e-ink, a swipe turns a reflowed book's page at once, as it does a fixed-layout book's, rather

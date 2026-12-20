@@ -37,6 +37,7 @@ class GuideLayoutTest {
             margin = 16.dp,
             start = 16f,
             column = COLUMN,
+            line = width - 32,
             width = width,
             perRow = (width - 32) / COLUMN.toInt(),
             screen = SCREEN,

@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.guide
 
+import android.text.TextDirectionHeuristics
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -7,6 +8,7 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +90,8 @@ internal class GuideLayout(
     val start: Float,
     /** How wide each of the guide's columns is, in pixels. */
     val column: Float,
+    /** How wide the guide's columns are all together, in pixels, as its widest lines are drawn. */
+    val line: Int,
     val width: Int,
     val perRow: Int,
     val screen: Int,
@@ -157,6 +161,7 @@ internal fun rememberGuideLayout(columns: Int, width: Dp, zoomed: Float?): Guide
                 margin = margin,
                 start = start,
                 column = column,
+                line = line,
                 width = block,
                 // The room the lines have, between the margin and the gutter, as they're padded.
                 perRow =
@@ -356,9 +361,12 @@ private fun Modifier.panned(zoom: GuideZoom, width: Int): Modifier = layout { li
 
 /**
  * Line [line] of the guide: a section's first in the seal, other headings in bold, and the codes of
- * sections in the rest as links, with words [found] and the sentence [spoken] aloud marked.
- * TalkBack reads it, offering [actions], if it has words in it. Words [landing] on it hear, through
- * [onLanding], how it's set once it's set with its text, as [set] does while it's on the screen.
+ * sections in the rest as links, with words [found] and the sentence [spoken] aloud marked. A line
+ * whose first strong letter runs right to left, as a Hebrew heading's does, is set against the
+ * guide's right edge, where its columns end, as Android sets such a paragraph; the rest start at
+ * its left. TalkBack reads it, offering [actions], if it has words in it. Words [landing] on it
+ * hear, through [onLanding], how it's set once it's set with its text, as [set] does while it's on
+ * the screen.
  */
 @Composable
 private fun GuideLine(
@@ -387,6 +395,8 @@ private fun GuideLine(
             shownLine(line, text.orEmpty(), lines.index, marked, seal, mark, onLink)
         }
     val read = text?.let(::hasWords) == true
+    val rightToLeft = remember(text) { text?.let(::startsRightToLeft) == true }
+    val density = LocalDensity.current
     // How the line was last set, for words found in it to land where wrapping put them.
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     if (landing != null && text != null) {
@@ -409,13 +419,24 @@ private fun GuideLine(
         },
         modifier =
             modifier
-                .padding(start = layout.margin, end = GUTTER)
+                .then(
+                    if (rightToLeft) {
+                        Modifier.padding(start = layout.margin)
+                            .width(with(density) { layout.line.toDp() })
+                    } else {
+                        Modifier.padding(start = layout.margin, end = GUTTER)
+                    }
+                )
                 .then(
                     if (read) Modifier.semantics { customActions = actions }
                     else Modifier.clearAndSetSemantics {}
                 ),
     )
 }
+
+/** Whether [text]'s first strong letter, as Android finds it, runs right to left. */
+private fun startsRightToLeft(text: String): Boolean =
+    TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
 
 private fun shownLine(
     line: Int,
