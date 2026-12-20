@@ -24,6 +24,10 @@ internal fun copiedFrom(file: File): TextEncoding? {
     return TextEncoding.ShiftJis.takeIf { shiftJis }
 }
 
+/** Whether the guide in [file] is written in UTF-16, as [utf16Of] tells from its first bytes. */
+internal fun isUtf16(file: File): Boolean =
+    utf16Of(file.inputStream().use { it.readUpTo(HEAD) }) != null
+
 /**
  * The UTF-16 a file is written in, from its first bytes, [head]: as its byte-order mark says, or
  * else, if it has zero bytes, as each letter of ASCII has beside it in UTF-16, the byte order that

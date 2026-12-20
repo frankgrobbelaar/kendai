@@ -52,15 +52,21 @@ class ConvertedBooks(
         progress: (Float) -> Unit = {},
     ): File = kept(fingerprint) { to -> converter.readAsBook(guide, text, charset, to, progress) }
 
+    /**
+     * The guide with [fingerprint] as a book, if one's kept from before ([bookOf]), so it opens
+     * without the guide being read again: null if there's none.
+     */
+    suspend fun keptBookOf(fingerprint: String): File? =
+        withContext(io) { converting.withLock { keptEpub(fingerprint) } }
+
     /** The EPUB kept for [fingerprint], or else the one [convert] writes now. */
     private suspend fun kept(fingerprint: String, convert: suspend (to: File) -> Unit): File =
         withContext(io) {
             converting.withLock {
-                val epub = File(folder, "$fingerprint-$VERSION.epub")
-                if (epub.isFile) {
-                    epub.setLastModified(clock())
-                    return@withLock epub
+                keptEpub(fingerprint)?.let {
+                    return@withLock it
                 }
+                val epub = epubFor(fingerprint)
                 folder.mkdirs()
                 val part = File(folder, "$fingerprint.part")
                 try {
@@ -74,6 +80,12 @@ class ConvertedBooks(
                 epub
             }
         }
+
+    /** The EPUB kept for [fingerprint], now the one read last, if there's one. */
+    private fun keptEpub(fingerprint: String): File? =
+        epubFor(fingerprint).takeIf { it.isFile }?.also { it.setLastModified(clock()) }
+
+    private fun epubFor(fingerprint: String) = File(folder, "$fingerprint-$VERSION.epub")
 
     /** Keeps only the books read last, and nothing of a conversion kendai was stopped in. */
     private fun forgetOld() {

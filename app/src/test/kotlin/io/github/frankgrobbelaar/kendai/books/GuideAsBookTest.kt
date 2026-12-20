@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.convert.ConvertedBooks
+import io.github.frankgrobbelaar.kendai.convert.MAX_DOCUMENT_BYTES
 import java.io.File
 import java.nio.charset.Charset
 import kotlinx.coroutines.test.runTest
@@ -20,11 +21,13 @@ import org.robolectric.RuntimeEnvironment
 class GuideAsBookTest {
     @get:Rule val folder = TemporaryFolder()
 
+    private val guides by lazy { folder.newFolder("guides") }
+
     private val opener by lazy {
         BookOpener(
             RuntimeEnvironment.getApplication(),
             converted = ConvertedBooks(folder.newFolder("converted"), BookConverter()),
-            guides = Guides(folder.newFolder("guides")),
+            guides = Guides(guides),
         )
     }
 
@@ -67,6 +70,41 @@ class GuideAsBookTest {
             assertTrue(dos, "╔══════════════════╗" in dos)
             assertFalse(dos, "ÍÍÍ" in dos)
         }
+
+    @Test
+    fun `a guide read as a book before opens as the book kept, without being read through again`() =
+        runTest {
+            val file = guide("Fox_tales.txt", TALE)
+            bookOf(file)
+            // As when its index has been let go, which reading it through would make again.
+            guides.listFiles().orEmpty().forEach { it.delete() }
+
+            assertEquals("Fox tales", bookOf(file).first)
+            assertEquals(emptyList<String>(), guides.list().orEmpty().toList())
+        }
+
+    @Test
+    fun `a guide read as a book says how far it's got, read through first, then converted`() =
+        runTest {
+            val file = guide("Starfall.txt", SampleGuides.starfall(2_000))
+            val done = mutableListOf<Float>()
+
+            (opener.openAsBook(file.path, progress = done::add) as Opening.Ready).book.close()
+
+            // Reading it through takes the first third.
+            assertTrue(done.any { it > 0f && it < 1f / 3 })
+            assertEquals(done.sorted(), done)
+            assertEquals(1f, done.last())
+        }
+
+    @Test
+    fun `a guide too big to read as a book says so before it's read through`() = runTest {
+        val huge = ByteArray(MAX_DOCUMENT_BYTES + 1) { if (it % 64 == 63) 0x0A else 0x61 }
+        val file = File(folder.root, "Huge.txt").apply { writeBytes(huge) }
+
+        assertEquals(Opening.Failed(OpenFailure.TooBig), opener.openAsBook(file.path))
+        assertEquals(emptyList<String>(), guides.list().orEmpty().toList())
+    }
 
     @Test
     fun `a guide that's gone, or isn't text, doesn't open as a book`() = runTest {

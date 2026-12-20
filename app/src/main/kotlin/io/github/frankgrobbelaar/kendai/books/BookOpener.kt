@@ -5,6 +5,7 @@ import io.github.frankgrobbelaar.kendai.convert.BookConverter
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.ConvertedBooks
+import io.github.frankgrobbelaar.kendai.convert.MAX_DOCUMENT_BYTES
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.legere.pdfiumandroid.api.PdfPasswordException
@@ -144,7 +145,10 @@ class BookOpener(
         converted.epubOf(file, Fingerprint.of(file), progress)
     }
 
-    /** The guide in [file] as an EPUB, telling [progress] how far the conversion has got. */
+    /**
+     * The guide in [file] as an EPUB: the one kept, or else one converted now ([convertedGuide]),
+     * unless it's too big to read as a book.
+     */
     private suspend fun bookOf(file: File, progress: (Float) -> Unit): Readable {
         val fingerprint =
             try {
@@ -152,14 +156,60 @@ class BookOpener(
             } catch (_: IOException) {
                 return Readable.Failed(OpenFailure.Missing)
             }
+        val kept = converted.keptBookOf(fingerprint)
+        return when {
+            kept != null -> Readable.Ready(kept)
+            withContext(io) { tooBigAsBook(file) } -> Readable.Failed(OpenFailure.TooBig)
+            else -> convertedGuide(file, fingerprint, progress)
+        }
+    }
+
+    /**
+     * The guide in [file], known by its [fingerprint], converted now from the text the guide reader
+     * reads, telling [progress] how far it's got: reading the guide through first, if it's never
+     * been opened, then converting it.
+     */
+    private suspend fun convertedGuide(
+        file: File,
+        fingerprint: String,
+        progress: (Float) -> Unit,
+    ): Readable {
+        // Reading it through takes the first share of the time, if it has to be.
+        var share = 0f
+        val opening =
+            guides.open(
+                file.path,
+                fingerprint,
+                onReading = { share = READ_SHARE },
+                onProgress = { progress(share * it) },
+            )
         val guide =
-            when (val opening = guides.open(file.path, fingerprint)) {
+            when (opening) {
                 is Opening.Failed -> return Readable.Failed(opening.why)
                 is Opening.Ready -> opening.book
             }
         // Only which file it reads, and in what, is wanted of it.
         val (text, charset) = guide.use { it.file to it.index.encoding.charset }
-        return convertedBy { converted.bookOf(file, text, charset, fingerprint, progress) }
+        return convertedBy {
+            converted.bookOf(file, text, charset, fingerprint) {
+                progress(share + (1 - share) * it)
+            }
+        }
+    }
+
+    /**
+     * Whether the guide in [file] is too big to read as a book, told before it's read through: its
+     * words are read whole, as a document's are ([MAX_DOCUMENT_BYTES]), from the guide itself or
+     * its copy in UTF-8, which is no shorter than the guide, but for one in UTF-16, half as long at
+     * the least. One gone meanwhile is left for the guide reader to find gone.
+     */
+    private fun tooBigAsBook(file: File): Boolean {
+        val length = file.length()
+        return try {
+            length > MAX_DOCUMENT_BYTES && (length > 2L * MAX_DOCUMENT_BYTES || !isUtf16(file))
+        } catch (_: IOException) {
+            false
+        }
     }
 
     /** The EPUB [convert] makes, or why it couldn't. */
@@ -326,5 +376,11 @@ class BookOpener(
 
     private companion object {
         val COMICS = setOf(BookFormat.Cbz, BookFormat.Cbr, BookFormat.Cb7, BookFormat.Cbt)
+
+        /**
+         * How much of the time a guide is first read as a book in is reading it through for the
+         * guide reader, as it's read through once; the rest is converting it.
+         */
+        const val READ_SHARE = 1f / 3
     }
 }

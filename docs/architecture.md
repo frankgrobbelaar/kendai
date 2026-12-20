@@ -800,8 +800,12 @@ second `FetchedBooks`), until the user frees its room.
   read by the EPUB reader, its paragraphs flowing to fit the screen. Its words are read as the
   guide reader reads them: from the guide itself, in the encoding it finds, or from the guide's
   copy in UTF-8, made first if there's none yet, by the guide reader's own `Guides`, which the
-  opener holds, so a guide's index and copy are kept by one at a time. The book takes its title as
-  a Markdown document does, from its first heading, or else the guide's name. Where it's left is
+  opener holds, so a guide's index and copy are kept by one at a time. The book kept opens without
+  the guide being read at all (`ConvertedBooks.keptBookOf`); one too big to read as a book, over
+  16 MB, as a document is, or twice that in UTF-16, whose copy is half as long, says so before
+  it's read through; and the guide's first read through takes the first third of the progress
+  shown, the conversion the rest. The book takes its title as a Markdown document does, from its
+  first heading, or else the guide's name. Where it's left is
   kept apart from the guide reader's place; see Where you left off.
 - **Books locked with DRM** don't open: Readium reads them only as far as their contents, and the
   reader says the book is locked.
