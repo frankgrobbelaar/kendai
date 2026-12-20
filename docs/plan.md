@@ -480,9 +480,11 @@ Tablets and e-ink come in slices, each released on its own:
   started again from the library, chosen for the book as it is now, works. So it is for Convert to
   UTF-8. Decided on 2026-12-20.
 - **E-ink, the rest of the way:**
-  - The library's lists scroll, rather than turning a screen at a time as on the E-ink library
-    board, whose Home is a list of the books being read with Previous page and Next page under it.
-    Large.
+  - The library's lists turning a screen at a time, as on the E-ink library board, whose Home is a
+    list of the books being read with Previous page and Next page under it, are half-built, kept
+    aside as a patch (`library-einklists.patch`, made on 9f9d587c); till they're done, the lists
+    scroll. Left: the top line flush with the top of the screen; the end padded; the page count and
+    the next-page check exact; docs and tests.
 - **E-ink, as decided:** a question's window, made still in e-ink, would stay still if e-ink were
   turned off while it's open (`StillWindow`), but e-ink is switched only in Settings, which can't
   be done while a question's window is open. The full refresh the E-ink reader board has every 6
