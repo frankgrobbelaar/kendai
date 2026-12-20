@@ -2593,7 +2593,10 @@ author a book doesn't name, which the phone's media controls can then show as "n
   Readium's sentences end at titles and initials too, as at "Mr." in "Mr. Holmes"; kendai joins
   those to the next (`sentencesIn`): English's titles and French's, German's, Spanish's,
   Portuguese's, Italian's and Dutch's, and a capital on its own, but not the last of letters with
-  stops, as in "U.S.". Other abbreviations, as "etc.", end a sentence before a capital, as they
+  stops, as in "U.S."; nor before a word that sentences in the book's language often start with,
+  as English's "Then", "It", "The" and "He" (`OPENERS`), so "Press A. Then press B." and "He lived
+  on Baker St. It rained." are two sentences each, as a paragraph's last sentence ending on one
+  is. Other abbreviations, as "etc.", end a sentence before a capital, as they
   mostly do there; before a small letter, Readium reads on. The speech engine, another
   app, has half a minute to answer, as after a while unused it can take more than 10 seconds to
   start; read-aloud shows it's starting meanwhile (`Voices.open`). Starting it isn't cancelled

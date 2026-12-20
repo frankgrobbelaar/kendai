@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.util.Language
 import org.robolectric.RobolectricTestRunner
 
 /** The sentences read aloud. */
@@ -56,6 +57,38 @@ class SentencesTest {
             listOf("She moved to the U.S.", "Then she wrote."),
             split("She moved to the U.S. Then she wrote."),
         )
+    }
+
+    @Test
+    fun `a title or an initial before a word sentences start with ends its sentence`() {
+        assertEquals(listOf("Press A.", "Then press B."), split("Press A. Then press B."))
+        assertEquals(
+            listOf("Hold L.", "Then press A.", "Then B."),
+            split("Hold L. Then press A. Then B."),
+        )
+        assertEquals(listOf("We chose Plan B.", "It worked."), split("We chose Plan B. It worked."))
+        assertEquals(listOf("It failed.", "We chose Plan B."), split("It failed. We chose Plan B."))
+        assertEquals(
+            listOf("It ended World War I.", "The peace was short."),
+            split("It ended World War I. The peace was short."),
+        )
+        assertEquals(
+            listOf("He lived on Baker St.", "It rained."),
+            split("He lived on Baker St. It rained."),
+        )
+        assertEquals(listOf("We chose Plan B.", "I agreed."), split("We chose Plan B. I agreed."))
+        assertEquals(listOf("Press B.", "A menu opens."), split("Press B. A menu opens."))
+        // An initial, though "I" starts sentences too.
+        assertEquals(listOf("J. I. Rodale wrote it."), split("J. I. Rodale wrote it."))
+    }
+
+    @Test
+    fun `the words sentences start with are the language's`() {
+        val text = "Er drückte A. Dann drückte er B."
+        val german = sentencesIn(Language("de")).tokenize(text).map(text::substring)
+
+        assertEquals(listOf("Er drückte A.", "Dann drückte er B."), german.map(String::trim))
+        assertEquals(listOf(text), split(text))
     }
 
     @Test

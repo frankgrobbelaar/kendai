@@ -218,7 +218,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Choosing a server's folders, and Move or copy, count the books in four folders at once, so a
   folder of many small folders on a server far away fills in its counts sooner.
 - Read-aloud reads on past other languages' titles, as French "M.", Portuguese "Sr." and German
-  "Hr.", past "St." and past initials, as in "J. R. R. Tolkien", rather than stopping after each.
+  "Hr.", past "St." and past initials, as in "J. R. R. Tolkien", rather than stopping after each;
+  but not past one that ends a sentence, as in "Press A. Then press B." or "He lived on Baker St.
+  It rained.", the next starting with a word sentences often start with.
 - Read-aloud, paused, keeps a jump for when it plays, so its first sentence there is read once
   however soon Play comes, from kendai, the notification, the lock screen or a headset; and a
   voice that failed on the last sentence no longer shows it failed once you jump away.
