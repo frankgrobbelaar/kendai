@@ -560,19 +560,24 @@ Tablets and e-ink come in slices, each released on its own:
   to UTF-8. Board 12.2's sections beside the guide are the Sections sheet for now. Board 6.4, a
   guide that's a PDF, is the PDF reader's, with the rest of the PDF tools.
 - **Guides, as decided:** a guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 that kendai
-  keeps in its cache, made when the guide is first opened, rather than the reader learning
-  encodings of two bytes to a letter; so the scanner, the reader, search and sections are as they
-  were, the guide itself is never changed, and Convert to UTF-8 stays, to make a guide UTF-8
-  itself. Chinese, Japanese and Korean letters take two columns, as Unicode's East Asian Width
-  table says (Wide and Fullwidth), and a line whose first strong letter runs right to left is set
-  against the guide's right edge, as Android's first-strong direction sets it. Emoji and half-width
-  katakana can drift off the columns, as their fonts draw them wider or narrower than the columns
-  counted for them; they're left so. A story or other prose in a .txt is read as a book when Read
-  as a book, in the library's actions beside Convert to UTF-8, asks, never on its own: converted as
-  Markdown is, from the guide's copy in UTF-8 if it has one, into Readium's reader. Its places there
-  are kept under a key of their own, made from the guide's fingerprint and the same on every
-  device, so they never mix with the guide reader's, and the library's progress follows the guide
-  reader alone. Decided on 2026-12-20.
+  keeps in its cache, made when the guide is first opened, rather than the reader learning encodings
+  of two bytes to a letter; so the scanner, the reader, search and sections are as they were, the
+  guide itself is never changed, and Convert to UTF-8 stays, to make a guide UTF-8 itself. So a line
+  of a Shift-JIS guide longer than 4 KB, which lines are split at, is split where its copy in UTF-8
+  reaches 4 KB rather than where it does itself, and its lines are numbered as they are once it's
+  converted to UTF-8; it couldn't be read at all before. Chinese, Japanese and Korean letters take
+  two columns, as Unicode's East Asian Width table says (Wide and Fullwidth), and a line whose first
+  strong letter runs right to left is set against the guide's right edge, as Android's first-strong
+  direction sets it. Emoji and half-width katakana can drift off the columns, as their fonts draw
+  them wider or narrower than the columns counted for them; they're left so. A story or other prose
+  in a .txt is read as a book when Read as a book, in the library's actions beside Convert to UTF-8,
+  asks, never on its own: converted as Markdown is, from the guide's copy in UTF-8 if it has one,
+  into Readium's reader. Its places there are kept under a key of their own, made from the guide's
+  fingerprint and the same on every device, so they never mix with the guide reader's, and the
+  library's progress follows the guide reader alone. The book made from a guide is kept by its
+  fingerprint, as every book converted to be read is, so a guide changed only outside the parts its
+  fingerprint reads, 64 KB in five places, and kept the same size, opens as the book it was, until
+  kendai lets that book go. Decided on 2026-12-20.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Left for later, with the two
   notes on jumps below, the way decided on 2026-12-20 (the last of them).
