@@ -344,6 +344,29 @@ class EditFormTest {
     }
 
     @Test
+    fun `a cover kept in kendai as it was picked is written once writing is on`() {
+        fun writing(book: EditedBook): EditForm {
+            val form = formOf(book)
+            return form.copy(typed = form.typed.copy(write = true))
+        }
+        val picked = "/covers/study-1.picked"
+        val study =
+            book("study", "A Study in Scarlet", edit = EditEntity("study", cover = "study-1"))
+        val comic = book("cbz", "Emma", BookFormat.Cbz, edit = EditEntity("cbz", cover = "cbz-1"))
+
+        assertFalse(formOf(study.copy(picked = picked)).changed)
+        assertTrue(writing(study.copy(picked = picked)).changed)
+        assertEquals(
+            mapOf("study" to NewDetails(cover = NewCover.Picture(picked))),
+            writing(study.copy(picked = picked)).written(),
+        )
+        // One kept from a page, or before pictures were kept as picked, can't be; nor a picture
+        // into a comic, whose cover is one of its pages.
+        assertEquals(emptyMap<String, NewDetails>(), writing(study).written())
+        assertEquals(emptyMap<String, NewDetails>(), writing(comic.copy(picked = picked)).written())
+    }
+
+    @Test
     fun `details edited in kendai before are written once writing is on`() {
         val edited =
             book("study", "A Study in Scarlet", edit = EditEntity("study", title = "Study"))

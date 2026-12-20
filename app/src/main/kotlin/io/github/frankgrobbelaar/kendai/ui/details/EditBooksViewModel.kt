@@ -20,6 +20,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Cleanup
 import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.cleanup.PageSource
+import io.github.frankgrobbelaar.kendai.cleanup.fittedCover
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.files.parentOf
@@ -155,12 +156,14 @@ internal constructor(
         }
         val fingerprints = own.map { it.book.fingerprint }
         val kept = edits.of(fingerprints)
+        val picked = edits.pickedCovers(kept.values)
         val authors = authorsOf(fingerprints)
         val books = own.map {
-            val edit = kept[it.book.fingerprint]
+            val fingerprint = it.book.fingerprint
+            val edit = kept[fingerprint]
             // A book whose authors aren't kept yet, until the library reads it again, has its one.
-            authors[it.book.fingerprint]?.let { names -> EditedBook(it, edit, names) }
-                ?: EditedBook(it, edit)
+            val names = authors[fingerprint] ?: listOfNotNull(it.book.author.ifBlank { null })
+            EditedBook(it, edit, names, picked[fingerprint])
         }
         val start = EditFields.of(books, about = null)
         val typed = saved.get<String>(TYPED)?.let { JSON.decodeFromString<EditFields>(it) } ?: start
@@ -359,21 +362,27 @@ internal constructor(
     }
 
     /**
-     * The name of the cover kept for the one book from the page or picture picked, if one was.
-     * Throws an [IOException] if the picture can't be read, or isn't one, or a [ConvertException]
-     * if the page can't be drawn.
+     * The name of the cover kept for the one book from the page or picture picked, if one was: a
+     * picture kept as picked too, as long as Clean up would write it, so it's written into the file
+     * as picked, not as small as kendai shows it, should that come later. Throws an [IOException]
+     * if the picture can't be read, or isn't one, or a [ConvertException] if the page can't be
+     * drawn.
      */
     private suspend fun keptCover(form: EditForm): String? {
         val book = form.books.singleOrNull() ?: return null
-        val picture =
+        val kept =
             when (val pick = form.typed.cover) {
-                is CoverPick.Page -> jpegOf(pages.cover(pick.index))
-                is CoverPick.Picture -> withContext(io) { File(pick.file).readBytes() }
+                is CoverPick.Page ->
+                    edits.keepCover(book.fingerprint, jpegOf(pages.cover(pick.index)))
+                is CoverPick.Picture -> {
+                    val picture = withContext(io) { File(pick.file).readBytes() }
+                    val picked = withContext(io) { fittedCover(picture) }
+                    edits.keepCover(book.fingerprint, picture, picked)
+                }
                 CoverPick.Keep,
                 CoverPick.Own -> return null
             }
-        return edits.keepCover(book.fingerprint, picture)
-            ?: throw IOException("The cover chosen isn't a picture")
+        return kept ?: throw IOException("The cover chosen isn't a picture")
     }
 
     private suspend fun jpegOf(page: Bitmap): ByteArray =

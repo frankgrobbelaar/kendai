@@ -199,11 +199,35 @@ class Edits(
 
     /**
      * Keeps [picture], in any format Android decodes, as a cover for the book [fingerprint], made
-     * small, under a name of its own, as each new cover has one: the name, for its edits to give,
-     * or null if it isn't a picture.
+     * small, under a name of its own, as each new cover has one, with the picture [picked], if it
+     * was one, as it'd be written into the book: the name, for its edits to give, or null if it
+     * isn't a picture. Nothing of it stays if it can't all be kept.
      */
-    suspend fun keepCover(fingerprint: String, picture: ByteArray): String? =
-        withContext(io) { "$fingerprint-${clock()}".takeIf { covers.keep(it, picture) } }
+    suspend fun keepCover(fingerprint: String, picture: ByteArray, picked: ByteArray? = null) =
+        withContext(io) {
+            val name = "$fingerprint-${clock()}"
+            var kept = false
+            try {
+                picked?.let { covers.keepPicked(name, it) }
+                kept = covers.keep(name, picture)
+            } finally {
+                if (!kept) covers.forget(name)
+            }
+            name.takeIf { kept }
+        }
+
+    /**
+     * The pictures the covers of [edits] were picked as, kept to be written into their books' files
+     * later, by the books' fingerprints: none for a cover from a page, or kept before pictures
+     * were.
+     */
+    suspend fun pickedCovers(edits: Collection<EditEntity>): Map<String, String> =
+        withContext(io) {
+            edits
+                .mapNotNull { edit -> edit.cover?.let { edit.fingerprint to covers.pickedOf(it) } }
+                .filter { (_, file) -> file.isFile }
+                .associate { (fingerprint, file) -> fingerprint to file.path }
+        }
 
     /**
      * Gives the book [to], converted or cleaned up from the book [from], [from]'s edits, unless it

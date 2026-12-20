@@ -200,16 +200,19 @@ class EditsTest {
     fun `a book whose edits are all taken back has none, and its cover kept is deleted`() =
         runTest {
             study()
-            val name = checkNotNull(edits.keepCover("study", png()))
+            val name = checkNotNull(edits.keepCover("study", png(), picked = png()))
             edits.save(listOf(EditEntity("study", title = "A Study", cover = name)))
             assertEquals(name, database.library().books().first().single().editedCover)
             assertTrue(covers.fileOf(name).isFile)
+            assertTrue(covers.pickedOf(name).isFile)
 
             edits.save(listOf(EditEntity("study")))
 
             assertNull(edits.of("study").first())
             assertNull(database.library().books().first().single().editedCover)
+            // The picture it was picked as goes with it.
             assertFalse(covers.fileOf(name).exists())
+            assertFalse(covers.pickedOf(name).exists())
         }
 
     @Test
@@ -332,6 +335,14 @@ class EditsTest {
         val second = edits.keepCover("study", png())
 
         assertEquals(listOf("study-1000", "study-2000"), listOf(first, second))
-        assertNull(edits.keepCover("study", "not a picture".toByteArray()))
+        now = 3_000L
+        assertNull(edits.keepCover("study", "not a picture".toByteArray(), picked = png()))
+        // Nothing of one that isn't a picture stays.
+        assertFalse(covers.pickedOf("study-3000").exists())
+        // Only a cover kept as a picture picked has one.
+        covers.keepPicked("study-1000", png())
+        val kept =
+            listOf(EditEntity("study", cover = "study-1000"), EditEntity("sign", cover = "x"))
+        assertEquals(mapOf("study" to covers.pickedOf("study-1000").path), edits.pickedCovers(kept))
     }
 }

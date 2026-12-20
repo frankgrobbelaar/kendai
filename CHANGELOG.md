@@ -31,6 +31,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   several books at once or, with Name it with its series too, for one.
 - Move or copy takes every file of each book chosen, as Delete does, rather than one of them,
   leaving any already in the folder where it is.
+- A cover picked from your pictures while Also write into the files is off is written into the
+  book as you picked it once you write its details, rather than not at all.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
   sliding it across; a page zoomed in still pans, and a drag up or down never turns it.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,

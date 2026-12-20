@@ -9,11 +9,30 @@ import java.io.IOException
 
 /**
  * Where covers are kept, each a small JPEG: a book's own, named by its fingerprint, and those the
- * user gave books in kendai ([Edits]), each named by its book's fingerprint and when it was kept.
+ * user gave books in kendai ([Edits]), each named by its book's fingerprint and when it was kept,
+ * with the picture as it was picked, if it was one, to be written into the book's file later.
  */
 class Covers(private val folder: File) {
     /** The cover called [name]: a book's own, by its fingerprint, or one kept in kendai. */
     fun fileOf(name: String): File = File(folder, "$name.jpg")
+
+    /** The picture the cover called [name] was picked as, if it was kept ([keepPicked]). */
+    fun pickedOf(name: String): File = File(folder, "$name.picked")
+
+    /**
+     * Keeps [picture] as it was picked for the cover called [name], as Clean up would write it into
+     * the book. Written aside first, so a half-written one is never written into a book. Throws an
+     * [IOException] if it can't be kept, as when the device is full.
+     */
+    fun keepPicked(name: String, picture: ByteArray) {
+        folder.mkdirs()
+        val partial = File(folder, "$name.picked.part")
+        partial.writeBytes(picture)
+        if (!partial.renameTo(pickedOf(name))) {
+            partial.delete()
+            throw IOException("The picture picked couldn't be kept")
+        }
+    }
 
     /**
      * Keeps [picture], in any format Android decodes, as the cover called [name], made small. False
@@ -37,11 +56,12 @@ class Covers(private val folder: File) {
     }
 
     /**
-     * Deletes the cover called [name], which nothing shows any more. One that can't be deleted is
-     * left where nothing shows it.
+     * Deletes the cover called [name], which nothing shows any more, with the picture it was picked
+     * as. One that can't be deleted is left where nothing shows it.
      */
     fun forget(name: String) {
         fileOf(name).delete()
+        pickedOf(name).delete()
     }
 
     /**

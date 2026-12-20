@@ -1188,7 +1188,11 @@ second `FetchedBooks`), until the user frees its room.
   `PageSource` for a PDF or comic on the device (`BookPages`, which keeps a few small pages, and
   what a comic's archive needs in a folder of the screen's own, gone as it closes, or, left by a run
   of kendai stopped meanwhile, as the next opens), or a picture, kept as Clean up keeps one
-  (`CoverPictures`); saving keeps it with the book's covers (`Edits.keepCover`). Writing into the
+  (`CoverPictures`); saving keeps it with the book's covers (`Edits.keepCover`), a picture as
+  picked too, as long as Clean up writes one (`fittedCover`, `Covers.pickedOf`), so a cover picked
+  while not writing into the files is written as picked once they're written, not as small as
+  kendai shows it (`EditedBook.picked`, `Edits.pickedCovers`); it goes with its cover. A cover from
+  a page is written only as it's picked, as the edit keeps no page. Writing into the
   files (`EditForm.written`) gives each book on the device in a format Fix the details writes the
   details it will show where they differ from its file's, as far as the format has room
   (`DetailsOffer`): an EPUB's or FB2's first author, as the one kendai shows, and the rest as its

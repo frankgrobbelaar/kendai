@@ -22,13 +22,16 @@ import kotlinx.serialization.Serializable
 
 /**
  * One of the books being edited: as its file has it ([own]), at the file it was chosen by, with
- * every one of its [authors] the file names, and as it's been [edit]ed in kendai so far, if it has.
+ * every one of its [authors] the file names, and as it's been [edit]ed in kendai so far, if it has,
+ * with the picture its cover in kendai was [picked] as, kept to be written into its file, if it
+ * was.
  */
 @Immutable
 data class EditedBook(
     val own: ShelvedBook,
     val edit: EditEntity? = null,
     val authors: List<String> = listOfNotNull(own.book.author.ifBlank { null }),
+    val picked: String? = null,
 ) {
     val fingerprint: String
         get() = own.book.fingerprint
@@ -286,7 +289,7 @@ data class EditForm(
                                 else it.joinToString("$separator ")
                             },
                         series = if (offer.series) seriesOf(offer, edit, own) else null,
-                        cover = coverFor(offer),
+                        cover = coverFor(book, offer),
                         others = authors?.takeIf { separator == null }?.drop(1),
                     )
                 (book.fingerprint to details).takeUnless { details.none }
@@ -309,13 +312,18 @@ data class EditForm(
         return NewSeries(name, number).takeUnless { name == null && number == null }
     }
 
-    private fun coverFor(offer: DetailsOffer): NewCover? =
+    /**
+     * The cover to write into [book]'s file with [offer]: one picked now, as the format takes it,
+     * or else the picture its cover in kendai was picked as, written with the rest at last.
+     */
+    private fun coverFor(book: EditedBook, offer: DetailsOffer): NewCover? =
         when (val cover = typed.cover) {
             is CoverPick.Page ->
                 NewCover.Page(cover.index).takeIf { offer.cover == CoverSource.Page }
             is CoverPick.Picture ->
                 NewCover.Picture(cover.file).takeIf { offer.cover == CoverSource.Picture }
-            CoverPick.Keep,
+            CoverPick.Keep ->
+                book.picked?.let(NewCover::Picture)?.takeIf { offer.cover == CoverSource.Picture }
             CoverPick.Own -> null
         }
 

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.details
 
 import android.database.sqlite.SQLiteFullException
+import android.graphics.Color
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -11,7 +12,9 @@ import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.cleanup.Cleaner
 import io.github.frankgrobbelaar.kendai.cleanup.FakePdfPages
+import io.github.frankgrobbelaar.kendai.cleanup.NewCover
 import io.github.frankgrobbelaar.kendai.cleanup.Pages
+import io.github.frankgrobbelaar.kendai.convert.EpubSamples
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.serverLocation
 import io.github.frankgrobbelaar.kendai.jobs.FakeConverter
@@ -39,6 +42,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -328,6 +332,27 @@ class EditBooksViewModelTest {
 
             assertFalse(scratch.exists())
         }
+
+    @Test
+    fun `a picture picked without writing is kept as picked, and written so later`() = runTest {
+        val png = EpubSamples.png(Color.RED, size = 64)
+        val file = temporary.newFile("cover.png").apply { writeBytes(png) }
+        val screen = screen(emma, picked = PickedCover.Kept(file))
+        screen.form()
+        screen.pickPicture("content://media/picker/0/1")
+        screen.state.first { it.form?.typed?.cover is CoverPick.Picture }
+        screen.save()
+        screen.state.first { it.saved }
+
+        val cover = checkNotNull(edits().of(emma.book.fingerprint).first()?.cover)
+        assertArrayEquals(png, covers.pickedOf(cover).readBytes())
+        val again = screen(emma)
+        again.type(again.form().typed.copy(write = true))
+        assertEquals(
+            NewCover.Picture(covers.pickedOf(cover).path),
+            again.form().written()[emma.book.fingerprint]?.cover,
+        )
+    }
 
     @Test
     fun `a picture that can't be a cover says why`() = runTest {

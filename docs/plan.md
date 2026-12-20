@@ -494,6 +494,12 @@ Tablets and e-ink come in slices, each released on its own:
     "Author – Series N – Title", shown only when one of them has a series, a book without one
     named "Author – Title"; and for one book in a series, a second link, "Name it with its series
     too", under "Name it from its details".
+  - A cover picked as a picture while Also write into the files is off is kept as picked too, as
+    long as Clean up would write it (2,400 pixels on its long side at most), beside the small copy
+    kendai shows, and written into the file as picked once the book's written, with the rest, even
+    if nothing else changed; it goes with its cover. Nothing new shows: Save is offered with
+    writing on, as for details edited before. A cover from a comic's or PDF's page isn't written
+    later, as the edit keeps the picture, not the page.
   - Move or copy takes every file of each book chosen, as Delete does: in Folders the file chosen,
     elsewhere all of a book's files, but one in the folder already, which stays. Its foot no longer
     says other copies stay, and its size is every file's. A book's copies moved or copied into one
@@ -521,10 +527,6 @@ Tablets and e-ink come in slices, each released on its own:
   - A reflowed book's pages show once it's ten pages in, as counting them means laying it out as
     its reader does; a PDF's on a server, or a RAR, 7z or tar comic's, once it's opened, as
     counting them would read the file, whole or in pieces, each time. Polish.
-- **Edit details, for the owner:** a cover kept in kendai, picked while Also write into the files
-  was off, isn't written into the file when the book's written later, as kendai keeps covers small,
-  at most 720 pixels tall, so it would write that small copy, not the picture as picked. Write it
-  so, keep pictures as picked to write later, or leave it to be picked again.
 - **Built beyond the design's boards,** which the canvas doesn't draw yet:
   - The Kinds view, a chip after Series, its rows and the authors' drawn as the series board draws
     a series; an author's, a series' or a kind's page, drawn as a group's, a series' numbering its
