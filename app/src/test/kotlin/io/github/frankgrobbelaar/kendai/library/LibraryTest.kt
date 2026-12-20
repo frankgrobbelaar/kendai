@@ -375,6 +375,24 @@ class LibraryTest {
         }
 
     @Test
+    fun `a book saved in its own place as a look starts is kept as the look finds it`() = runTest {
+        val moby = Samples.epub(file("Books/Moby-Dick.epub"))
+        val library = library()
+        library.addFolders(listOf("$root/Books"))
+        library.lookSoon().await()
+        val book = library.shelved.first().single()
+
+        // Cleaned up and saved in its place by kendai, as a look starts.
+        val look = files.holding { library.lookSoon() }
+        Samples.epub(moby, title = "Moby-Dick, cleaned up")
+        library.filesChanged(book.book.fingerprint, from = book.path, to = null)
+        files.letGo()
+        look.await()
+
+        assertEquals(listOf("Moby-Dick, cleaned up"), library.shelved.first().map { it.book.title })
+    }
+
+    @Test
     fun `a book kendai deleted isn't missing, though a look found it gone first`() = runTest {
         val moby = Samples.epub(file("Books/Moby-Dick.epub"))
         val library = library()

@@ -1357,9 +1357,11 @@ second `FetchedBooks`), until the user frees its room.
   then, and one in a folder the look didn't go through, put back meanwhile, as by Undo, waits for
   the next look. A book whose file kendai takes away isn't missing, though a look found it gone just
   before (`replaceCopy`), nor once a look read the file as kendai took it away, through what still
-  had it open: a look keeps no file kendai took away while it ran (`Look.takeAway`, noted, and
-  checked as the look keeps a file, `Look.keep`, under the look's one lock), as kept, it'd be back,
-  and the next look would find it gone. A file of it put in the library again, by a look or by
+  had it open: a look keeps no file kendai took away while it ran (`Look.takeAway`, noted by its
+  path and its book's fingerprint, and checked as the look keeps a file, `Look.keep`, under the
+  look's one lock), as kept, it'd be back, and the next look would find it gone. Another book found
+  at that path, as one cleaned up and saved in its own place, is kept, so it shows as soon as the
+  look finds it, rather than after the next. A file of it put in the library again, by a look or by
   kendai, finds it (`putCopy`). One last seen where the library doesn't look any more, its folder
   taken out or left out, as with its server, isn't missing, as it isn't looked for there
   (`FoldersDao.forgetMissingOutside`); one last seen in a hidden folder is hidden with it. A group

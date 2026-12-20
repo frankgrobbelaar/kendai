@@ -42,6 +42,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   into the folder you're in: a book with a copy there already stays as it is.
 - A server folder taken out of the library and added back before Undo runs out, or before kendai
   next starts, keeps its books kept offline, rather than letting them go.
+- A book cleaned up or given new details and saved in its own place while the library is looking
+  through its folders shows as soon as the library finds it, rather than only after it looks again.
 - A cover picked from your pictures while Also write into the files is off is written into the
   book as you picked it once you write its details, rather than not at all.
 - Shrink keeps the thin lines of a black and white scan it scales down in a PDF whose pages are

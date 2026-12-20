@@ -259,7 +259,8 @@ class Library(
      * away, and has one at [to], moved, renamed or copied there, as the next look would find: one
      * where the library doesn't look, in none of its folders or in one left out of them, isn't one
      * of its files. A book kendai took the last file of away isn't missing, and a look under way
-     * that had the file at [from] open doesn't put it back.
+     * that had the file at [from] open doesn't put it back, though it keeps another file found
+     * there since, as the book saved in its place.
      */
     suspend fun filesChanged(fingerprint: String, from: String?, to: Entry?) {
         val change: suspend () -> Unit = {
@@ -272,7 +273,7 @@ class Library(
             }
         }
         val look = underWay
-        if (look != null && from != null) look.takeAway(from, change) else change()
+        if (look != null && from != null) look.takeAway(from, fingerprint, change) else change()
     }
 
     /**
@@ -946,8 +947,12 @@ class Library(
         /** Servers with PDFs left to read once the reader has closed every PDF. */
         val waitingForPdfs = mutableSetOf<String>()
 
-        /** The files kendai took away while the look ran, which it doesn't keep. */
-        private val takenAway = mutableSetOf<String>()
+        /**
+         * The files kendai took away while the look ran, which it doesn't keep, each by its path
+         * and its book's fingerprint: another file put there since, as a book saved in its own
+         * place, is another book, and kept.
+         */
+        private val takenAway = mutableSetOf<Pair<String, String>>()
 
         /**
          * Held as a file's taken away, and as one found is kept, so neither comes between the
@@ -955,11 +960,15 @@ class Library(
          */
         private val keeping = Mutex()
 
-        /** Makes the [change] in which kendai takes the file at [path] away, not to be kept. */
-        suspend fun takeAway(path: String, change: suspend () -> Unit) = keeping.withLock {
-            takenAway += path
-            change()
-        }
+        /**
+         * Makes the [change] in which kendai takes the book [fingerprint]'s file at [path] away,
+         * not to be kept.
+         */
+        suspend fun takeAway(path: String, fingerprint: String, change: suspend () -> Unit) =
+            keeping.withLock {
+                takenAway += path to fingerprint
+                change()
+            }
 
         /**
          * Keeps the [copy] found, by [putting] it, unless kendai took its file away since, deleted,
@@ -968,7 +977,7 @@ class Library(
          */
         suspend fun keep(copy: CopyEntity, putting: suspend (CopyEntity) -> Unit) =
             keeping.withLock {
-                if (copy.path !in takenAway) putting(copy)
+                if ((copy.path to copy.fingerprint) !in takenAway) putting(copy)
             }
     }
 
