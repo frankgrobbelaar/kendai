@@ -153,6 +153,22 @@ class ServerJobsTest {
         )
     }
 
+    /**
+     * A Clean up of Scan.pdf on the NAS, which [jobs] saved in its place as far as "Scan (1).pdf",
+     * the server's answer lost as it took that name, and the server back in reach: its id.
+     */
+    private suspend fun TestScope.leftBesideScan(jobs: Jobs): Long {
+        val scan = onNas("Scan.pdf")
+        val id =
+            jobs.cleanUp(scan, Cleanup(Fixes(), pages = listOf(PlannedPage(0))), BookFormat.Pdf)
+        advanceUntilIdle()
+        nas.answersLost += "/Books/Scan (1).pdf"
+        nas.outOfReachOnceLost = true
+        assertEquals(SaveOutcome.Failed(SaveFailure.OutOfReach), jobs.save(id, Saving.Replace))
+        nas.reachable = true
+        return id
+    }
+
     private fun TestScope.scopeOnTest() =
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
 
@@ -428,6 +444,36 @@ class ServerJobsTest {
             assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
             assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
             assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+        }
+
+    @Test
+    fun `a book left beside its original, deleted before the next save, is saved again`() =
+        runTest {
+            val jobs = jobs()
+            val id = leftBesideScan(jobs)
+            nas.remove("/Books/Scan (1).pdf")
+
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+        }
+
+    @Test
+    fun `a book left beside its original, replaced by another before the next save, is saved again`() =
+        runTest {
+            val jobs = jobs()
+            val id = leftBesideScan(jobs)
+            // As long as the book, so only what's in it tells them apart.
+            nas.put("/Books/Scan (1).pdf", "Cleaned up Scan.PDF".toByteArray())
+
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf", "/Books/Scan (1).pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+            assertEquals("Cleaned up Scan.PDF", text("/Books/Scan (1).pdf"))
         }
 
     @Test
