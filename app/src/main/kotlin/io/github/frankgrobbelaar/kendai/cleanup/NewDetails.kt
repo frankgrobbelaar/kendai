@@ -103,29 +103,25 @@ enum class SeriesNumbers {
 
 /**
  * The details a book's format has a sound place for in its file, so Clean up offers only those:
- * every format's title and authors, each written [apart], as EPUB and FB2 write them, or on one
- * line; a series in EPUB, FB2 and a comic's ComicInfo.xml, each numbering a book in it in its own
- * way, its [numbers]; and a [cover], a picture from the device for EPUB and FB2, or one of a
- * comic's pages. A PDF has no place for a series or a cover.
+ * every format's title and author; a series in EPUB, FB2 and a comic's ComicInfo.xml, each
+ * numbering a book in it in its own way, its [numbers]; and a [cover], a picture from the device
+ * for EPUB and FB2, or one of a comic's pages. A PDF has no place for a series or a cover.
  */
 data class DetailsOffer(
     val series: Boolean,
     val cover: CoverSource?,
     val numbers: SeriesNumbers = SeriesNumbers.Decimal,
-    val apart: Boolean = false,
 ) {
     companion object {
         /** What a book in [format] can have written into it, or null for nothing. */
         fun of(format: BookFormat?): DetailsOffer? =
             when (format) {
-                BookFormat.Epub ->
-                    DetailsOffer(series = true, cover = CoverSource.Picture, apart = true)
+                BookFormat.Epub -> DetailsOffer(series = true, cover = CoverSource.Picture)
                 BookFormat.Fb2 ->
                     DetailsOffer(
                         series = true,
                         cover = CoverSource.Picture,
                         numbers = SeriesNumbers.Whole,
-                        apart = true,
                     )
                 BookFormat.Cbz ->
                     DetailsOffer(

@@ -16,8 +16,6 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A Clean up or a Convert to UTF-8 of a book on the phone that changed in place before it ran, or
   while it was paused, stops, saying the file changed, rather than using the pages or the encoding
   chosen for the book as it was.
-- Fix the details shows all of an EPUB's or an FB2's authors, "Terry Pratchett, Neil Gaiman", and
-  writes each of them, as Edit details does, rather than only the first.
 - Recognise text reads a page scanned at under 200 dpi scaled up to 300, which Tesseract reads
   better, and reads a PDF that says what language it's in in that language first, offering it to
   download if no language is installed.

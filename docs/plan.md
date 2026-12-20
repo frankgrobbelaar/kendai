@@ -423,6 +423,16 @@ Tablets and e-ink come in slices, each released on its own:
     stays so, as reading details again (`ReadDetailsAgain`) leaves covers alone. Reading kept
     covers again, those whose picture EXIF turns, would mend it, but needs a change to the
     database, so it's left, as decided on 2026-12-20.
+  - Fix the details writes only an EPUB's or an FB2's first author, the one the library's book rows
+    show, though the library reads them all. Writing them all was built and taken back, as decided
+    on 2026-12-20, as its writer damaged a book's details. Writing them all must match each author
+    by name, not by place, so "Pratchett, Gaiman" typed as "Gaiman, Pratchett" keeps each one's
+    file-as and roles, and in an FB2 each one's id, home page and email, and "García Márquez" isn't
+    split again; write the others in the order typed; keep an empty first entry, a placeholder;
+    not split a name with a comma in it, "Pratchett, Terry" or "Walter M. Miller, Jr.", in two, as
+    Edit details' own write does; keep editors' roles, so an author added to an anthology of
+    editors alone doesn't drop them; and, the author's field cleared, not leave the second author
+    as the first.
 - **Clean up, from converting guides:**
   - A line over 4 KB is split by its bytes, and UTF-8 takes more bytes than an older encoding for
     the same letters, so a place or bookmark past such a line can move by a line once the guide is

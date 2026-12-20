@@ -3153,11 +3153,8 @@ asks for a language, and fixing details.
 - **Details** in the screen come after Text and size, in a form of their own (`ui/details/`,
   `DetailsForm`, which Manage books' Edit details is to use too): the title, author, series and
   number, and cover, filled in from what kendai reads of the book (`BookDetails`), each only where
-  the format has a place for it (`DetailsOffer`). An EPUB's and an FB2's authors are all in the
-  author field, on one line as Edit details has them, "Terry Pratchett, Neil Gaiman", and changed,
-  each is written on its own, the first as the one the library shows (`NewDetails.others`); a
-  comic's and a PDF's line of them is written as it's typed. A PDF has a title and an author, and
-  says it has no place for a series or a cover. The series' number is shown as the book writes it, and checked
+  the format has a place for it (`DetailsOffer`). A PDF has a title and an author, and says it has
+  no place for a series or a cover. The series' number is shown as the book writes it, and checked
   only once it's changed (`SeriesNumbers`): a number such as 2, -1 or 2.5, its decimal comma written
   as a point; a whole number in FB2, as its schema has it; and in a comic, whose ComicInfo.xml holds
   text, up to 16 letters or digits, such as 1A, ½ or Annual. Only what's typed differently, trimmed,
