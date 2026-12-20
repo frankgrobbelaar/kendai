@@ -130,6 +130,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Read-aloud, paused, keeps a jump for when it plays, so its first sentence there is read once
   however soon Play comes, from kendai, the notification, the lock screen or a headset; and a
   voice that failed on the last sentence no longer shows it failed once you jump away.
+- A PDF read aloud that the library keeps no cover for, as one opened from outside its folders,
+  has its first page as its picture in the notification and the phone's media controls.
 
 ## 0.39.1 - 2026-12-19
 

@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
@@ -74,6 +75,7 @@ import io.github.frankgrobbelaar.kendai.ui.reader.exportText
 import io.github.frankgrobbelaar.kendai.ui.reader.jumpsKept
 import io.github.frankgrobbelaar.kendai.ui.reader.keptJumps
 import io.github.frankgrobbelaar.kendai.ui.reader.readThrough
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -863,6 +865,8 @@ class PagesViewModel(
                     pdf.readFrom(start),
                     author = shown?.author,
                     cover = shown?.cover,
+                    // As for a PDF opened from outside the library, which keeps no cover for it.
+                    drawn = { opened?.let { firstPageSmall(it) } },
                 )
             // Unless what was read aloud before was stopped meanwhile, so it didn't start.
             if (trouble == null && speech() != null) heard(start, follow = true)
@@ -1138,5 +1142,27 @@ private const val VOICE_MOVES = "voiceMoves"
 private const val TAG = "PagesViewModel"
 
 /** The sentence reading starts at for [sentence] of [page], or for words [found] there. */
+/**
+ * [book]'s first page drawn small, as a JPEG's bytes, the picture read-aloud shows of it; null if
+ * it can't be drawn, as once the book is closed.
+ */
+private suspend fun firstPageSmall(book: PagedBook): ByteArray? {
+    val page = book.page(0, COVER_SIDE, COVER_SIDE) ?: return null
+    return withContext(Dispatchers.Default) {
+        try {
+            ByteArrayOutputStream()
+                .also { page.compress(Bitmap.CompressFormat.JPEG, COVER_QUALITY, it) }
+                .toByteArray()
+        } finally {
+            page.recycle()
+        }
+    }
+}
+
+/** The longest side of read-aloud's picture of a PDF, as big as Readium makes a book's cover. */
+private const val COVER_SIDE = 400
+
+private const val COVER_QUALITY = 85
+
 private suspend fun SpokenPdf.startAt(page: Int, sentence: Int, found: PdfFound?): PdfSentence? =
     if (found != null) startAt(found) else startAt(page, sentence)

@@ -104,17 +104,19 @@ class ReadAloud(
      * reads in its place; with none, it's left paused, as in the notification, to play or stop.
      *
      * The notification shows the book by [author], or with none, by the author it names, if any;
-     * and the picture in [cover], or with none, the book's own cover, if it has one.
+     * and the picture in [cover], or with none that can be read, the one [drawn] draws, as a PDF's
+     * first page, or with neither, the book's own cover, if it has one.
      */
     suspend fun startAt(
         publication: Publication,
         from: Locator?,
         author: String? = null,
         cover: File? = null,
+        drawn: suspend () -> ByteArray? = { null },
     ): ReadAloudTrouble? {
         val before = current.value?.apply { hold() }
         val shown = DefaultMediaMetadataProvider(author = author ?: authorOf(publication))
-        val picture = cover?.let { pictureIn(it) }
+        val picture = cover?.let { pictureIn(it) } ?: drawn()
         val voices = Voices.open(application)
         var made: Try<Speech, ReadAloudTrouble>? = null
         try {

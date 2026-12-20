@@ -552,11 +552,14 @@ Tablets and e-ink come in slices, each released on its own:
 - **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
   the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
   out why.
-- **A PDF read aloud shows no cover on the phone.** Read-aloud hands Media3 the cover the library
-  keeps, the first page drawn small, as a picture on what's read (`SentencePlayer`), yet none
-  reaches the media session, though an EPUB's does. Whether the cover's file is there, and kendai's
-  log (`ReadAloud`, `MediaSessionLegacyStub`), will say why. If it's the file, read-aloud can draw
-  the PDF's first page small itself, as the picture. Polish.
+- **A PDF read aloud on the S24** should show a picture in the phone's media controls: read-aloud
+  hands Media3 the cover the library keeps, or with none it can read, as for a PDF opened from
+  outside the library's folders, its first page drawn small (`SentencePlayer`). The notification
+  and Android's media session ask the player for it, but Media3's own controllers are told what's
+  read as Readium says it, without the picture; telling them would take a stand-in for each
+  listener forwarding every one of `Player.Listener`'s callbacks, as Kotlin's `by` doesn't forward
+  Java's default methods. If the S24 shows none, kendai's log (`ReadAloud`,
+  `MediaSessionLegacyStub`) will say why. For the phone.
 - **Read-aloud in guides** says the symbols in a line of words as the speech engine says them, as a
   row of dots or arrows beside a table's words, and joins a guide's lines into paragraphs by how
   full they are and breaks them at gaps of three spaces, which a guide laid out in its own way can
