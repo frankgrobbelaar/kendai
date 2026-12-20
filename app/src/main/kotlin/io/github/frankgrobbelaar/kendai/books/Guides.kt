@@ -1,6 +1,9 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import android.util.Log
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
+import io.github.frankgrobbelaar.kendai.convert.TextRecoder
+import io.github.frankgrobbelaar.kendai.convert.noSpace
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -27,8 +30,10 @@ import kotlinx.coroutines.withContext
 /**
  * Opens plain-text guides for the guide reader. Each is read through once for its [GuideIndex],
  * which is kept in [folder] by the guide's fingerprint, so it opens at once the next time; only
- * those of the guides read last are kept. A guide has [mostLines] lines at most, as its index has
- * to fit in memory.
+ * those of the guides read last are kept. A guide in UTF-16 or Shift-JIS ([copiedFrom]) is read
+ * from a copy in UTF-8, made the first time and kept with its index, so the reader reads every
+ * guide as UTF-8, Windows-1252 or DOS's code page; the guide itself is never changed. A guide has
+ * [mostLines] lines at most, as its index has to fit in memory.
  */
 class Guides(
     private val folder: File,
@@ -58,7 +63,7 @@ class Guides(
     ): Opening<Guide> {
         val file = File(path)
         val indexing = withContext(io) { indexing(file, fingerprint, onReading, onProgress) }
-        val index =
+        val text =
             when (indexing) {
                 is Opening.Failed -> return indexing
                 is Opening.Ready -> indexing.book
@@ -67,7 +72,7 @@ class Guides(
         return withContext(NonCancellable) {
             withContext(io) {
                 try {
-                    Opening.Ready(Guide(file, index, io))
+                    Opening.Ready(Guide(text.file, text.index, io))
                 } catch (_: IOException) {
                     Opening.Failed(OpenFailure.Missing)
                 }
@@ -80,7 +85,7 @@ class Guides(
         fingerprint: String,
         onReading: (Boolean) -> Unit,
         onProgress: (Float) -> Unit,
-    ): Opening<GuideIndex> =
+    ): Opening<GuideText> =
         when {
             !file.isFile -> Opening.Failed(OpenFailure.Missing)
             // Its lines are found by where they start, which an Int has to be able to say.
@@ -90,30 +95,54 @@ class Guides(
                     Opening.Ready(indexOf(file, fingerprint, onReading, onProgress))
                 } catch (e: NotAGuide) {
                     Opening.Failed(e.why)
-                } catch (_: IOException) {
-                    // Gone, or not to be read, since the library found it.
-                    Opening.Failed(OpenFailure.Missing)
+                } catch (e: IOException) {
+                    // No room left for its copy; or else gone, or not to be read, since the
+                    // library found it.
+                    Opening.Failed(if (e.noSpace) OpenFailure.NoSpace else OpenFailure.Missing)
                 }
         }
 
-    /** The guide's index: the one kept, if it's still the file's, or else one made now. */
+    /**
+     * The guide's text, the file itself or its copy in UTF-8, and its index: the one kept, if it's
+     * still the text's, or else one made now, with the copy, if the guide needs one and has none
+     * that's of the guide as it is.
+     */
     private suspend fun indexOf(
         file: File,
         fingerprint: String,
         onReading: (Boolean) -> Unit,
         onProgress: (Float) -> Unit,
-    ): GuideIndex {
+    ): GuideText {
         val kept = File(folder, "$fingerprint$INDEX")
-        keptIndex(kept, file)?.let {
+        val copy = File(folder, "$fingerprint$COPY")
+        // A copy says the guide was last changed when it was, once it's made.
+        val copied = copy.isFile && copy.lastModified() == file.lastModified()
+        val known = if (copied) copy else file
+        keptIndex(kept, known)?.let {
             kept.setLastModified(clock())
-            return it
+            return GuideText(known, it)
         }
         onReading(canKeep())
         val reading = currentCoroutineContext()
+        val from = copiedFrom(file)
+        // Making the copy takes the first share of the time.
+        val share = if (from != null && !copied) COPY_SHARE else 0f
+        if (from == null) {
+            copy.delete()
+        } else if (!copied) {
+            // Not while an index is kept, which clears away what's half written.
+            keeping.withLock {
+                write(file, from, copy) { done ->
+                    reading.ensureActive()
+                    onProgress(share * done)
+                }
+            }
+        }
+        val text = if (from == null) file else copy
         val index =
-            indexed(file, mostLines) { done ->
+            indexed(text, mostLines) { done ->
                 reading.ensureActive()
-                onProgress(done)
+                onProgress(share + (1 - share) * done)
             }
         keptLast =
             try {
@@ -126,7 +155,7 @@ class Guides(
                 Log.w(TAG, "Couldn't keep a guide's index: ${e.javaClass.name}")
                 false
             }
-        return index
+        return GuideText(text, index)
     }
 
     /**
@@ -151,7 +180,7 @@ class Guides(
         }
     }
 
-    /** Keeps [index] as [kept], and only the indexes of the guides read last. */
+    /** Keeps [index] as [kept], and only the indexes of the guides read last, and their copies. */
     private fun keep(index: GuideIndex, kept: File) {
         folder.mkdirs()
         val part = File(folder, kept.name + PART)
@@ -168,17 +197,46 @@ class Guides(
             .filter { it.name.endsWith(INDEX) }
             .sortedByDescending { it.lastModified() }
             .drop(KEPT)
-            .forEach { it.delete() }
+            .forEach {
+                it.delete()
+                // And its guide's copy, if it has one.
+                File(folder, it.name.removeSuffix(INDEX) + COPY).delete()
+            }
     }
+
+    /**
+     * Writes the guide in [file], written in [from], to [copy] in UTF-8, telling [onCopied] how far
+     * it's got, from 0 to 1; then the copy says it was last changed when the guide was, as a copy
+     * of the guide as it is.
+     */
+    private fun write(file: File, from: TextEncoding, copy: File, onCopied: (Float) -> Unit) {
+        folder.mkdirs()
+        val part = File(folder, copy.name + PART)
+        try {
+            TextRecoder.write(file, from, part, onCopied)
+            Files.move(part.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            copy.setLastModified(file.lastModified())
+        } finally {
+            part.delete()
+        }
+    }
+
+    /** What a guide is read from, its [file] itself or its copy in UTF-8, and its [index]. */
+    private class GuideText(val file: File, val index: GuideIndex)
 
     private companion object {
         const val TAG = "Guides"
         const val INDEX = ".index"
         const val PART = ".part"
+        const val COPY = ".utf8"
+
+        /** How much of the time a guide is first read through for is making its copy. */
+        const val COPY_SHARE = 0.5f
 
         /**
          * How many guides' indexes are kept: each takes 4 bytes for each of its guide's lines, 640
-         * kilobytes for a guide of 160,000.
+         * kilobytes for a guide of 160,000; and a guide in UTF-16 or Shift-JIS keeps its copy, up
+         * to half as big again as the guide.
          */
         const val KEPT = 20
 

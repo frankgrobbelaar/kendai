@@ -443,9 +443,6 @@ private fun EntryProviderScope<NavKey>.bookScreens(
             book = book,
             onBack = { history.leave(book) },
             onEditServer = crossings.onEditServer,
-            onConvertGuide = {
-                history.swap(book, ConvertGuide(book.fingerprint, book.path, book.title))
-            },
         )
     }
     entry<CleanUpBook>(keyIn) { book ->
@@ -587,11 +584,6 @@ private fun EntryProviderScope<NavKey>.serverScreens(
  */
 private fun NavBackStack<NavKey>.open(key: NavKey, from: NavKey) {
     if (lastOrNull() == from) add(key)
-}
-
-/** Opens [key]'s screen in place of [from]'s, if that's still on top, as [open] does over it. */
-private fun NavBackStack<NavKey>.swap(from: NavKey, key: NavKey) {
-    if (lastOrNull() == from) set(lastIndex, key)
 }
 
 /**

@@ -420,9 +420,6 @@ Tablets and e-ink come in slices, each released on its own:
     bookmarks. Polish.
   - The encodings are ranked from 64 KB of the guide, where its bytes beyond ASCII start, and a
     guide that's UTF-8 there is taken to be UTF-8 throughout. Polish, with real guides.
-  - A guide in UTF-16 without a byte-order mark has nul bytes, so the reader says it isn't text
-    rather than offering Convert to UTF-8; the library's action converts it, UTF-16 listed first.
-    Polish.
   - Convert to UTF-8's screen has no board: it's laid out as Clean up is, a preview over the
     encodings and the button in the footer. For the design.
 - **Clean up, from converting's review:**
@@ -566,15 +563,21 @@ Tablets and e-ink come in slices, each released on its own:
   fool, as one justified with runs of spaces between its words is. Polish, with real guides. In a
   window half the screen's height, Back's chip can cover the sentence being read: keeping it off
   the sentence is for the design.
-- **Guides, the rest:** guides in UTF-16 say kendai can't read them yet, and offer Convert to
-  UTF-8. Letters Unicode calls ambiguous, as Japanese guides' box drawing, take one column, though
-  Japanese fonts draw them two wide; Japanese guides in Shift-JIS read as Windows-1252, garbled,
-  until they're converted to UTF-8. The reader could read them as they were written, as it reads
-  DOS's code page 437, but most of Shift-JIS's letters are two bytes, which splitting a long line
-  would have to keep together; if guides kendai's readers have need it. A story or other prose in
-  a .txt file opens in the guide reader too, where it could switch to the reflowed reader by being
-  converted as Markdown is. Board 12.2's sections beside the guide are the Sections sheet for now.
-  Board 6.4, a guide that's a PDF, is the PDF reader's, with the rest of the PDF tools.
+- **Guides, the rest:** letters Unicode calls ambiguous, as Japanese guides' box drawing, take one
+  column, though Japanese fonts draw them two wide. A guide in an encoding other than UTF-8,
+  Windows-1252, code page 437, UTF-16 and Shift-JIS, as EUC-JP, reads garbled until it's converted
+  to UTF-8. A story or other prose in a .txt file opens in the guide reader too, where it could
+  switch to the reflowed reader by being converted as Markdown is. Board 12.2's sections beside the
+  guide are the Sections sheet for now. Board 6.4, a guide that's a PDF, is the PDF reader's, with
+  the rest of the PDF tools.
+- **Guides, as decided:** a guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 that kendai
+  keeps in its cache, made when the guide is first opened, rather than the reader learning
+  encodings of two bytes to a letter; so the scanner, the reader, search and sections are as they
+  were, the guide itself is never changed, and Convert to UTF-8 stays, to make a guide UTF-8
+  itself. Chinese, Japanese and Korean letters take two columns, as Unicode's East Asian Width
+  table says (Wide and Fullwidth), and a line whose first strong letter runs right to left is set
+  against the guide's right edge, as Android's first-strong direction sets it. Decided on
+  2026-12-20.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first
   sentence needs a change to Readium's speech reader. Polish.

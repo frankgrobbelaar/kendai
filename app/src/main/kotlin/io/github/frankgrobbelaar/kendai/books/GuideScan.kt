@@ -28,9 +28,9 @@ internal class NotAGuide(val why: OpenFailure) : IOException("Not a guide: $why"
  * Unix, the old Mac and Windows end them. A line too long to show in one piece, as a whole book on
  * one line, is split into lines of [LONGEST_LINE] bytes or so: after a space or a tab near the end,
  * so its words stay whole, or else between letters; each after the first goes on from the one
- * before ([LineScan.splits]). A file with nul bytes isn't text, unless it's UTF-16, which kendai
- * doesn't read yet; either throws [NotAGuide], as does one of more than [mostLines] lines. Each
- * block read, [onRead] hears how many bytes have been.
+ * before ([LineScan.splits]). A file with nul bytes isn't text, as UTF-16 isn't, which [Guides]
+ * reads from a copy in UTF-8; it throws [NotAGuide], as does one of more than [mostLines] lines.
+ * Each block read, [onRead] hears how many bytes have been.
  */
 internal fun scanLines(
     input: InputStream,
@@ -100,17 +100,14 @@ private class LineScanner(private val mostLines: Int) {
 
     /**
      * Where the text starts: after UTF-8's byte-order mark, if it has one. Throws [NotAGuide] if
-     * the file isn't text, as nul bytes at its start say, or is UTF-16.
+     * the file isn't text, as nul bytes at its start say.
      */
     private fun startOf(head: ByteArray, count: Int): Int {
-        // The first bytes as letters, one for each, to compare with the marks.
-        val start = String(head, 0, minOf(count, UTF8_BOM.length), Charsets.ISO_8859_1)
-        if (start.startsWith(UTF16_LE_BOM) || start.startsWith(UTF16_BE_BOM)) {
-            throw NotAGuide(OpenFailure.NotYet)
-        }
         if ((0 until minOf(count, TEXT_CHECK)).any { head[it].toInt() == 0 }) {
             throw NotAGuide(OpenFailure.Damaged)
         }
+        // The first bytes as letters, one for each, to compare with the mark.
+        val start = String(head, 0, minOf(count, UTF8_BOM.length), Charsets.ISO_8859_1)
         return if (start == UTF8_BOM) UTF8_BOM.length else 0
     }
 
@@ -368,10 +365,8 @@ private const val FIRST_SPLITS = 16
 /** How far into a file to look for the nul bytes that say it isn't text. */
 private const val TEXT_CHECK = 8 * 1024
 
-/** The byte-order marks, as ISO-8859-1 reads their bytes. */
+/** UTF-8's byte-order mark, as ISO-8859-1 reads its bytes. */
 internal const val UTF8_BOM = "\u00EF\u00BB\u00BF"
-private const val UTF16_LE_BOM = "\u00FF\u00FE"
-private const val UTF16_BE_BOM = "\u00FE\u00FF"
 private const val BYTE = 0xFF
 private const val LINE_FEED = 0x0A
 private const val CARRIAGE_RETURN = 0x0D

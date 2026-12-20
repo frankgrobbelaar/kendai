@@ -8,10 +8,12 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import kotlin.random.Random
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,8 +37,8 @@ class GuidesTest {
     private var now = 1_000_000_000L
     private val guides by lazy { Guides(cache, clock = { now }) }
 
-    private fun write(name: String, text: String) =
-        SampleGuides.write(File(folder.root, name), text)
+    private fun write(name: String, text: String, charset: Charset = Charsets.UTF_8) =
+        SampleGuides.write(File(folder.root, name), text, charset)
 
     private suspend fun open(file: File, fingerprint: String = "starfall"): Guide =
         (guides.open(file.path, fingerprint) as Opening.Ready).book
@@ -222,32 +224,29 @@ class GuidesTest {
     }
 
     @Test
-    fun `only the indexes of the guides read last are kept`() = runTest {
+    fun `only the indexes of the guides read last are kept, and their copies`() = runTest {
         repeat(22) { n ->
             now += 1_000
-            open(write("Guide $n.txt", "Guide $n"), fingerprint = "guide$n").close()
+            // The first and the last are in UTF-16, read from copies.
+            val charset = if (n == 0 || n == 21) Charsets.UTF_16 else Charsets.UTF_8
+            open(write("Guide $n.txt", "Guide $n", charset), fingerprint = "guide$n").close()
         }
 
         val kept = cache.list().orEmpty().toSet()
 
-        assertEquals(20, kept.size)
+        assertEquals(21, kept.size)
         assertFalse("guide0.index" in kept)
+        assertFalse("guide0.utf8" in kept)
         assertFalse("guide1.index" in kept)
         assertTrue("guide21.index" in kept)
+        assertTrue("guide21.utf8" in kept)
     }
 
     @Test
-    fun `a guide that isn't there, isn't text, or is UTF-16 doesn't open, saying why`() = runTest {
+    fun `a guide that isn't there, or isn't text, doesn't open, saying why`() = runTest {
         val binary =
             File(folder.root, "Binary.txt").apply {
                 writeBytes(byteArrayOf(0x50, 0x4B, 3, 4, 0, 0))
-            }
-        val wide =
-            File(folder.root, "Wide.txt").apply {
-                writeBytes(
-                    byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
-                        "Guide".toByteArray(Charsets.UTF_16LE)
-                )
             }
 
         assertEquals(
@@ -255,8 +254,50 @@ class GuidesTest {
             guides.open(File(folder.root, "Gone.txt").path, "gone"),
         )
         assertEquals(Opening.Failed(OpenFailure.Damaged), guides.open(binary.path, "binary"))
-        assertEquals(Opening.Failed(OpenFailure.NotYet), guides.open(wide.path, "wide"))
     }
+
+    @Test
+    fun `a guide in UTF-16 or Shift-JIS reads from a copy in UTF-8, and is left as it was`() =
+        runTest {
+            val lines = listOf("攻略ガイド\u3000第一章", "Café ✓ — Go north.")
+            val text = lines.joinToString("\r\n", postfix = "\r\n")
+            val written =
+                mapOf(
+                    // With UTF-16's byte-order mark, big-endian, and without it, little-endian.
+                    write("Marked.txt", text, Charsets.UTF_16) to lines,
+                    write("Unmarked.txt", text, Charsets.UTF_16LE) to lines,
+                    write("Japanese.txt", JAPANESE.joinToString("\n"), charset("windows-31j")) to
+                        JAPANESE,
+                )
+
+            for ((file, expected) in written) {
+                val bytes = file.readBytes()
+                open(file, file.name).use { guide ->
+                    assertEquals(expected, guide.lines(0, guide.index.lines))
+                    assertEquals(GuideEncoding.Utf8, guide.index.encoding)
+                }
+                assertArrayEquals(bytes, file.readBytes())
+            }
+        }
+
+    @Test
+    fun `a guide's copy is made the first time it's opened, and again once the guide changes`() =
+        runTest {
+            val file = write("Wide.txt", "First\n", Charsets.UTF_16)
+            val readings = mutableListOf<Boolean>()
+            suspend fun lines() =
+                (guides.open(file.path, "wide", onReading = readings::add) as Opening.Ready)
+                    .book
+                    .use { it.lines(0, it.index.lines) }
+
+            assertEquals(listOf("First"), lines())
+            assertEquals(listOf("First"), lines())
+            assertEquals(1, readings.size)
+            write("Wide.txt", "Second\n", Charsets.UTF_16)
+            file.setLastModified(file.lastModified() + 2_000)
+            assertEquals(listOf("Second"), lines())
+            assertEquals(2, readings.size)
+        }
 
     @Test
     fun `a guide says how far it has read as it's first read through, and the next time opens at once`() =
@@ -443,6 +484,14 @@ class GuidesTest {
     private companion object {
         /** A guide long enough to take a while to read through. */
         const val LONG_TURNS = 16_000
+
+        /** A Japanese guide's lines, as Shift-JIS writes them. */
+        val JAPANESE =
+            listOf(
+                "ゲームの攻略ガイドです。第三章：沈んだ書庫",
+                "北へ進み、灯籠に火をつけよう。宝箱の中に鍵がある。",
+                "ボスは弱点の雷魔法で倒せる。経験値を稼いでから進もう。",
+            )
 
         /** How many guides are made up, of up to how many lines, of how many kinds. */
         const val FUZZ_SEED = 1_337

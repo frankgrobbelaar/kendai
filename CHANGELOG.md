@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Guides saved as UTF-16 or Shift-JIS open in the guide reader, read from a copy in UTF-8 that
+  kendai makes the first time and keeps; the guide itself isn't changed, and Convert to UTF-8 still
+  converts it.
 - In e-ink, the screen is fully refreshed every 6 pages, flashing black and then white to clear
   what earlier pages left behind. Settings › Reading defaults › Full refresh makes it every 3 or
   12 pages, or never.

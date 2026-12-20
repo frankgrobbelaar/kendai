@@ -125,17 +125,14 @@ class GuideScanTest {
     }
 
     @Test
-    fun `UTF-16 isn't read yet, and a file with nul bytes isn't text`() {
-        val utf16 = "Guide".toByteArray(Charsets.UTF_16LE)
+    fun `a file with nul bytes isn't text, as UTF-16 isn't, which is read from a copy in UTF-8`() {
+        val utf16 =
+            byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "Guide".toByteArray(Charsets.UTF_16LE)
 
-        val notYet =
-            assertThrows(NotAGuide::class.java) {
-                scan(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + utf16)
-            }
-        val damaged = assertThrows(NotAGuide::class.java) { scan(byteArrayOf(0x50, 0x4B, 0, 3)) }
-
-        assertEquals(OpenFailure.NotYet, notYet.why)
-        assertEquals(OpenFailure.Damaged, damaged.why)
+        for (bytes in listOf(utf16, byteArrayOf(0x50, 0x4B, 0, 3))) {
+            val damaged = assertThrows(NotAGuide::class.java) { scan(bytes) }
+            assertEquals(OpenFailure.Damaged, damaged.why)
+        }
     }
 
     @Test

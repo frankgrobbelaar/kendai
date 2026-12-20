@@ -53,8 +53,7 @@ import kotlinx.coroutines.delay
 
 /**
  * A book on a server, [book]: fetched, or found kept from before, then read from its copy as a book
- * on the device is. While it's on its way, and if it can't be fetched, the screen says so. A guide
- * the reader can't read can be converted to UTF-8 ([onConvert]), if it's offered.
+ * on the device is. While it's on its way, and if it can't be fetched, the screen says so.
  */
 @Composable
 internal fun ServerBookRoute(
@@ -62,18 +61,12 @@ internal fun ServerBookRoute(
     onBack: () -> Unit,
     onEditServer: (Server) -> Unit,
     modifier: Modifier = Modifier,
-    onConvert: (() -> Unit)? = null,
     viewModel: ServerBookViewModel = viewModel(factory = ServerBookViewModel.factory(book)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val shown = state) {
         is ServerBookUiState.Ready ->
-            BookRoute(
-                book = shown.book,
-                onBack = onBack,
-                modifier = modifier,
-                onConvert = onConvert,
-            )
+            BookRoute(book = shown.book, onBack = onBack, modifier = modifier)
         else ->
             ServerBookScreen(
                 state = shown,

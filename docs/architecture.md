@@ -659,9 +659,17 @@ second `FetchedBooks`), until the user frees its room.
   leaders of middle dots, which it reads as a box's edge. Bytes are
   counted as Android's decoder reads them (`Utf8Count`): a letter spelled the long way, half of a
   UTF-16 pair, or one past Unicode's last, shows a "�" for each of
-  its bytes, and each counts as a byte that can't be UTF-8. UTF-16 says kendai can't read it yet,
-  and offers Convert to UTF-8 for it (see Clean up), and nul bytes near the
-  start say it isn't text. Tabs become spaces to the next of every eighth
+  its bytes, and each counts as a byte that can't be UTF-8. Nul bytes near the start say it isn't
+  text. A guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 instead (`copiedFrom`), so the
+  scanner, the reader, search and sections only ever read encodings that keep ASCII's bytes as
+  they are: UTF-16 as its byte-order mark says, or else, if it has zero bytes, in the byte order
+  that reads its first 8 KB as lines of text, with a line break and no other control character
+  (`utf16Of`); Shift-JIS where it reads best of the encodings Convert to UTF-8 ranks
+  (`rankedEncodings`, see Clean up). Convert to UTF-8's `TextRecoder` writes the copy into
+  `cache/guides` when the guide is first opened, in the first half of the time it's read through
+  for, and the copy says it was last changed when the guide was, so it's used while that's still
+  so; it's deleted with its index. The guide itself is never changed, and one there's no room to
+  copy says so. Tabs become spaces to the next of every eighth
   column, and control characters go. The index (`GuideIndex`) also holds the guide's working width,
   the width its widest lines reach but for a stray few (the third widest line's, or in a long guide
   the width one line in five hundred reaches), counted in columns as its encoding reads its letters,
@@ -3465,8 +3473,8 @@ UTF-8.
   on the way from a run the app's closing or a power cut stopped are deleted before it starts. A
   comic with no pages is damaged.
 - **Guides to UTF-8** (`TextRecoder`): Convert to UTF-8, in the library's actions for a text guide,
-  and on the guide reader's message for one in UTF-16, opens a screen of its own
-  (`ui/convert/`), which says it's opening the guide if that takes a moment. It reads 64 KB of the
+  opens a screen of its own (`ui/convert/`), which says it's opening the guide if that takes a
+  moment. It reads 64 KB of the
   guide from its first byte beyond ASCII, and a few kilobytes before it, or its start if it has
   none, and lists the encodings it could be written in (`TextEncoding`), likeliest first
   (`rankedEncodings`): a UTF-16 byte-order mark puts its UTF-16 first; then UTF-8, if the bytes are

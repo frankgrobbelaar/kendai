@@ -200,8 +200,7 @@ class ReadAloudActions(
 
 /**
  * The reader for [book]. One on a server is fetched first, and read from its copy; if it can't be,
- * the server can be edited ([onEditServer]). A guide kendai can't read, as UTF-16, can be converted
- * to UTF-8 ([onConvertGuide]). A book just cleaned up says what that did, over it.
+ * the server can be edited ([onEditServer]). A book just cleaned up says what that did, over it.
  */
 @Composable
 fun ReaderRoute(
@@ -209,7 +208,6 @@ fun ReaderRoute(
     onBack: () -> Unit,
     onEditServer: (Server) -> Unit,
     modifier: Modifier = Modifier,
-    onConvertGuide: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize()) {
         if (book.onServer) {
@@ -218,15 +216,9 @@ fun ReaderRoute(
                 onBack = onBack,
                 onEditServer = onEditServer,
                 modifier = Modifier.fillMaxSize(),
-                onConvert = onConvertGuide,
             )
         } else {
-            BookRoute(
-                book = book,
-                onBack = onBack,
-                modifier = Modifier.fillMaxSize(),
-                onConvert = onConvertGuide,
-            )
+            BookRoute(book = book, onBack = onBack, modifier = Modifier.fillMaxSize())
         }
         book.cleaned?.let {
             CleanedNotice(book.title, it, Modifier.align(Alignment.BottomCenter))
@@ -236,20 +228,13 @@ fun ReaderRoute(
 
 /**
  * The reader for [book], a file on the phone: the page reader for a PDF or a comic, the guide
- * reader for a plain-text guide, Readium's for the rest. A guide it can't read can be converted to
- * UTF-8 ([onConvert]), if it's offered.
+ * reader for a plain-text guide, Readium's for the rest.
  */
 @Composable
-internal fun BookRoute(
-    book: ReadBook,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    onConvert: (() -> Unit)? = null,
-) {
+internal fun BookRoute(book: ReadBook, onBack: () -> Unit, modifier: Modifier = Modifier) {
     when {
         book.hasPages -> PagesRoute(book = book, onBack = onBack, modifier = modifier)
-        book.isGuide ->
-            GuideRoute(book = book, onBack = onBack, modifier = modifier, onConvert = onConvert)
+        book.isGuide -> GuideRoute(book = book, onBack = onBack, modifier = modifier)
         else -> ReadiumRoute(book = book, onBack = onBack, modifier = modifier)
     }
 }
