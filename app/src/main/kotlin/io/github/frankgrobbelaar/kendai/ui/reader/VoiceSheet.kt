@@ -74,13 +74,14 @@ internal fun VoiceSheet(
 /**
  * The device's own [voices] for [language] in a sheet, the [chosen] one marked, each with a sample
  * to hear first ([onSample]), as Android doesn't say which are men's or women's, and the way to
- * Android's settings for more. Voices may have been added there since, so they're found again
- * ([onRefresh]) as it opens, and a sample stops ([onStopSample]) as it's put away.
+ * Android's settings for more; null while they're being found, which it says. Voices may have been
+ * added there since, so they're found again ([onRefresh]) as it opens, and a sample stops
+ * ([onStopSample]) as it's put away.
  */
 @Composable
 internal fun VoiceChooser(
     language: Locale,
-    voices: List<VoiceChoice>,
+    voices: List<VoiceChoice>?,
     chosen: String?,
     onChoose: (VoiceChoice) -> Unit,
     onSample: (VoiceChoice) -> Unit,
@@ -109,7 +110,8 @@ internal fun VoiceChooser(
             Text(
                 text =
                     stringResource(
-                        R.string.read_aloud_voices_body,
+                        if (voices == null) R.string.read_aloud_voices_finding
+                        else R.string.read_aloud_voices_body,
                         language.displayLanguage,
                         deviceWord(),
                     ),
@@ -118,7 +120,7 @@ internal fun VoiceChooser(
                 modifier = Modifier.padding(end = 12.dp),
             )
             Column(Modifier.selectableGroup()) {
-                for (voice in voices) {
+                for (voice in voices.orEmpty()) {
                     VoiceRow(
                         voice = voice,
                         chosen = voice.id == chosen,

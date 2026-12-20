@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
@@ -78,6 +79,11 @@ fun ReadingDefaultsRoute(
     viewModel: ReadingDefaultsViewModel = viewModel(factory = ReadingDefaultsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Voices, or a speech engine, can be added in Android's settings: look again on coming back.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.checkVoices()
+        onPauseOrDispose {}
+    }
     ReadingDefaultsScreen(
         state = state,
         onBack = onBack,
@@ -558,18 +564,19 @@ private fun voiceOf(voice: DefaultVoice): String? =
     }
 
 /**
- * The sheet for the read-aloud [voice]: read-aloud's own picker, once the voices are found, or why
- * there are none to choose, with the way to Android's settings for more.
+ * The sheet for the read-aloud [voice], at once: read-aloud's own picker, which says the voices are
+ * being looked for till they're found, or why there are none to choose, with the way to Android's
+ * settings for more.
  */
 @Composable
 private fun VoiceSheets(voice: DefaultVoice, actions: VoiceActions, onDismiss: () -> Unit) {
     val trouble = voice.trouble
     when {
         trouble != null -> ReadAloudTroubleSheet(trouble, onDismiss = onDismiss)
-        voice.found ->
+        else ->
             VoiceChooser(
                 language = voice.language,
-                voices = voice.voices,
+                voices = voice.voices.takeIf { voice.found },
                 chosen = voice.chosen?.id,
                 onChoose = actions.choose,
                 onSample = actions.sample,

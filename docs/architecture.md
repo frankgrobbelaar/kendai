@@ -822,7 +822,10 @@ second `FetchedBooks`), until the user frees its room.
   voice books in the device's language are read aloud in, with read-aloud's own picker
   (`VoiceChooser`), and keeps it as read-aloud keeps a voice chosen as a book is read, one for each
   language; it opens the device's voices while the page is open, to name the voice as the picker
-  numbers it, and closes them after.
+  numbers it, and closes them after. Its sheet opens at once, saying the voices are being looked
+  for till they're found, as a slow speech engine can take seconds; and they're looked for again
+  each time the page comes back, as voices, or a speech engine where there was none, can have been
+  installed in Android's settings meanwhile (`checkVoices`).
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; a fixed-layout book's from its

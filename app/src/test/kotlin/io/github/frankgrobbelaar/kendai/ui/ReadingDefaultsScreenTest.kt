@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -35,7 +38,11 @@ class ReadingDefaultsScreenTest {
 
     private val asked = mutableListOf<String>()
 
-    private fun show(state: ReadingDefaultsUiState) {
+    /** What the page shows, which a test can change once it's showing. */
+    private var state by mutableStateOf(ReadingDefaultsUiState())
+
+    private fun show(shown: ReadingDefaultsUiState) {
+        state = shown
         compose.setContent {
             KendaiTheme {
                 ReadingDefaultsScreen(
@@ -150,6 +157,20 @@ class ReadingDefaultsScreenTest {
         compose.onNodeWithText("Voice 2").performClick()
 
         assertEquals(listOf("sample 2", "voice 2"), asked)
+    }
+
+    @Test
+    fun `Voice opens its sheet at once, saying the voices are being looked for till they're found`() {
+        show(ReadingDefaultsUiState(voice = DefaultVoice(Locale.ENGLISH)))
+
+        compose.onNodeWithText("Voice").performScrollTo().performClick()
+        compose
+            .onNodeWithText("Looking for the voices on this phone that read English…")
+            .assertExists()
+
+        val voices = listOf(1, 2).map { VoiceChoice("en-x-$it-local", Locale.UK, it) }
+        state = state.copy(voice = DefaultVoice(Locale.ENGLISH, voices, voices[0], found = true))
+        compose.onNodeWithText("Voice 2").assertExists()
     }
 
     @Test

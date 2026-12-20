@@ -466,6 +466,7 @@
     <string name="read_aloud_voice_described">%1$s, %2$s. Choose another voice</string>
     <string name="read_aloud_failed">The voice stopped. Play to try again.</string>
     <string name="read_aloud_voices">Voice</string>
+    <string name="read_aloud_voices_finding">Looking for the voices on this %2$s that read %1$s…</string>
     <string name="read_aloud_voices_body">The voices on this %2$s that read %1$s. Android doesn\'t say which are men\'s or women\'s, so listen to each before you choose.</string>
     <string name="read_aloud_listen">Listen to %s</string>
     <string name="read_aloud_more_voices">Get more voices</string>

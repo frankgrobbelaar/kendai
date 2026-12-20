@@ -20,6 +20,7 @@ import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.speech.Voices
 import io.github.frankgrobbelaar.kendai.ui.reader.LookChoices
 import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,20 +71,20 @@ class VoiceActions(
 class ReadingDefaultsViewModel(
     private val settings: KendaiSettings,
     einkScreen: Boolean,
-    openVoices: suspend () -> Voices?,
+    private val openVoices: suspend () -> Voices?,
     private val sample: String,
 ) : ViewModel() {
     private val language = Locale.getDefault()
     private var voices: Voices? = null
 
+    /** Opening the device's speech engine, while it's under way. */
+    private var opening: Job? = null
+
     /** The device's voices for its language, once they're found. */
     private val found = MutableStateFlow<Found?>(null)
 
     init {
-        viewModelScope.launch {
-            voices = openVoices()
-            refreshVoices()
-        }
+        checkVoices()
     }
 
     val state: StateFlow<ReadingDefaultsUiState> =
@@ -129,8 +130,24 @@ class ReadingDefaultsViewModel(
             },
             sample = { voice -> voices?.sample(voice, sample) },
             stopSample = { voices?.stopSample() },
-            refresh = ::refreshVoices,
+            refresh = ::checkVoices,
         )
+
+    /**
+     * Finds the device's voices again, as their sheet opens and as the page comes back, as some may
+     * have been added in Android's settings meanwhile; or opens its speech engine, if there was
+     * none, as one may have been installed, and finds its voices once it's open.
+     */
+    fun checkVoices() {
+        when {
+            opening?.isActive == true -> Unit
+            voices != null -> refreshVoices()
+            else -> opening = viewModelScope.launch {
+                    voices = openVoices()
+                    refreshVoices()
+                }
+        }
+    }
 
     /** Finds the device's voices again, as some may have been added in Android's settings. */
     private fun refreshVoices() {
