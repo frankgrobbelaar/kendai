@@ -3015,6 +3015,11 @@ asks for a language, and fixing details.
   Unicode's first plane is two codes, as in Tesseract's PDFs, which PDFium reads back as the pair.
   Each word's characters are stretched by the text matrix across the word and up its line, from its
   bottom to its top, so a reader's boxes for them cover it, and a highlight is as tall as its line.
+  On a page kept as it is that was scanned skewed, a line's box is taller than its letters by how
+  far it slopes across, so each word is laid over its own part of the line, as tall as the
+  letters, along the page's slant: the middle of the slopes of its lines of three words or more,
+  each through its words' middles (`Band`). A line that would slope less than a tenth of its
+  height across, as a level one's words can with or without descenders, stays level.
   The size a line's characters say they are, which PDFium reports as the size set, not as the matrix
   stretches it, is how tall most of the page's lines are, unless a line is under half or over 1.25
   times that, as a heading is: a line's box is taller or shorter with the letters it has, and
@@ -3057,12 +3062,14 @@ asks for a language, and fixing details.
   Text and size, as on the board, Recognise text is above Shrink for a PDF whose pages are only
   pictures, not a comic or a PDF with text, saying the languages it reads, "English · makes the
   text searchable". It starts on once a language is installed. With none, turning it on asks to
-  download the device's language, or English, saying how big it is, then turns on; the switch says
+  download the language a PDF says it's in (its catalog's /Lang, `PdfPages.language`), if it's
+  offered, or else the device's, or English, saying how big it is, then turns on; the switch says
   how far the download's got, the job's button waits for it, and a download that fails, or is lost
   as Android closes kendai, turns it off again, saying so on the switch and by the job's button,
   which then starts the job without it. Turned off while the download it asked for is on its way, it
   cancels it, though not one asked for in Settings. The job reads text in every language installed,
-  the device's first, the order the switch lists them in, but those left out: with more than one
+  the one the PDF says it's in first, then the device's, the order the switch lists them in, as
+  Tesseract lays a page out in the first, but those left out: with more than one
   installed, Languages, under the switch, ticks those it reads in, at least one, and those left
   unticked are kept in the settings (`KendaiSettings.languagesLeftOut`), so the next job leaves them
   out too, while one downloaded later is read in, as every one is at first, even one left out before
@@ -3174,6 +3181,8 @@ asks for a language, and fixing details.
     they are, so their words aren't read as its own, and a page's two halves are read once. Each is
     read at the resolution it's drawn at: a page drawn again at its scan's own, 150 to 400 dpi, or
     no more than 300 with Shrink, as Tesseract reads 400 dpi as well as 300, if a little slower.
+    One under 200 dpi is read scaled up to 300, as Tesseract reads small letters better so, its
+    words' boxes then scaled back to the page's pixels (`readText`).
     Reading takes most of a job's time, so the job says which page it's reading, "Recognising text ·
     page 32 of 64 · 3 min left", from the moment it starts on one. It counts the book's own pages,
     64 being how many the file has, known as the job starts, whichever are planned, and a page split

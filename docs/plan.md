@@ -381,18 +381,14 @@ Tablets and e-ink come in slices, each released on its own:
     it's seen.
 - **Clean up, from Recognise text:**
   - Vertical Japanese and Chinese aren't offered: tessdata_fast's vertical models aren't among the
-    25, and the layer lays words along level lines. Polish, or a slice if vertical scans matter.
-  - A page scanned at under 200 dpi is read as it is, though Tesseract reads such a page better
-    scaled up to 300 dpi. Polish.
-  - The device's language goes first among those a job reads in, as Tesseract lays a page out in
-    the first, but the book's own would suit it better, once kendai reads a PDF's. Polish.
-  - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
-    little off its slanting line; Straighten draws the page level first. Polish.
+    25, and the layer lays words along level lines. Left as it is, as decided on 2026-12-20, as it
+    can't be checked without Tesseract's Chinese and Japanese data on a device.
   - A Chinese or Japanese character is laid over the box Tesseract gives it, and tessdata_fast's
     boxes are rough: a word's first character often covers the whole word, so on the emulator's
     Japanese page a highlight could sit a character off. Search, selection and read-aloud find the
     right text; only where it's drawn is off. Measuring each character's ink in the page would
-    place it exactly. Polish.
+    place it exactly. Left as it is, as decided on 2026-12-20, as it can't be checked without
+    Tesseract's Chinese and Japanese data on a device: unit tests can't run Tesseract.
 - **Clean up, from Details:**
   - Fix the details writes into the file only; Edit details keeps details in kendai, and writes them
     into files when asked, through the same jobs. The two could become one with polish.

@@ -8,6 +8,7 @@ import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.serialization.Serializable
 
 /**
@@ -152,11 +153,11 @@ internal class TextLayers(private val document: PDDocument) {
  * The content that lays [lines], read on [text]'s picture, over a page showing its [box] turned
  * [rotation] degrees clockwise, in the font named [font]. It works in points from the top left
  * corner of the page as it's shown, its y going down, as the picture's pixels do. Each word's
- * characters are stretched across it and up its line, from the line's bottom to its top, so they
- * cover it, and a space fills the gap to the next word, so a reader finds them apart; between
- * Chinese characters and Japanese kana, which are written without spaces, each word, or character,
- * ends where the next starts instead, so a reader doesn't put one there, and none overlaps the
- * next.
+ * characters are stretched across it and up its line, from the line's bottom to its top where the
+ * word is, as a skewed page's lines slope ([Band]), so they cover it, and a space fills the gap to
+ * the next word, so a reader finds them apart; between Chinese characters and Japanese kana, which
+ * are written without spaces, each word, or character, ends where the next starts instead, so a
+ * reader doesn't put one there, and none overlaps the next.
  *
  * A line's size, which a reader says its characters are, is how tall most of the page's lines are,
  * unless it's much smaller or bigger, as a heading is: how tall a line's box is depends on which
@@ -174,20 +175,22 @@ internal fun layerOf(
     val down = if (turned) box.right - box.left else box.top - box.bottom
     val scaleX = across / text.width
     val scaleY = down / text.height
-    val body = bodyHeightOf(lines) * scaleY
+    val slant = slantOf(lines)
+    val bands = lines.map { Band(it.box, slant) }
+    val body = bodyHeightOf(lines, bands.map { it.height }) * scaleY
     return buildString {
         append("q ").append(shownToPage(box, rotation)).append(" cm BT 3 Tr\n")
-        for (line in lines) {
-            val height = line.box.height * scaleY
+        for ((line, band) in lines.zip(bands)) {
+            val height = band.height * scaleY
             if (height <= 0f) continue
             val size = if (height in body * SMALLEST_BODY..body * BIGGEST_BODY) body else height
             append('/').append(font.name).append(' ').append(number(size)).append(" Tf\n")
             // Up its line, which y going down makes negative.
             val rise = number(-height / size)
-            val bottom = number(line.box.bottom * scaleY)
             line.words.forEachIndexed { index, word ->
                 val next = line.words.getOrNull(index + 1)
                 val spaced = next != null && isSpaced(word.text, next.text)
+                val bottom = number(band.bottomAt((word.box.left + word.box.right) / 2f) * scaleY)
                 val left = word.box.left * scaleX
                 // A word with no space after it ends where the next starts: reaching it, so a
                 // reader finds no gap there to put one in, and stopping there, so they don't
@@ -231,19 +234,78 @@ private fun StringBuilder.show(
     append("> Tj\n")
 }
 
-/** How tall most of [lines]' text is: the line its middle character is on, by height. */
-private fun bodyHeightOf(lines: List<TextLine>): Int {
-    val byHeight = lines.sortedBy { it.box.height }
-    val characters = byHeight.sumOf { line -> line.words.sumOf { it.text.length } }
+/**
+ * How tall most of [lines]' text is: the height, of their [heights], of the line its middle
+ * character is on, by height.
+ */
+private fun bodyHeightOf(lines: List<TextLine>, heights: List<Float>): Float {
+    val characters = lines.map { line -> line.words.sumOf { it.text.length } }
     var counted = 0
-    return byHeight
-        .first { line ->
-            counted += line.words.sumOf { it.text.length }
-            counted * 2 >= characters
-        }
-        .box
-        .height
+    val middle =
+        lines.indices
+            .sortedBy { heights[it] }
+            .first {
+                counted += characters[it]
+                counted * 2 >= characters.sum()
+            }
+    return heights[middle]
 }
+
+/**
+ * How far a page's lines slope, in pixels down for each across, as they do on a page kept as it is
+ * that was scanned skewed: the middle of the slopes of its lines of at least [SLOPED_WORDS] words,
+ * each through its words' middles; none if no line has that many, as with fewer a word's descenders
+ * tilt a line.
+ */
+private fun slantOf(lines: List<TextLine>): Float {
+    val slopes =
+        lines.filter { it.words.size >= SLOPED_WORDS }.mapNotNull { slopeOf(it.words) }.sorted()
+    return slopes.getOrElse(slopes.size / 2) { 0f }
+}
+
+/** The slope of the line that best fits [words]' middles, unless they're all above each other. */
+private fun slopeOf(words: List<Word>): Float? {
+    val xs = words.map { (it.box.left + it.box.right) / 2.0 }
+    val ys = words.map { (it.box.top + it.box.bottom) / 2.0 }
+    val x = xs.average()
+    val y = ys.average()
+    val across = xs.sumOf { (it - x) * (it - x) }
+    if (across == 0.0) return null
+    return (xs.indices.sumOf { (xs[it] - x) * (ys[it] - y) } / across).toFloat()
+}
+
+/**
+ * Where a [line]'s text runs, its box in a picture's pixels, on a page whose lines slope [slant]: a
+ * band as tall as the text, [height], from the top of the box at the end the line rises to, sloping
+ * with it, so each word is laid over its own part of the line rather than the whole box. A line
+ * that would slope less than a tenth of its height across, as the words' own shapes can tilt a
+ * level one, or that the slant doesn't fit, as it'd leave under a quarter of its box, is level: its
+ * band is its box.
+ */
+private class Band(line: PixelBox, slant: Float) {
+    private val slope =
+        abs(slant * line.width).let { drift ->
+            if (drift < line.height * LEVEL || line.height - drift < line.height * LEAST_BAND) 0f
+            else slant
+        }
+
+    val height = line.height - abs(slope) * line.width
+
+    /** The band's top where it crosses the picture's left edge. */
+    private val top = line.top - slope * if (slope > 0) line.left else line.right
+
+    /** The band's bottom [x] pixels across the picture. */
+    fun bottomAt(x: Float) = top + slope * x + height
+}
+
+/** How many words a line needs for its slope to count towards a page's. */
+private const val SLOPED_WORDS = 3
+
+/** How far a line slopes across, as a share of its height, under which it's taken as level. */
+private const val LEVEL = 0.1f
+
+/** The least share of its box a sloping line's text can be. */
+private const val LEAST_BAND = 0.25f
 
 /**
  * Whether a reader should find a space between words ending [before] and starting [after]: not if

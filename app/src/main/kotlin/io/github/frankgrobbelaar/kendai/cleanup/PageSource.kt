@@ -105,6 +105,9 @@ internal interface PdfPages : PageSource {
 
     /** Whether a password protects it from changes, which a cleaned-up copy can't keep. */
     suspend fun protectedFromChanges(): Boolean
+
+    /** The language it says its text is in, as a BCP 47 tag such as "ja-JP", if it says. */
+    suspend fun language(): String?
 }
 
 /**
@@ -175,6 +178,9 @@ private constructor(
 
     override suspend fun protectedFromChanges(): Boolean =
         withContext(Dispatchers.IO) { protectedFromChanges(file, scratch) }
+
+    override suspend fun language(): String? =
+        withContext(Dispatchers.IO) { languageOf(file, scratch) }
 
     override suspend fun close() = withContext(Dispatchers.IO) { document.close() }
 
@@ -256,6 +262,22 @@ private constructor(
             } catch (_: RuntimeException) {
                 // Likewise: PDFBox throws these too at what it can't make sense of.
                 List(count) { null }
+            }
+
+        /**
+         * The language [file] says its text is in, its catalog's /Lang, read with PDFBox, its
+         * scratch files in [scratch]; null if it doesn't say, or PDFBox can't read it.
+         */
+        private fun languageOf(file: File, scratch: File): String? =
+            try {
+                PDDocument.load(file, scratchMemory(scratch)).use {
+                    it.documentCatalog.language?.trim()?.ifEmpty { null }
+                }
+            } catch (_: IOException) {
+                null
+            } catch (_: RuntimeException) {
+                // PDFBox throws these too at what it can't make sense of.
+                null
             }
 
         /** PDFBox's memory for a PDF: files in [scratch], where there's room for the job. */

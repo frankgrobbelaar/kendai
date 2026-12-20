@@ -295,7 +295,11 @@ class Languages(
                 MODEL
 
         /** The language offered first for [locale]: its own, if it's offered, or else English. */
-        fun suggestedFor(locale: Locale, offered: List<Language> = OFFERED): Language {
+        fun suggestedFor(locale: Locale, offered: List<Language> = OFFERED): Language =
+            offeredFor(locale, offered) ?: offered.first()
+
+        /** [locale]'s own language, if it's [offered]. */
+        fun offeredFor(locale: Locale, offered: List<Language> = OFFERED): Language? {
             val code =
                 when (locale.language) {
                     "zh" ->
@@ -311,7 +315,7 @@ class Languages(
                             null
                         }
                 }
-            return offered.find { it.code == code } ?: offered.first()
+            return offered.find { it.code == code }
         }
 
         private const val DOWNLOADS = "downloads"

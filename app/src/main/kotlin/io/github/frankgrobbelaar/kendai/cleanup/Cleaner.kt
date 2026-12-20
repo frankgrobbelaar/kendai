@@ -393,7 +393,8 @@ private class Work(
     /**
      * The text in [picture], drawn at [dpi], as the recogniser reads it, telling [progress] how far
      * it's got through it. It's read as it's drawn: a PDF's pages are drawn at no more than 400
-     * dpi, which Tesseract reads as well as it reads 300, if a little slower.
+     * dpi, which Tesseract reads as well as it reads 300, if a little slower; one under 200 dpi is
+     * read scaled up to 300 ([readText]).
      */
     private suspend fun textOf(picture: Picture, dpi: Float, progress: (Float) -> Unit): PageText {
         val number = reads++
@@ -402,7 +403,7 @@ private class Work(
             return it
         }
         val engine = reader ?: recogniser(cleanup.languages).also { reader = it }
-        val lines = engine.read(picture.luminance(), dpi, progress)
+        val lines = readText(engine, picture.luminance(), dpi, progress)
         return PageText(lines, picture.width, picture.height).also { keep(number, it) }
     }
 

@@ -1,6 +1,8 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
 import java.io.Closeable
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -28,3 +30,37 @@ interface TextRecogniser : Closeable {
      */
     suspend fun read(page: Plane, dpi: Float, progress: (Float) -> Unit = {}): List<TextLine>
 }
+
+/**
+ * The lines [engine] reads on [page], drawn at [dpi], telling [progress] how far it's got: a page
+ * under 200 dpi is read scaled up to 300, as Tesseract reads small letters better so, and its
+ * words' boxes are then scaled back to the page's pixels.
+ */
+internal suspend fun readText(
+    engine: TextRecogniser,
+    page: Plane,
+    dpi: Float,
+    progress: (Float) -> Unit,
+): List<TextLine> {
+    if (dpi >= LEAST_READ_DPI) return engine.read(page, dpi, progress)
+    val factor = READ_DPI / dpi
+    val lines = engine.read(page.scaled(factor), READ_DPI, progress)
+    return lines.map { line ->
+        TextLine(line.words.map { it.copy(box = it.box.scaledBack(factor, page.whole)) })
+    }
+}
+
+/** This box, in a picture scaled by [factor], in the picture before, within its [whole]. */
+private fun PixelBox.scaledBack(factor: Float, whole: PixelBox) =
+    PixelBox(
+        floor(left / factor).toInt().coerceIn(0, whole.right),
+        floor(top / factor).toInt().coerceIn(0, whole.bottom),
+        ceil(right / factor).toInt().coerceIn(0, whole.right),
+        ceil(bottom / factor).toInt().coerceIn(0, whole.bottom),
+    )
+
+/** The resolution a page under [LEAST_READ_DPI] is scaled up to, to read its text. */
+private const val READ_DPI = 300f
+
+/** The least resolution a page's text is read at as it is. */
+private const val LEAST_READ_DPI = 200f

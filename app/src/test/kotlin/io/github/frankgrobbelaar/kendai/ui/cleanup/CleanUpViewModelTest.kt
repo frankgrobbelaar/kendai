@@ -245,6 +245,31 @@ class CleanUpViewModelTest {
         }
 
     @Test
+    fun `a scan's own language, installed, comes before the device's`() = runTest {
+        val both = languages(installed = true, offered = listOf(english, japanese))
+        val inJapanese = FakePdfPages(List(3) { Pages.text(seed = it) }, lang = "ja-JP")
+        val screen = viewModel(inJapanese, languages = both, suggested = english)
+        val opened = screen.state.first { it.open && it.recognition.ready }
+
+        assertEquals(listOf(japanese, english), opened.recognition.installed)
+        screen.start()
+        screen.state.first { it.started }
+
+        assertEquals(listOf("jpn", "eng"), jobs.all.value.single().cleanup?.languages)
+    }
+
+    @Test
+    fun `with no language, Recognise text offers the one a scan says it's in`() = runTest {
+        val inJapanese = FakePdfPages(List(3) { Pages.text(seed = it) }, lang = "ja")
+        val screen =
+            viewModel(inJapanese, languages = languages(offered = listOf(english, japanese)))
+
+        val opened = screen.state.first { it.open }
+
+        assertEquals(japanese, opened.recognition.offers)
+    }
+
+    @Test
     fun `languages left out aren't read in, by this job or the next, but one always is`() =
         runTest {
             val both = languages(installed = true, offered = listOf(english, japanese))

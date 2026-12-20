@@ -185,6 +185,41 @@ class TextLayerTest {
     }
 
     @Test
+    fun `on a skewed page, each word is laid over its own part of its sloping line`() {
+        // Five words 20 pixels tall along a line sloping 1 down for each 20 across, as on a scan
+        // kept as it is, about 3° askew: each word's box is taller than its letters, and the
+        // line's box taller still.
+        val words =
+            List(5) { at ->
+                val left = at * 100
+                Word("word$at", PixelBox(left, 100 + left / 20, left + 80, 124 + left / 20))
+            }
+        // A word alone on its line, 24 pixels tall, sloping as the page does.
+        val alone = TextLine(listOf(Word("Kendai", PixelBox(0, 200, 120, 230))))
+        val page = PDPage(PDRectangle(500f, 300f))
+        PDDocument().use { document ->
+            document.addPage(page)
+            TextLayers(document)
+                .lay(
+                    page,
+                    PageText(listOf(TextLine(words), alone), 500, 300),
+                    UserBox(0f, 0f, 500f, 300f),
+                    0,
+                )
+
+            val laid = textOn(page)
+            // A point to a pixel, y going up: each as tall as the letters, around its word's
+            // middle.
+            for ((word, placed) in words.zip(laid)) {
+                assertEquals(word.text, 20f, placed.box.top - placed.box.bottom, CLOSE)
+                val middle = 300f - (word.box.top + word.box.bottom) / 2f
+                assertEquals(word.text, middle, (placed.box.top + placed.box.bottom) / 2f, CLOSE)
+            }
+            assertBox(UserBox(0f, 73f, 120f, 97f), laid.last().box)
+        }
+    }
+
+    @Test
     fun `the font is Tesseract's glyphless one, its codes read back as themselves`() {
         PdfPagesWriter(folder.newFolder()).use { writer ->
             repeat(2) {

@@ -243,6 +243,39 @@ class CleanerTest {
     }
 
     @Test
+    fun `a page scanned under 200 dpi has its text read scaled up to 300, its words in place`() =
+        runTest {
+            // A page 2 by 3 inches, scanned at 150 dpi, drawn again but not cropped, so the page
+            // read is the page as it's kept, scaled.
+            val scan = FakePdfPages(listOf(Pages.text(300, 450)), dpi = 150f)
+            val engine = FakeRecogniser()
+            val fixes = Fixes(straighten = false, crop = false, recognise = true)
+            val cleanup = Cleanup(fixes, listOf(PlannedPage(0)), languages = listOf("eng"))
+            val to = File(folder.root, "clean.pdf")
+
+            cleanPages(
+                File("scan.pdf"),
+                scan,
+                cleanup,
+                to,
+                folder.newFolder(),
+                recogniser = { engine },
+            ) {}
+
+            assertEquals(listOf(FakeRecogniser.Read(600, 900, 300f)), engine.pages)
+            PDDocument.load(to).use { document ->
+                val page = document.pages.single()
+                val (word) = textOn(page)
+                // Where the engine found it on the page it read, on the page as it is.
+                val (width, height) = page.mediaBox.width to page.mediaBox.height
+                assertEquals(width * 0.1f, word.box.left, 0.5f)
+                assertEquals(width * 0.4f, word.box.right, 0.5f)
+                assertEquals(height * 0.9f, word.box.top, 0.5f)
+                assertEquals(height * 0.85f, word.box.bottom, 0.5f)
+            }
+        }
+
+    @Test
     fun `Recognise text lays the words read over each page drawn again, read as it's drawn`() =
         runTest {
             // Pages 2 by 3 inches, scanned at 400 dpi, the most a PDF's pages are drawn at: three,
@@ -714,7 +747,7 @@ class CleanerTest {
 
 /**
  * A PDF's pages as these pictures, drawn at [dpi], for cleaning up without PDFium, with [text] or
- * only pictures of pages.
+ * only pictures of pages, saying it's in the language [lang], if it says.
  */
 internal class FakePdfPages(
     private val pages: List<Plane>,
@@ -722,6 +755,7 @@ internal class FakePdfPages(
     private val text: Boolean = false,
     private val protected: Boolean = false,
     private val colour: Boolean = false,
+    private val lang: String? = null,
 ) : PdfPages {
     override val count = pages.size
     override val rightToLeft = false
@@ -761,6 +795,8 @@ internal class FakePdfPages(
     override suspend fun hasText() = text
 
     override suspend fun protectedFromChanges() = protected
+
+    override suspend fun language() = lang
 
     override suspend fun close() = Unit
 }

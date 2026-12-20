@@ -400,6 +400,9 @@ internal class CleanUpViewModel(
 
     /** The language the screen asked to download, while it's on its way. */
     private var downloadAsked: String? = null
+
+    /** The language a PDF says its text is in, once it's open, if it says and it's offered. */
+    private var bookLanguage: Language? = null
     private var previewing: Job? = null
     private var lookingThrough: Job? = null
     private var starting = false
@@ -453,6 +456,10 @@ internal class CleanUpViewModel(
         val rightToLeft = chosenRightToLeft() ?: pages.rightToLeft
         val text = (pages as? PdfPages)?.hasText() == true
         val protected = (pages as? PdfPages)?.protectedFromChanges() == true
+        bookLanguage =
+            (pages as? PdfPages)?.language()?.let {
+                Languages.offeredFor(Locale.forLanguageTag(it), languages.offered)
+            }
         val size = withContext(io) { file.length() }
         val folder = placeNamed(book.path)
         val restored = restore(pages.count)
@@ -486,18 +493,25 @@ internal class CleanUpViewModel(
 
     /**
      * Recognition as the languages stand now, still asking if it was [now]: those installed, the
-     * device's first, or, with none, the one downloading, if one is, or else the one suggested.
+     * one the book says it's in first, if it says, and then the device's; or, with none, the one
+     * downloading, if one is, or else the book's, or the one suggested.
      */
     private fun recognitionNow(now: Recognition): Recognition {
         val states = languages.states.value ?: return now
         val offered = languages.offered
+        val book = bookLanguage
         val offers =
-            offered.firstOrNull { states[it.code] is LanguageState.Downloading } ?: suggested
+            offered.firstOrNull { states[it.code] is LanguageState.Downloading }
+                ?: book
+                ?: suggested
         // The job reads them in this order, and Tesseract lays a page out in the first: with
         // English first, a Japanese page's title was once read as Latin.
         val installed =
             installedOf(offered, states)
-                .sortedByDescending { it.code == suggested.code }
+                .sortedWith(
+                    compareByDescending<Language> { it.code == book?.code }
+                        .thenByDescending { it.code == suggested.code }
+                )
                 .toImmutableList()
         return now.copy(
             installed = installed,

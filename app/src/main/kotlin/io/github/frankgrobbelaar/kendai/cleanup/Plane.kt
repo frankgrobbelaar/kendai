@@ -152,6 +152,28 @@ class Plane(val width: Int, val height: Int, val levels: ByteArray = ByteArray(w
         return (upper + (lower - upper) * down).roundToInt()
     }
 
+    /**
+     * Scaled up or down by [factor] each way, each level blended from the four around where it
+     * falls.
+     */
+    fun scaled(factor: Float): Plane {
+        val scaled =
+            Plane(
+                (width * factor).roundToInt().coerceAtLeast(1),
+                (height * factor).roundToInt().coerceAtLeast(1),
+            )
+        for (y in 0 until scaled.height) {
+            // From pixels' middles to pixels' middles.
+            val fromY = ((y + HALF) / factor - HALF).coerceIn(0.0, height - 1.0)
+            val row = y * scaled.width
+            for (x in 0 until scaled.width) {
+                val fromX = ((x + HALF) / factor - HALF).coerceIn(0.0, width - 1.0)
+                scaled.levels[row + x] = sample(whole, fromX, fromY, fill = 0).toByte()
+            }
+        }
+        return scaled
+    }
+
     /** Blurred as a Gaussian of [sigma] pixels blurs, across and then down. */
     fun blurred(sigma: Float): Plane {
         val kernel = gaussian(sigma)
@@ -244,5 +266,8 @@ internal const val BYTE = 0xFF
 internal const val LEVELS = 256
 internal const val WHITE = 255
 private const val SIGMAS = 3
+
+/** Half a pixel, from a pixel's edge to its middle. */
+private const val HALF = 0.5
 private const val WEIGHT_BITS = 12
 private const val HALF_WEIGHT = 1 shl (WEIGHT_BITS - 1)

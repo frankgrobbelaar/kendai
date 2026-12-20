@@ -5,6 +5,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Recognise text reads a page scanned at under 200 dpi scaled up to 300, which Tesseract reads
+  better, and reads a PDF that says what language it's in in that language first, offering it to
+  download if no language is installed.
+- On a skewed scan whose pages are kept as they are, a highlight of recognised text sits on its
+  word's own part of the sloping line, rather than covering the line's whole height.
 - A story, or anything else in a .txt file, can be read as a book: Read as a book, in the library's
   actions beside Convert to UTF-8, opens it in the book reader, its text flowing to fit the screen
   as a Markdown document's does. Where you are in it is kept apart from the guide reader's place,
