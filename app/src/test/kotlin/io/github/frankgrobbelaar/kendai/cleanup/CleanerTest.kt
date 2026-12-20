@@ -735,7 +735,8 @@ internal class FakePdfPages(
             OutlineEntry("Spread", 0, 2),
         )
 
-    /** The pages drawn without their annotations, as for reading their text, in order. */
+    /** The pages drawn, in order, and those drawn without their annotations, as for their text. */
+    val drawn = mutableListOf<Int>()
     val drawnBare = mutableListOf<Int>()
 
     /** The page, in red ink on white paper if it's in [colour], and scaled down if [shrunk]. */
@@ -745,6 +746,7 @@ internal class FakePdfPages(
         shrunk: Boolean,
         annotations: Boolean,
     ): DrawnPage {
+        drawn += index
         if (!annotations) drawnBare += index
         val factor = if (shrunk) maxOf(1, (dpi / SHRUNK_DPI).toInt()) else 1
         val page = pages[index].let { if (factor > 1) it.shrunk(factor) else it.copy() }

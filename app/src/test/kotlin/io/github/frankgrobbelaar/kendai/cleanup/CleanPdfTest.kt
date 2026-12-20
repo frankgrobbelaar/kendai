@@ -60,8 +60,14 @@ class CleanPdfTest {
     @Test
     fun `pages drawn again are pictures as big as the pages were on paper`() {
         PdfPagesWriter(folder.newFolder()).use { writer ->
-            writer.add(Cleaned.Toned(Picture(listOf(Pages.text(300, 400)))), dpi = 100f)
-            writer.add(Cleaned.Bilevel(Picture(listOf(Pages.text(400, 600)))), dpi = 200f)
+            writer.add(
+                writer.encode(Cleaned.Toned(Picture(listOf(Pages.text(300, 400))))),
+                dpi = 100f,
+            )
+            writer.add(
+                writer.encode(Cleaned.Bilevel(Picture(listOf(Pages.text(400, 600))))),
+                dpi = 200f,
+            )
             writer.details(title = "Scans", author = null)
             writer.save(to)
         }
@@ -83,7 +89,7 @@ class CleanPdfTest {
         page[0, 0] = 0
         page[9, 1] = 0
         PdfPagesWriter(folder.newFolder()).use { writer ->
-            writer.add(Cleaned.Bilevel(Picture(listOf(page))), dpi = 72f)
+            writer.add(writer.encode(Cleaned.Bilevel(Picture(listOf(page)))), dpi = 72f)
             writer.save(to)
         }
 
@@ -100,7 +106,7 @@ class CleanPdfTest {
         // An A4 page of text at 150 dpi, black and white.
         val page = Pages.text(1240, 1754, ink = 0, paper = WHITE)
         PdfPagesWriter(folder.newFolder()).use { writer ->
-            writer.add(Cleaned.Bilevel(Picture(listOf(page))), dpi = 150f)
+            writer.add(writer.encode(Cleaned.Bilevel(Picture(listOf(page)))), dpi = 150f)
             writer.save(to)
         }
 
@@ -119,8 +125,8 @@ class CleanPdfTest {
         val colour =
             Picture(listOf(Pages.text(300, 400), Pages.blank(300, 400), Pages.blank(300, 400)))
         PdfPagesWriter(folder.newFolder()).use { writer ->
-            writer.add(Cleaned.Toned(Picture(listOf(grey))), dpi = 100f)
-            writer.add(Cleaned.Toned(colour), dpi = 100f)
+            writer.add(writer.encode(Cleaned.Toned(Picture(listOf(grey)))), dpi = 100f)
+            writer.add(writer.encode(Cleaned.Toned(colour)), dpi = 100f)
             writer.save(to)
         }
 
@@ -138,7 +144,9 @@ class CleanPdfTest {
     @Test
     fun `the outline goes to the pages its pages became, without those that went`() {
         PdfPagesWriter(folder.newFolder()).use { writer ->
-            repeat(2) { writer.add(Cleaned.Toned(Picture(listOf(Pages.blank(60, 80)))), 72f) }
+            repeat(2) {
+                writer.add(writer.encode(Cleaned.Toned(Picture(listOf(Pages.blank(60, 80))))), 72f)
+            }
             val outline =
                 listOf(
                     OutlineEntry("Loomings", depth = 0, page = 0),

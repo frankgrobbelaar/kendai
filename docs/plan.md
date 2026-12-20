@@ -362,13 +362,13 @@ Tablets and e-ink come in slices, each released on its own:
   server's failures, builds its crumbs from a server's path, and looks through that server alone
   once folders are added. The device would need words of its own on a screen the boards drew for
   servers, and the first run's Add another folder feeds its suggestions, so it's more than polish.
-- **Clean up, the small things**, from slice 1. A paused job starts again from its first page.
-  Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't be
-  moved by hand, and a page's fixes can't differ from the rest. A PDF with text whose pages are
-  drawn again loses its text, as Recognise text is only for scans. A PDF locked with a password
-  says it's locked, as converting does. A highlight whose words the crop cut away is kept, but not
-  drawn. JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi.
-  Polish, if real scans need it.
+- **Clean up, the small things**, from slice 1. Pages are turned, moved a place at a time and
+  removed with tools, not dragged; the crop can't be moved by hand, and a page's fixes can't differ
+  from the rest, which each want a board. A PDF with text whose pages are drawn again loses its
+  text, as Recognise text is only for scans. A PDF locked with a password says it's locked, as
+  converting does. A highlight whose words the crop cut away is kept, but not drawn. JPEG 2000
+  pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if real scans
+  need it.
 - **Clean up, from Shrink:**
   - A comic's WebP page drawn again becomes a JPEG at 90. Polish.
   - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
@@ -393,10 +393,6 @@ Tablets and e-ink come in slices, each released on its own:
     the first, but the book's own would suit it better, once kendai reads a PDF's. Polish.
   - Words are laid along level boxes, so on a page kept as it is that's skewed, a highlight sits a
     little off its slanting line; Straighten draws the page level first. Polish.
-  - A paused Clean up draws its book's pages again from the first, though the text Recognise text
-    read is kept in the job's folder and isn't read again. And Android 15 lets data-sync work run 6
-    hours a day, so a job longer than that, starting again from its first page each time, can never
-    finish. Polish.
   - A Chinese or Japanese character is laid over the box Tesseract gives it, and tessdata_fast's
     boxes are rough: a word's first character often covers the whole word, so on the emulator's
     Japanese page a highlight could sit a character off. Search, selection and read-aloud find the

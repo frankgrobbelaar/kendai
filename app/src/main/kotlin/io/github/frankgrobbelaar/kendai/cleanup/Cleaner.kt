@@ -16,6 +16,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -190,8 +191,8 @@ internal suspend fun cleanPages(
             else -> error("Clean up can't read $source")
         }
     }
-    // Whole, nothing needs the text read on the way again.
-    work.forgetTexts()
+    // Whole, nothing needs the pages made or the text read on the way again.
+    work.forgetMade()
     // Shrinking all it did, it offers nothing that isn't smaller.
     if (shrinksAlone(cleanup, pages.count, made) && to.length() >= source.length()) {
         throw ConvertException(ConvertFailure.NotSmaller)
@@ -239,6 +240,9 @@ private class Work(
     private val texts = File(to.parentFile, TEXTS)
     private var reads = 0
 
+    /** The pages made so far, kept as [texts] are, so a paused job doesn't make them again. */
+    private val pages = File(to.parentFile, PAGES)
+
     /** Whether pages are looked at before they're kept: to straighten, crop, split or leave out. */
     private val looks = fixes.straighten || fixes.crop || fixes.split || fixes.dropBlank
 
@@ -262,20 +266,16 @@ private class Work(
             return kept.map { it.second }
         }
         val made = mutableListOf<Piece>()
+        val done = MadePages(pages, MadePdfPiece.serializer())
         PdfPagesWriter(scratch, shrunk = fixes.shrink).use { writer ->
             eachPage(reads = fixes.recognise) { index, planned ->
-                val pieces = cleaned(pdf, planned, plansFor(pdf, planned))
-                pieces.forEachIndexed { at, piece ->
-                    val text =
-                        if (!fixes.recognise) null
-                        else
-                            textOf(piece.cleaned.picture, piece.dpi) { read ->
-                                // Drawing the page takes the first of its progress, and reading
-                                // its pieces, one after the other, the rest.
-                                val page = READ_FROM + (1 - READ_FROM) * (at + read) / pieces.size
-                                progress(reading((index + page) / cleanup.pages.size, planned.page))
-                            }
-                    writer.add(piece.cleaned, piece.dpi, text)
+                // Their text was read in turn with the rest.
+                val pieces =
+                    done.of(index)?.also { if (fixes.recognise) reads += it.size }
+                        ?: pdfPieces(pdf, writer, index, planned).also { done.keep(index, it) }
+                for ((piece, bytes) in pieces) {
+                    val picture = PagePicture(piece.kind, piece.width, piece.height, bytes)
+                    writer.add(picture, piece.dpi, piece.text)
                     made += piece.piece
                 }
             }
@@ -292,6 +292,41 @@ private class Work(
             writer.save(to)
         }
         return made
+    }
+
+    /**
+     * The pieces [planned]'s page of [pdf], the [index]th planned, is kept as, cleaned up, with
+     * their pictures as [writer] keeps them, and the text read on them if it's to be.
+     */
+    private suspend fun pdfPieces(
+        pdf: PdfPages,
+        writer: PdfPagesWriter,
+        index: Int,
+        planned: PlannedPage,
+    ): List<Pair<MadePdfPiece, ByteArray>> {
+        val pieces = cleaned(pdf, planned, plansFor(pdf, planned))
+        return pieces.mapIndexed { at, piece ->
+            val text =
+                if (!fixes.recognise) null
+                else
+                    textOf(piece.cleaned.picture, piece.dpi) { read ->
+                        // Drawing the page takes the first of its progress, and reading its
+                        // pieces, one after the other, the rest.
+                        val page = READ_FROM + (1 - READ_FROM) * (at + read) / pieces.size
+                        progress(reading((index + page) / cleanup.pages.size, planned.page))
+                    }
+            val picture = writer.encode(piece.cleaned)
+            val made =
+                MadePdfPiece(
+                    piece.piece,
+                    picture.kind,
+                    picture.width,
+                    picture.height,
+                    piece.dpi,
+                    text,
+                )
+            made to picture.bytes
+        }
     }
 
     /**
@@ -371,8 +406,9 @@ private class Work(
     }
 
     /** Lets what earlier runs kept go, once the pages are whole. */
-    fun forgetTexts() {
+    fun forgetMade() {
         texts.deleteRecursively()
+        pages.deleteRecursively()
     }
 
     /**
@@ -411,12 +447,18 @@ private class Work(
 
     suspend fun comic(comic: ComicPageSource): List<Piece> {
         val made = mutableListOf<Piece>()
+        val done = MadePages(pages, MadeComicPiece.serializer())
         // Split in two, each page could be two.
         CbzWriter(to, most = cleanup.pages.size * 2).use { cbz ->
-            eachPage { _, planned ->
-                for ((piece, picture) in comicPages(comic, planned)) {
-                    cbz.add(picture.first, picture.second)
-                    made += piece
+            eachPage { index, planned ->
+                val pieces =
+                    done.of(index) ?: comicPages(comic, planned).also { done.keep(index, it) }
+                for ((piece, bytes) in pieces) {
+                    cbz.add(
+                        if (piece.own) comic.bytes(piece.piece.page) else bytes,
+                        piece.extension,
+                    )
+                    made += piece.piece
                 }
             }
             if (made.isEmpty()) throw ConvertException(ConvertFailure.Blank)
@@ -435,28 +477,28 @@ private class Work(
     }
 
     /**
-     * The pages [planned]'s comic page is kept as, each with its picture's bytes and extension: its
-     * own picture if nothing changes it, or if Shrink alone does and that's no smaller in the CBZ;
-     * or drawn again.
+     * The pages [planned]'s comic page is kept as, each with its picture's bytes: its own picture,
+     * whose bytes are left to be read from the comic, if nothing changes it, or if Shrink alone
+     * does and that's no smaller in the CBZ; or drawn again.
      */
     private suspend fun comicPages(
         comic: ComicPageSource,
         planned: PlannedPage,
-    ): List<Pair<Piece, Pair<ByteArray, String>>> {
+    ): List<Pair<MadeComicPiece, ByteArray>> {
         val page = planned.page
         val plans = plansFor(comic, planned)
         val unchanged = asItIs(planned, plans)
-        if (unchanged && !(fixes.shrink && comic.oversized(page))) {
-            return listOf(Piece(page) to (comic.bytes(page) to comic.extension(page)))
-        }
+        val own = MadeComicPiece(Piece(page), comic.extension(page), own = true) to NOTHING
+        if (unchanged && !(fixes.shrink && comic.oversized(page))) return listOf(own)
         val quality = qualityOf(comic, page)
         return cleaned(comic, planned, plans).map { piece ->
             val encoded = encoded(piece.cleaned, quality)
             // A page Shrink alone changes stays as it was if that's no bigger in the CBZ, where a
             // picture that deflates well is deflated.
-            val own = if (unchanged) comic.bytes(page) to comic.extension(page) else null
-            val picture = if (own != null && sizeInCbz(own) <= sizeInCbz(encoded)) own else encoded
-            piece.piece to picture
+            val ownSize =
+                if (unchanged) sizeInCbz(comic.bytes(page) to comic.extension(page)) else null
+            if (ownSize != null && ownSize <= sizeInCbz(encoded)) own
+            else MadeComicPiece(piece.piece, encoded.second, own = false) to encoded.first
         }
     }
 
@@ -569,6 +611,30 @@ private fun sizeInCbz(picture: Pair<ByteArray, String>): Long =
 private class CleanedPiece(val piece: Piece, val cleaned: Cleaned, val dpi: Float)
 
 /**
+ * A [piece] of a PDF's page made, but for its picture's bytes: what [kind] of picture it is,
+ * [width] by [height] pixels, drawn at [dpi], and the [text] read on it, if any was.
+ */
+@Serializable
+private class MadePdfPiece(
+    val piece: Piece,
+    val kind: PagePicture.Kind,
+    val width: Int,
+    val height: Int,
+    val dpi: Float,
+    val text: PageText?,
+)
+
+/**
+ * A [piece] of a comic's page made, but for its picture's bytes, with its picture's [extension]:
+ * the comic's [own] picture for the page, whose bytes are read from it, or one drawn again.
+ */
+@Serializable
+private class MadeComicPiece(val piece: Piece, val extension: String, val own: Boolean)
+
+/** No bytes, for a comic's own picture, which is read from it. */
+private val NOTHING = ByteArray(0)
+
+/**
  * The shares of the progress of a PDF whose pages are kept as they are: [looking] at its pages,
  * [reading] their text, and [shrinking] their pictures, in that order.
  */
@@ -597,6 +663,7 @@ private val NO_RECOGNISER: (List<String>) -> TextRecogniser = {
 
 private const val SCRATCH = "scratch"
 private const val TEXTS = "texts"
+private const val PAGES = "pages"
 
 /** The longest side of a page drawn only to be looked at, in pixels, here and on the screen. */
 internal const val LOOK_SIDE = 1600

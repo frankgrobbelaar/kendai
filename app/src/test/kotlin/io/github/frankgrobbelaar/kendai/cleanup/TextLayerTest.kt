@@ -54,7 +54,11 @@ class TextLayerTest {
     @Test
     fun `words are laid invisibly where their boxes say, and read back as they were read`() {
         PdfPagesWriter(folder.newFolder()).use { writer ->
-            writer.add(Cleaned.Toned(Picture(listOf(Pages.text(600, 800)))), dpi = 100f, read)
+            writer.add(
+                writer.encode(Cleaned.Toned(Picture(listOf(Pages.text(600, 800))))),
+                dpi = 100f,
+                read,
+            )
             writer.save(to)
         }
 
@@ -184,7 +188,11 @@ class TextLayerTest {
     fun `the font is Tesseract's glyphless one, its codes read back as themselves`() {
         PdfPagesWriter(folder.newFolder()).use { writer ->
             repeat(2) {
-                writer.add(Cleaned.Toned(Picture(listOf(Pages.text(600, 800)))), 100f, read)
+                writer.add(
+                    writer.encode(Cleaned.Toned(Picture(listOf(Pages.text(600, 800))))),
+                    100f,
+                    read,
+                )
             }
             writer.save(to)
         }

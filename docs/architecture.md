@@ -3072,10 +3072,17 @@ asks for a language, and fixing details.
     "Page 33 of 64" while it isn't reading (`Cleanup.count`), 33 being the book's own number for the
     planned page it's on. Decided with the owner on 2026-12-18. Of a PDF kept as it is, looking at
     the pages takes 5% of the progress, shrinking its pictures 10%, and reading the rest. A pause or
-    cancel stops Tesseract partway through the page; a paused Clean up draws its pages again from
-    the first when it carries on, as it always has, but the text already read isn't read again: each
-    picture's text is kept as JSON in the job's `texts` folder (`Work.keep`), in the order the
-    pictures are read, and let go once the book is whole.
+    cancel stops Tesseract partway through the page. A paused Clean up carries on from the page it
+    reached: each page drawn again is kept in the job's `pages` folder as soon as it's made
+    (`MadePages`), its pieces' pictures as the PDF or the CBZ keeps them, each after what's said of
+    it as JSON, the text read on it among that, so the pages before it are neither drawn nor read
+    again. A comic's own picture, kept as it is, is read from the comic again rather than kept
+    twice. Each page's file is written as a part and renamed, and ends with a mark, so one a
+    device's crash left cut short or as zeros is made again. A PDF whose pages are kept as they are
+    is rearranged from its first page again, which is quick, but the text already read on its pages
+    isn't read again: each picture's text is kept as JSON in the job's `texts` folder (`Work.keep`),
+    in the order the pictures are read, as it is for a page drawn again that a pause cut short. Both
+    are let go once the book is whole.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
     digits, and stored, as pictures are compressed already, but for a BMP, which is deflated, and a
     picture whose first 64 KB deflate a tenth smaller or more, at the quickest level, which is then

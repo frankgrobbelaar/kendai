@@ -18,6 +18,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDoc
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
+import io.github.frankgrobbelaar.kendai.cleanup.PagePicture.Kind
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import java.io.ByteArrayInputStream
@@ -38,17 +39,28 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
     private val quality = if (shrunk) SHRUNK_QUALITY else JPEG_QUALITY
     private val layers = TextLayers(document)
 
-    /** Adds [page], drawn at [dpi], as the next page, with the [text] read on its picture. */
-    fun add(page: Cleaned, dpi: Float, text: PageText? = null) {
+    /** [page]'s picture as the PDF keeps it. */
+    fun encode(page: Cleaned): PagePicture {
         val picture = page.picture
-        val image =
+        val (kind, bytes) =
             when {
-                page is Cleaned.Bilevel -> faxOf(picture.planes[0])
-                picture.grey -> greyOf(picture.planes[0])
-                else -> JPEGFactory.createFromByteArray(document, jpegOf(picture, quality))
+                page is Cleaned.Bilevel -> Kind.Fax to fax(picture.planes[0])
+                picture.grey -> Kind.Grey to Jpeg.grey(picture.planes[0], quality)
+                else -> Kind.Colour to jpegOf(picture, quality)
             }
-        val width = page.picture.width * POINTS / dpi
-        val height = page.picture.height * POINTS / dpi
+        return PagePicture(kind, picture.width, picture.height, bytes)
+    }
+
+    /** Adds a page of [picture], drawn at [dpi], as the next page, with the [text] read on it. */
+    fun add(picture: PagePicture, dpi: Float, text: PageText? = null) {
+        val image =
+            when (picture.kind) {
+                Kind.Fax -> faxOf(picture)
+                Kind.Grey -> greyOf(picture)
+                Kind.Colour -> JPEGFactory.createFromByteArray(document, picture.bytes)
+            }
+        val width = picture.width * POINTS / dpi
+        val height = picture.height * POINTS / dpi
         val pdfPage = PDPage(PDRectangle(width, height))
         document.addPage(pdfPage)
         pages += pdfPage
@@ -88,31 +100,34 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
 
     override fun close() = document.close()
 
-    /** [plane] as a JPEG of one grey component, which PDFBox's own JPEGs can't be. */
-    private fun greyOf(plane: Plane): PDImageXObject =
+    /** A JPEG of one grey component, which PDFBox's own JPEGs can't be. */
+    private fun greyOf(picture: PagePicture): PDImageXObject =
         PDImageXObject(
             document,
-            ByteArrayInputStream(Jpeg.grey(plane, quality)),
+            ByteArrayInputStream(picture.bytes),
             COSName.DCT_DECODE,
-            plane.width,
-            plane.height,
+            picture.width,
+            picture.height,
             Byte.SIZE_BITS,
             PDDeviceGray.INSTANCE,
         )
 
-    /** [plane], black and white, as a picture of one bit a pixel compressed as faxes are. */
-    private fun faxOf(plane: Plane): PDImageXObject =
+    /** A black and white picture of one bit a pixel compressed as faxes are. */
+    private fun faxOf(picture: PagePicture): PDImageXObject =
         PDImageXObject(
                 document,
-                ByteArrayInputStream(fax(plane)),
+                ByteArrayInputStream(picture.bytes),
                 COSName.CCITTFAX_DECODE,
-                plane.width,
-                plane.height,
+                picture.width,
+                picture.height,
                 1,
                 PDDeviceGray.INSTANCE,
             )
             .apply {
-                cosObject.setItem(COSName.DECODE_PARMS, faxParameters(plane.width, plane.height))
+                cosObject.setItem(
+                    COSName.DECODE_PARMS,
+                    faxParameters(picture.width, picture.height),
+                )
             }
 
     private companion object {
@@ -120,6 +135,19 @@ internal class PdfPagesWriter(scratch: File, shrunk: Boolean = false) : Closeabl
         const val JPEG_QUALITY = 85
 
         const val PRODUCER = "kendai"
+    }
+}
+
+/**
+ * A page's picture as a PDF keeps it: its [bytes], compressed as its [kind] says, [width] by
+ * [height] pixels.
+ */
+internal class PagePicture(val kind: Kind, val width: Int, val height: Int, val bytes: ByteArray) {
+    /** How a page's picture is compressed: as faxes are, or as a JPEG, grey or in colour. */
+    enum class Kind {
+        Fax,
+        Grey,
+        Colour,
     }
 }
 
