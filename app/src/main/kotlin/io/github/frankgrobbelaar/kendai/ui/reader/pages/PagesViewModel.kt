@@ -1169,7 +1169,6 @@ private const val VOICE_MOVES = "voiceMoves"
 
 private const val TAG = "PagesViewModel"
 
-/** The sentence reading starts at for [sentence] of [page], or for words [found] there. */
 /**
  * [book]'s first page drawn small, as a JPEG's bytes, the picture read-aloud shows of it; null if
  * it can't be drawn, as once the book is closed.
@@ -1192,5 +1191,6 @@ private const val COVER_SIDE = 400
 
 private const val COVER_QUALITY = 85
 
+/** The sentence reading starts at for [sentence] of [page], or for words [found] there. */
 private suspend fun SpokenPdf.startAt(page: Int, sentence: Int, found: PdfFound?): PdfSentence? =
     if (found != null) startAt(found) else startAt(page, sentence)
