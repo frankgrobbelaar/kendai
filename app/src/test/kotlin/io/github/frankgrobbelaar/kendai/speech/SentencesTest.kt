@@ -6,13 +6,14 @@ import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.util.Language
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The sentences read aloud. */
 @OptIn(ExperimentalReadiumApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SentencesTest {
-    private fun split(text: String) =
-        sentencesIn(language = null).tokenize(text).map(text::substring).map(String::trim)
+    private fun split(text: String, language: Language? = Language("en")) =
+        sentencesIn(language).tokenize(text).map(text::substring).map(String::trim)
 
     @Test
     fun `a title's full stop doesn't end a sentence`() {
@@ -80,6 +81,27 @@ class SentencesTest {
         assertEquals(listOf("Press B.", "A menu opens."), split("Press B. A menu opens."))
         // An initial, though "I" starts sentences too.
         assertEquals(listOf("J. I. Rodale wrote it."), split("J. I. Rodale wrote it."))
+    }
+
+    @Test
+    fun `a title before a word sentences start with goes on, as a name, a capitalised word after`() {
+        assertEquals(listOf("Dr. He Jiankui said it."), split("Dr. He Jiankui said it."))
+        assertEquals(listOf("Mr. And Mrs. Smith came."), split("Mr. And Mrs. Smith came."))
+        assertEquals(
+            listOf("He lived on Baker St.", "It rained."),
+            split("He lived on Baker St. It rained."),
+        )
+        // Only after a title: an initial is a letter, as one to press is.
+        assertEquals(listOf("Press A.", "Then Press B."), split("Press A. Then Press B."))
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `a text without a language is split as the phone's language is`() {
+        assertEquals(
+            listOf("Er drückte A.", "Dann drückte er B."),
+            split("Er drückte A. Dann drückte er B.", language = null),
+        )
     }
 
     @Test

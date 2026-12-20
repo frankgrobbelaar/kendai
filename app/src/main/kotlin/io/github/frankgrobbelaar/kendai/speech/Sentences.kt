@@ -13,26 +13,25 @@ import org.readium.r2.shared.util.tokenizer.TextUnit
  * initial, which go on into the next, as at "Mr." in "Mr. Holmes", "M." in "M. Poirot", "Sr." in
  * "Sr. Silva" or "J." in "J. R. R. Tolkien"; unless the next starts with a word sentences in the
  * [language] often start with ([OPENERS]), as in "Press A. Then press B." or "He lived on Baker St.
- * It rained.", or there's no next, at the end of the paragraph. It's one splitter for every place
- * that says what a sentence is, so a book, a PDF and a guide agree.
+ * It rained.", or there's no next, at the end of the paragraph. After a title, such a word starts a
+ * name if another capitalised word follows it, as in "Dr. He Jiankui" or "Mr. And Mrs. Smith". A
+ * text without a language, as a PDF or a guide is, is in the phone's, which it's read aloud in
+ * ([readingLanguage]). It's one splitter for every place that says what a sentence is, so a book, a
+ * PDF and a guide agree.
  *
  * Other abbreviations end a sentence only where Readium's splitter ends one, before a capital, as
  * "etc." mostly does there; before a small letter, it reads on.
  */
 internal fun sentencesIn(language: Language?): TextTokenizer {
     val readium = DefaultTextContentTokenizer(TextUnit.Sentence, language)
-    val openers = OPENERS[language?.locale?.language] ?: OPENERS.getValue("en")
+    val openers = OPENERS[readingLanguage(language).language] ?: OPENERS.getValue("en")
     return object : TextTokenizer {
         override fun tokenize(data: String): List<IntRange> {
             val sentences = mutableListOf<IntRange>()
             for (range in readium.tokenize(data)) {
-                val before = sentences.lastOrNull()
-                if (
-                    before != null &&
-                        endsBeforeName(data.substring(before)) &&
-                        !opens(data, range, openers)
-                ) {
-                    sentences[sentences.lastIndex] = before.first..range.last
+                val name = sentences.lastOrNull()?.let { nameBefore(data.substring(it)) }
+                if (name != null && !opens(data, range, openers, afterTitle = name.length > 1)) {
+                    sentences[sentences.lastIndex] = sentences.last().first..range.last
                 } else {
                     sentences += range
                 }
@@ -43,30 +42,44 @@ internal fun sentencesIn(language: Language?): TextTokenizer {
 }
 
 /**
- * Whether [sentence] ends with what comes before a name: a capitalised title, as "Mr." or "Mme."
- * is, in English or another language a book is often in ([TITLES]), or an initial, a capital on its
- * own, as "J." is, but not the last letter of one written with stops, as "U.S." is.
+ * What [sentence] ends with that comes before a name, without its stop: a capitalised title, as
+ * "Mr." or "Mme." is, in English or another language a book is often in ([TITLES]), or an initial,
+ * a capital on its own, as "J." is, but not the last letter of one written with stops, as "U.S."
+ * is. Null if it ends with neither.
  */
-private fun endsBeforeName(sentence: String): Boolean {
+private fun nameBefore(sentence: String): String? {
     val words = sentence.trimEnd()
-    if (!words.endsWith('.')) return false
+    if (!words.endsWith('.')) return null
     val last = words.dropLast(1).takeLastWhile { it.isLetter() }
-    if (last.firstOrNull()?.isUpperCase() != true) return false
+    if (last.firstOrNull()?.isUpperCase() != true) return null
     val before = words.getOrNull(words.length - last.length - 2)
     val initial = last.length == 1 && (before == null || before.isWhitespace())
-    return initial || last.lowercase() in TITLES
+    return last.takeIf { initial || it.lowercase() in TITLES }
 }
 
 /**
  * Whether the sentence at [range] in [text] starts with one of [openers], capitalised, as "Then" or
- * "It" do, and not with an initial, as "I." is.
+ * "It" do, and not with an initial, as "I." is; nor, [afterTitle], with a name's first word, which
+ * another capitalised word follows, as "He" in "He Jiankui" is.
  */
-private fun opens(text: String, range: IntRange, openers: Set<String>): Boolean {
+private fun opens(
+    text: String,
+    range: IntRange,
+    openers: Set<String>,
+    afterTitle: Boolean,
+): Boolean {
     val start = range.firstOrNull { text[it].isLetterOrDigit() } ?: return false
-    val word = text.substring(start, range.last + 1).takeWhile { it.isLetter() }
+    val sentence = text.substring(start, range.last + 1)
+    val word = sentence.takeWhile { it.isLetter() }
+    val after = sentence.substring(word.length)
+    val named =
+        afterTitle &&
+            after.firstOrNull()?.isWhitespace() == true &&
+            after.trimStart().firstOrNull()?.isUpperCase() == true
     return word.firstOrNull()?.isUpperCase() == true &&
-        text.getOrNull(start + word.length) != '.' &&
-        word.lowercase() in openers
+        after.firstOrNull() != '.' &&
+        word.lowercase() in openers &&
+        !named
 }
 
 /**

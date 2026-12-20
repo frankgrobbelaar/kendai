@@ -257,7 +257,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Read-aloud reads on past other languages' titles, as French "M.", Portuguese "Sr." and German
   "Hr.", past "St." and past initials, as in "J. R. R. Tolkien", rather than stopping after each;
   but not past one that ends a sentence, as in "Press A. Then press B." or "He lived on Baker St.
-  It rained.", the next starting with a word sentences often start with.
+  It rained.", the next starting with a word sentences often start with, in the book's language
+  or, for a PDF or a guide, the phone's; unless a name starts with it after a title, as in "Dr. He
+  Jiankui said" or "Mr. And Mrs. Smith".
 - Read-aloud, paused, keeps a jump for when it plays, and the sentences skipped after it, so its
   first sentence there is read once however soon Play comes, from kendai, the notification, the
   lock screen or a headset; a PDF or a guide marks each sentence skipped to meanwhile at once; and
