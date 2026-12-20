@@ -114,6 +114,22 @@ class MoveBooksScreenTest {
     }
 
     @Test
+    fun `nothing's said while the books are read, and what's gone by then is said to be`() {
+        var count by mutableStateOf<Int?>(null)
+        compose.setContent {
+            KendaiTheme {
+                MoveBooksScreen(state().copy(count = count, from = emptyList()), MoveActions())
+            }
+        }
+
+        compose.onNodeWithText("from", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Move here").assertIsNotEnabled()
+        count = 0
+        compose.onNodeWithText("What you chose isn't in the library any more.").assertExists()
+        compose.onNodeWithText("from", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `books there already, and copies elsewhere, stay, and the crumbs are big enough to tap`() {
         val one = state().copy(from = from.take(1), size = 4_000_000, others = 1)
         compose.setContent { KendaiTheme { MoveBooksScreen(one, MoveActions()) } }

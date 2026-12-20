@@ -106,7 +106,7 @@ class MoveActions(
 fun MoveBooksScreen(state: MoveBooksUiState, actions: MoveActions, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
-            title = pluralStringResource(R.plurals.move_title, state.count, state.count),
+            title = pluralStringResource(R.plurals.move_title, state.count ?: 0, state.count ?: 0),
             subtitle = stringResource(R.string.move_subtitle),
             onBack = actions.onClose,
             backIcon = KendaiIcons.Close,
@@ -214,18 +214,19 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val line = footLine(state, into)
-        Text(
-            text =
-                buildAnnotatedString {
-                    append(line)
-                    val at = line.lastIndexOf(into)
-                    val bold = SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Bold)
-                    if (into.isNotEmpty()) addStyle(bold, at, at + into.length)
-                },
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        footLine(state, into)?.let { line ->
+            Text(
+                text =
+                    buildAnnotatedString {
+                        append(line)
+                        val at = line.lastIndexOf(into)
+                        val bold = SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Bold)
+                        if (into.isNotEmpty() && at >= 0) addStyle(bold, at, at + into.length)
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             RuleButton(
                 text = stringResource(R.string.move_copy_here),
@@ -244,23 +245,38 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
 }
 
 /**
- * What goes [into] the folder open, and where it comes from, as Delete names places: "3 books, 8.4
- * MB, from NAS (Books › Holmes) and this device (Download), into Device › Books". Then the books
- * with a copy there already, which stay as they are, and those going whose other copies stay where
- * they are, and a folder the library doesn't look in, as the books would leave it; or, with every
- * book there already, only that.
+ * What goes [into] the folder open, and where it comes from ([goingLine]); or, with every book
+ * there already, only that; or, with none of the books left in the library, that. Nothing while the
+ * books are read, or no folder's open.
  */
 @Composable
-private fun footLine(state: MoveBooksUiState, into: String): String {
-    if (state.here) {
-        val books = pluralStringResource(R.plurals.move_books, state.count, state.count)
-        return stringResource(R.string.move_into, books, into) +
-            pluralStringResource(R.plurals.move_here_already, state.count)
+private fun footLine(state: MoveBooksUiState, into: String): String? =
+    when {
+        state.count == null -> null
+        state.count == 0 -> stringResource(R.string.move_none_left)
+        into.isEmpty() -> null
+        state.here ->
+            stringResource(
+                R.string.move_into,
+                pluralStringResource(R.plurals.move_books, state.count, state.count),
+                into,
+            ) + pluralStringResource(R.plurals.move_here_already, state.count)
+        else -> goingLine(state, state.count, into)
     }
+
+/**
+ * What goes [into] the folder open of the [count] books, and where it comes from, as Delete names
+ * places: "3 books, 8.4 MB, from NAS (Books › Holmes) and this device (Download), into Device ›
+ * Books". Then the books with a copy there already, which stay as they are, and those going whose
+ * other copies stay where they are, and a folder the library doesn't look in, as the books would
+ * leave it.
+ */
+@Composable
+private fun goingLine(state: MoveBooksUiState, count: Int, into: String): String {
     val going = state.from.size
     val books = pluralStringResource(R.plurals.move_books, going, going)
     val from = placesNamed(state.from, state.places, counted = false)
-    val there = state.count - going
+    val there = count - going
     val stay = state.others
     return stringResource(R.string.move_what, books, sizeLabel(state.size), from, into) +
         (if (there > 0) pluralStringResource(R.plurals.move_there_already, there, there) else "") +

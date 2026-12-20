@@ -1134,6 +1134,8 @@
         <item quantity="other">. Other copies of %d books stay where they are</item>
     </plurals>
     <string name="move_outside">. The library doesn\'t look in this folder.</string>
+    <!-- At the foot, when none of the books chosen are in the library by the time it opens. -->
+    <string name="move_none_left">What you chose isn\'t in the library any more.</string>
     <string name="move_copy_here">Copy here</string>
     <string name="move_here">Move here</string>
     <string name="action_keep_offline">Keep offline</string>

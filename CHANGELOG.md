@@ -77,6 +77,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   into the folder you're in: a book with a copy there already stays as it is.
 - Move or copy from the Folders view leaves a book with another copy in the folder you choose
   where it is, rather than putting a second there, as "Kokoro (1).epub".
+- Move or copy says nothing at its foot until it has read the books chosen, rather than "0 books",
+  and says so if none of them are in the library any more.
 - A server folder taken out of the library and added back before Undo runs out, or before kendai
   next starts, keeps its books kept offline, rather than letting them go, and so does a folder
   inside it added, or the same folder taken out again while Undo is offered.

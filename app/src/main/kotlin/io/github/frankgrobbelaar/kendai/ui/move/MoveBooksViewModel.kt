@@ -50,8 +50,8 @@ import kotlinx.serialization.Serializable
 
 @Immutable
 data class MoveBooksUiState(
-    /** How many books there are to move or copy, once they're read. */
-    val count: Int = 0,
+    /** How many books there are to move or copy, or null while they're read. */
+    val count: Int? = null,
     /**
      * The files that go into the folder open, by their paths: one of each book's, but none of a
      * book with a copy there already.
