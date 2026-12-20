@@ -249,7 +249,8 @@ second `FetchedBooks`), until the user frees its room.
     stopped job keeps them for Try again. Kendai closed meanwhile forgets them, so a job carried on
     afterwards says the PDF it hadn't converted is locked, as a job can't ask, with no one there;
     converting it again asks. The password opens the PDF and its outline, as in the reader, and
-    isn't logged.
+    isn't logged. A PDF on a server isn't opened first, as that would mean fetching it, so a locked
+    one's job says it's locked.
   - **Figures and equations** are pictures in the book. Each page with text is drawn small, a cell
     to 3 points, and ink that isn't its lines' letters, in groups of marks at most two cells apart
     and at least 48 points across and down, is a figure (`figuresOn`), as a chart, a diagram or a

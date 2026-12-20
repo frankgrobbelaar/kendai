@@ -483,18 +483,20 @@ Tablets and e-ink come in slices, each released on its own:
   inside is kept, and a table in another's cell, which runs on; the TBS trailing entries that
   real books with an NCX have (their extra-data flags are 3), which the wiki doesn't describe, so
   kendai's text records have only the multibyte entry (flags 1), though they have an NCX, which a
-  Kindle may not take well; a server's EPUBs, as for every conversion; and a try on a real Kindle,
-  which has never been done.
+  Kindle may not take well; and a try on a real Kindle, which has never been done.
 - **EPUB to AZW3, the rest:** the guide index that says where the book starts and where its
   contents page is, the TBS trailing entries real books have, and audio and video, none of which
   the wiki describes; WOFF 2 fonts, compressed with Brotli, which Android can't undo without a
   library; a fixed-layout book's spreads, and the side of one each page goes on, which the wiki
-  doesn't describe either; a server's EPUBs, as for every conversion; and a try on a real Kindle,
-  which has never been done.
+  doesn't describe either; and a try on a real Kindle, which has never been done.
 - **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
   two rows full, comes out as pieces of text, as does mathematics within a paragraph; and a drop
   cap drawn as a picture loses its letter, as only text says what a letter is (reading it would
   take OCR). Polish, if real books need it.
+- **A server's PDF locked with a password** isn't asked about as its conversion starts, as only a
+  PDF on the phone is opened first, so its job fetches it and says it's locked. Opening the copy
+  kept on the phone, if there's one, or asking once the job has fetched it, can come with polish,
+  if such PDFs need converting.
 - **A comic's double pages**, a page at a time, are shown as one picture, as big as fits, which
   on an upright phone is small; two by two, each has a spread of its own. Splitting one into its
   halves would change what a page is for places, bookmarks and the page count, so it's the
