@@ -78,6 +78,29 @@ class GuidesTest {
         }
 
     @Test
+    fun `a DOS guide reads as its author drew it, boxes and all`() = runTest {
+        val drawn =
+            listOf(
+                "╔══════════════════╗",
+                "║  Pokémon Crystal ║",
+                "╚══════════════════╝",
+                "├─ Walkthrough ────┤",
+            )
+        val file =
+            SampleGuides.write(
+                File(folder.root, "Crystal.txt"),
+                drawn.joinToString("\n", postfix = "\n"),
+                charset("IBM437"),
+                windows = true,
+            )
+
+        open(file).use { guide ->
+            assertEquals(drawn, guide.lines(0, guide.index.lines))
+            assertEquals(GuideEncoding.Dos, guide.index.encoding)
+        }
+    }
+
+    @Test
     fun `its index is kept, so it opens at once the next time`() = runTest {
         val file = write("Starfall.txt", SampleGuides.starfall())
         val index = open(file).use { it.index }

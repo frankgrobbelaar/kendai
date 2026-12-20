@@ -5,13 +5,15 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * What one read through a guide's bytes finds: how it's [encoding]d, where each of its lines
- * [starts], and then where the last one ends, how many [columns] wide it's laid out, and which
- * lines go on from the one before, the pieces after the first of a line split as too long
+ * What one read through a guide's bytes finds: how it's [encoding]d, UTF-8 or else Windows-1252,
+ * and whether any of them go [beyondAscii], where the encodings read them differently; where each
+ * of its lines [starts], and then where the last one ends, how many [columns] wide it's laid out,
+ * and which lines go on from the one before, the pieces after the first of a line split as too long
  * ([splits]).
  */
 internal class LineScan(
     val encoding: GuideEncoding,
+    val beyondAscii: Boolean,
     val starts: IntArray,
     val columns: Int,
     val splits: IntArray,
@@ -89,6 +91,7 @@ private class LineScanner(private val mostLines: Int) {
         val widths = if (encoding == GuideEncoding.Utf8) utf8Widths else plainWidths
         return LineScan(
             encoding,
+            utf8.read + utf8.stray > 0,
             starts.copyOf(lines),
             columnsOf(widths, nonBlank),
             splits.copyOf(splitLines),

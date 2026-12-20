@@ -565,15 +565,15 @@ Tablets and e-ink come in slices, each released on its own:
 - **Guides, the rest:** guides in UTF-16 say kendai can't read them yet, and offer Convert to
   UTF-8. Chinese, Japanese and Korean letters are twice as wide as others but count as one column,
   so such guides' tables don't line up; Japanese guides in Shift-JIS read as Windows-1252, garbled,
-  as the boxes DOS guides draw in code page 437 read as Windows-1252's accented letters, until
-  they're converted to UTF-8. The reader could read each as it was written, if guides kendai's
-  readers have need it. A short line in a right-to-left script, as a Hebrew guide's
-  heading, is set at the guide's left, as each line is set on its own, left to right but for its
-  letters; a right-to-left guide's could be set to its right edge. A story or other prose in a .txt
-  file opens in the guide reader too, where it could switch to the reflowed reader by being
-  converted as Markdown is. Board 12.2's sections beside the guide are the Sections sheet for now.
-  Board 6.4, a guide that's a PDF, is the PDF reader's, with the rest of the PDF
-  tools.
+  until they're converted to UTF-8. The reader could read them as they were written, as it reads
+  DOS's code page 437, but most of Shift-JIS's letters are two bytes, which splitting a long line
+  would have to keep together; if guides kendai's readers have need it. A short line in a
+  right-to-left script, as a Hebrew guide's heading, is set at the guide's left, as each line is
+  set on its own, left to right but for its letters; a right-to-left guide's could be set to its
+  right edge. A story or other prose in a .txt file opens in the guide reader too, where it could
+  switch to the reflowed reader by being converted as Markdown is. Board 12.2's sections beside the
+  guide are the Sections sheet for now. Board 6.4, a guide that's a PDF, is the PDF reader's, with
+  the rest of the PDF tools.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first
   sentence needs a change to Readium's speech reader. Polish.

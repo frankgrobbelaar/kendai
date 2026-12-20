@@ -1,17 +1,32 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
+import io.github.frankgrobbelaar.kendai.convert.readsBetter
+import io.github.frankgrobbelaar.kendai.convert.sampleOf
 import io.github.frankgrobbelaar.kendai.library.PlainText
+import java.io.File
 import java.nio.charset.Charset
 
 /**
  * How a guide's text file is encoded: UTF-8, as a byte-order mark says or as
- * [PlainText.isMostlyUtf8] finds, or else Windows-1252, as older guides are. A byte-order mark
- * itself is no part of any line.
+ * [PlainText.isMostlyUtf8] finds, or else Windows-1252, as older guides are, or DOS's code page
+ * 437, as the oldest are, drawn in its boxes ([plainEncodingOf]). A byte-order mark itself is no
+ * part of any line.
  */
 enum class GuideEncoding(val charset: Charset) {
     Utf8(Charsets.UTF_8),
     Windows1252(Charset.forName("windows-1252")),
+    Dos(TextEncoding.Dos.charset),
 }
+
+/**
+ * How the guide in [file], which isn't UTF-8, is encoded: in DOS's code page 437 if where its bytes
+ * go beyond ASCII reads better that way than in Windows-1252, as Convert to UTF-8 judges it, as a
+ * guide drawn in DOS's boxes does; or else Windows-1252.
+ */
+internal fun plainEncodingOf(file: File): GuideEncoding =
+    if (readsBetter(sampleOf(file), TextEncoding.Dos, TextEncoding.Windows1252)) GuideEncoding.Dos
+    else GuideEncoding.Windows1252
 
 /**
  * Line [bytes] from [from] until [to], line break and all, as the reader shows it: decoded with

@@ -4,6 +4,8 @@ import io.github.frankgrobbelaar.kendai.books.CR
 import io.github.frankgrobbelaar.kendai.books.LF
 import io.github.frankgrobbelaar.kendai.books.shownLine
 import io.github.frankgrobbelaar.kendai.library.PlainText
+import io.github.frankgrobbelaar.kendai.library.readUpTo
+import java.io.File
 import java.lang.Character.UnicodeScript
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -27,13 +29,7 @@ internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
         }
     val mostlyUtf8 = isMostlyUtf8(sample)
     return TextEncoding.entries
-        .map { encoding ->
-            // Mended UTF-8 reads any bytes, so it's as strict as UTF-8 is.
-            val strictCharset =
-                if (encoding == TextEncoding.Utf8) Charsets.UTF_8 else encoding.charset
-            val strict = strictly(sample, strictCharset)
-            Reading(encoding, strict != null, scoreOf(strict ?: decoded(sample, encoding.charset)))
-        }
+        .map { readingOf(sample, it) }
         .sortedWith(
             compareByDescending<Reading> { it.encoding == marked }
                 .thenByDescending { mostlyUtf8 && it.encoding == TextEncoding.Utf8 }
@@ -44,6 +40,54 @@ internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
 }
 
 private class Reading(val encoding: TextEncoding, val strict: Boolean, val score: Float)
+
+/** How [sample] reads in [encoding]: whether without a mistake, and how much like writing. */
+private fun readingOf(sample: ByteArray, encoding: TextEncoding): Reading {
+    // Mended UTF-8 reads any bytes, so it's as strict as UTF-8 is.
+    val strictCharset = if (encoding == TextEncoding.Utf8) Charsets.UTF_8 else encoding.charset
+    val strict = strictly(sample, strictCharset)
+    return Reading(encoding, strict != null, scoreOf(strict ?: decoded(sample, encoding.charset)))
+}
+
+/**
+ * Whether [sample] reads better in [one] than in [other], as [rankedEncodings] ranks them: without
+ * a mistake where the other makes one, or else more like writing. A tie is no better.
+ */
+internal fun readsBetter(sample: ByteArray, one: TextEncoding, other: TextEncoding): Boolean {
+    val first = readingOf(sample, one)
+    val second = readingOf(sample, other)
+    return compareValuesBy(first, second, { it.strict }, { it.score }) > 0
+}
+
+/**
+ * The part of the guide in [file] that shows how it's written: 64 KB from its first byte beyond
+ * ASCII, where encodings read differently, and a few kilobytes before it, for the start of its
+ * line; or, if it has none, its start, as ASCII reads the same in every encoding but UTF-16.
+ */
+internal fun sampleOf(file: File): ByteArray =
+    file.inputStream().use { input ->
+        val start = input.readUpTo(SAMPLE)
+        var before = ByteArray(0)
+        var block = start
+        // ASCII's bytes are 0 to 127; the rest are negative.
+        var first = block.indexOfFirst { it < 0 }
+        while (first < 0 && block.isNotEmpty()) {
+            before = block
+            block = input.readUpTo(SAMPLE)
+            first = block.indexOfFirst { it < 0 }
+        }
+        if (first < 0) {
+            start
+        } else {
+            val read = before + block
+            val from = before.size + first
+            // And on to a whole sample's worth past the first byte beyond ASCII.
+            read.copyOfRange(maxOf(0, from - LEAD), read.size) + input.readUpTo(first)
+        }
+    }
+
+private const val SAMPLE = 64 * 1024
+private const val LEAD = 4 * 1024
 
 /**
  * Whether [sample] is UTF-8 already, as text in another encoding almost never reads as; but not

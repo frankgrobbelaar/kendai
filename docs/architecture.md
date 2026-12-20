@@ -615,8 +615,11 @@ second `FetchedBooks`), until the user frees its room.
   them as one line. A guide is UTF-8 if it starts with UTF-8's byte-order mark, or if its letters
   read as UTF-8 outnumber the bytes that can't be four to one (`isMostlyUtf8`), as in a guide in
   UTF-8 that a Windows-1252 letter or two got into, which show as "�"; it's Windows-1252 otherwise,
-  as older guides are. Bytes are counted as Android's decoder reads them (`Utf8Count`): a letter
-  spelled the long way, half of a UTF-16 pair, or one past Unicode's last, shows a "�" for each of
+  as older guides are, or DOS's code page 437, as the oldest are, if where its bytes go beyond ASCII
+  reads better that way, as Convert to UTF-8 judges it (`plainEncodingOf`): their boxes and rules,
+  drawn in its letters, read in Windows-1252 as accented letters, "ÍÍÍ" for "═══". Bytes are
+  counted as Android's decoder reads them (`Utf8Count`): a letter spelled the long way, half of a
+  UTF-16 pair, or one past Unicode's last, shows a "�" for each of
   its bytes, and each counts as a byte that can't be UTF-8. UTF-16 says kendai can't read it yet,
   and offers Convert to UTF-8 for it (see Clean up), and nul bytes near the
   start say it isn't text. Tabs become spaces to the next of every eighth

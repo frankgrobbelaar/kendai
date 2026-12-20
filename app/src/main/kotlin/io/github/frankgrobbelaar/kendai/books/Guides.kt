@@ -213,9 +213,13 @@ internal fun indexed(
                 onRead(SCAN_SHARE * read / length.coerceAtLeast(1))
             }
         }
+    // A guide that isn't UTF-8 is Windows-1252, unless it reads better in DOS's code page.
+    val encoding =
+        if (scan.encoding == GuideEncoding.Windows1252 && scan.beyondAscii) plainEncodingOf(file)
+        else scan.encoding
     val starts = scan.starts
     val lines = starts.size - 1
-    val finder = SectionFinder(lines, scan.encoding)
+    val finder = SectionFinder(lines, encoding)
     LineReader(file, starts::get, lines).use { reader ->
         var nextLine = PROGRESS_LINES
         var nextByte = PROGRESS_BYTES
@@ -234,7 +238,7 @@ internal fun indexed(
     return GuideIndex(
         length = length,
         modified = modified,
-        encoding = scan.encoding,
+        encoding = encoding,
         starts = scan.starts,
         columns = scan.columns,
         sections = found.sections,

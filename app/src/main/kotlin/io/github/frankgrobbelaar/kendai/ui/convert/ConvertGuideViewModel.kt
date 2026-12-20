@@ -14,9 +14,9 @@ import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.convert.isUtf8
 import io.github.frankgrobbelaar.kendai.convert.previewOf
 import io.github.frankgrobbelaar.kendai.convert.rankedEncodings
+import io.github.frankgrobbelaar.kendai.convert.sampleOf
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.jobs.Jobs
-import io.github.frankgrobbelaar.kendai.library.readUpTo
 import java.io.File
 import java.io.IOException
 import kotlinx.collections.immutable.ImmutableList
@@ -167,33 +167,4 @@ private fun readingOf(sample: ByteArray, kept: String?): GuideReading {
     return GuideReading.Choosing(encodings.toImmutableList(), chosen, preview.toImmutableList())
 }
 
-/**
- * The part of the guide in [file] that shows how it's written: 64 KB from its first byte beyond
- * ASCII, where encodings read differently, and a few kilobytes before it, for the start of its
- * line; or, if it has none, its start, as ASCII reads the same in every encoding but UTF-16.
- */
-private fun sampleOf(file: File): ByteArray =
-    file.inputStream().use { input ->
-        val start = input.readUpTo(SAMPLE)
-        var before = ByteArray(0)
-        var block = start
-        // ASCII's bytes are 0 to 127; the rest are negative.
-        var first = block.indexOfFirst { it < 0 }
-        while (first < 0 && block.isNotEmpty()) {
-            before = block
-            block = input.readUpTo(SAMPLE)
-            first = block.indexOfFirst { it < 0 }
-        }
-        if (first < 0) {
-            start
-        } else {
-            val read = before + block
-            val from = before.size + first
-            // And on to a whole sample's worth past the first byte beyond ASCII.
-            read.copyOfRange(maxOf(0, from - LEAD), read.size) + input.readUpTo(first)
-        }
-    }
-
-private const val SAMPLE = 64 * 1024
-private const val LEAD = 4 * 1024
 private const val PREVIEW_LINES = 12
