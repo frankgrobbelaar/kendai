@@ -58,15 +58,17 @@ class CoversTest {
     fun `a picture picked that's cut short isn't taken for one to write into a book`() {
         val covers = Covers(File(folder.root, "covers"))
         for (format in listOf("png", "jpg")) {
+            // A name of its own for each, as each cover kept has.
+            val name = "moby-$format"
             val whole = picture(600, 900, format)
-            covers.keepPicked("moby-1", whole)
-            assertTrue(format, covers.hasWholePicked("moby-1"))
+            covers.keepPicked(name, whole)
+            assertTrue(format, covers.hasWholePicked(name))
 
             // Cut short past its header, so what it is and its size are read, but not all of it.
-            val cut = covers.pickedOf("moby-1").apply { writeBytes(whole.copyOf(whole.size / 2)) }
+            val cut = covers.pickedOf(name).apply { writeBytes(whole.copyOf(whole.size / 2)) }
             check(BitmapFactory.decodeFile(cut.path) != null) { "Android's older decoder fills in" }
 
-            assertFalse(format, covers.hasWholePicked("moby-1"))
+            assertFalse(format, covers.hasWholePicked(name))
         }
         assertFalse(covers.hasWholePicked("emma-1"))
     }
