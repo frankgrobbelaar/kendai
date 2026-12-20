@@ -9,19 +9,21 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.ui.reader.pages.awaitOnlyFinger
 import kotlin.math.abs
 
 /**
  * A swipe across a book's pages turns them at once, as a comic's do in e-ink, where pages don't
  * slide, rather than Readium's pager dragging them across: once a finger alone has gone further
- * than the touch slop, the touch is kendai's, so what's under it lets go, and if it went mostly
- * across, the page turns the way it went as the finger lifts ([onSwipe]); swiping left brings the
- * page on the right, as a tap there does. A drag mostly up or down turns nothing, and is taken all
- * the same, so the pager doesn't slide by however far it drifts across. A page zoomed in that can
- * still pan the way the finger heads ([canPan], told how it's moved) pans as before, and a finger
- * held still first is choosing words, so its touch is the page's. A new [key] starts afresh, as
- * [canPan] and [onSwipe] go with it.
+ * than the touch slop, the touch is kendai's, so what's under it lets go. As the finger lifts, if
+ * it went mostly across in all, and [SWIPE] or more, the page turns the way it went ([onSwipe]):
+ * it's judged then, as a finger can set off one way and go on another. Swiping left brings the page
+ * on the right, as a tap there does. A drag mostly up or down, or a nudge, turns nothing, and is
+ * taken all the same, so the pager doesn't slide by however far it drifts across. A page zoomed in
+ * that can still pan the way the finger heads ([canPan], told how it's moved) pans as before, and a
+ * finger held still first is choosing words, so its touch is the page's. A new [key] starts afresh,
+ * as [canPan] and [onSwipe] go with it.
  */
 internal fun Modifier.swipesTurnAtOnce(
     key: Any?,
@@ -41,9 +43,9 @@ internal fun Modifier.swipesTurnAtOnce(
                             viewConfiguration.longPressTimeoutMillis
                     if (held || canPan(moved)) return@awaitEachGesture
                     change.consume()
-                    val across = moved.x + swipeOf(down.id)
-                    if (abs(moved.x) > abs(moved.y)) {
-                        onSwipe(if (across < 0) PageTurn.Right else PageTurn.Left)
+                    val swiped = moved + swipeOf(down.id)
+                    if (abs(swiped.x) > abs(swiped.y) && abs(swiped.x) >= SWIPE.toPx()) {
+                        onSwipe(if (swiped.x < 0) PageTurn.Right else PageTurn.Left)
                     }
                     return@awaitEachGesture
                 }
@@ -54,16 +56,19 @@ internal fun Modifier.swipesTurnAtOnce(
 
 /**
  * Takes every touch until the last finger lifts, as a swipe's, so nothing under it moves: how much
- * further across the finger [id] went.
+ * further the finger [id] went.
  */
-private suspend fun AwaitPointerEventScope.swipeOf(id: PointerId): Float {
-    var across = 0f
+private suspend fun AwaitPointerEventScope.swipeOf(id: PointerId): Offset {
+    var went = Offset.Zero
     do {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         for (change in event.changes) {
-            if (change.id == id) across += change.positionChange().x
+            if (change.id == id) went += change.positionChange()
             change.consume()
         }
     } while (event.changes.any { it.pressed })
-    return across
+    return went
 }
+
+/** How far across a swipe goes at the least to turn the page: further than a nudge. */
+private val SWIPE = 40.dp

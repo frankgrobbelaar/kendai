@@ -108,6 +108,40 @@ class SwipesTurnAtOnceTest {
     }
 
     @Test
+    fun `a drag down that sets off across turns nothing, as it's judged by how far it went in all`() {
+        show()
+
+        compose.onNodeWithTag(PAGES).performTouchInput {
+            down(center)
+            // Across first, past the touch slop, then a long way down.
+            moveBy(Offset(NUDGE.toPx(), 0f))
+            repeat(STEPS) { moveBy(Offset(0f, height / 3f / STEPS)) }
+            up()
+        }
+
+        assertEquals(emptyList<PageTurn>(), turns)
+    }
+
+    @Test
+    fun `a swipe across that sets off down turns the page, and a nudge across doesn't`() {
+        show()
+
+        compose.onNodeWithTag(PAGES).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, NUDGE.toPx()))
+            repeat(STEPS) { moveBy(Offset(-width / 2f / STEPS, 0f)) }
+            up()
+        }
+        compose.onNodeWithTag(PAGES).performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(-NUDGE.toPx() / STEPS, 0f)) }
+            up()
+        }
+
+        assertEquals(listOf(PageTurn.Right), turns)
+    }
+
+    @Test
     fun `a finger held first chooses words, and a drag down isn't a swipe`() {
         show()
 
@@ -128,5 +162,8 @@ class SwipesTurnAtOnceTest {
         /** Longer than Android waits before a touch held is a long press. */
         const val HELD_MILLIS = 1_000L
         const val STEPS = 10
+
+        /** Further than the touch slop, but not as far as a swipe goes. */
+        val NUDGE = 20.dp
     }
 }
