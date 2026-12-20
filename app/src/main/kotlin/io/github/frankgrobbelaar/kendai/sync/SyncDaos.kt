@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.frankgrobbelaar.kendai.library.EditEntity
 import io.github.frankgrobbelaar.kendai.library.FavouriteEntity
@@ -47,9 +48,10 @@ abstract class SyncedBooksDao : SeenStampsDao() {
      * Brings when books were read or marked here, after [now], as a sync starts, back before it, as
      * keeping a place does ([seenBefore]): so what the sync brings that was read since, on another
      * device, comes after what was read while this device's clock was ahead. One seen at [now]
-     * itself isn't ahead.
+     * itself isn't ahead. All at once, so a place kept meanwhile isn't moved by what was found
+     * before it.
      */
-    suspend fun seenBy(now: Long) = seenBefore(now + 1)
+    @Transaction open suspend fun seenBy(now: Long) = seenBefore(now + 1)
 
     /** Every book with anything sync keeps, by its fingerprint. */
     @Query(

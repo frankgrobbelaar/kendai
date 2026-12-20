@@ -2064,9 +2064,11 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   again as they were seen first), so a book read here after one stamped far ahead came is first. A
   book read or marked here once this device's clock is put back, after it was far ahead, and each
   sync as it starts, bring those it saw later back before then (`seenBefore`): together,
-  keeping their order and the time between them, to start just after the last it saw before them,
-  so the book read now is first, and a book read on another device since, which the sync brings,
-  comes before them; or, if they'd run past now from there, to end just before it. A file with a
+  keeping their order, to start just after the last it saw before them and end before now, so the
+  book read now is first, and a book read on another device since, which the sync brings, comes
+  before them. The time between them is kept, unless they'd run past now from there, when it's
+  shortened to fit; a sync moves them in one transaction, so a place kept meanwhile isn't moved by
+  what it found before. A file with a
   change dated past 2100 (`LATEST_STAMP`), which no clock anywhere near right makes, but a file
   made to win forever would, is left alone and said, so there's always a moment after a stamp; and
   none is written: a book, or the groups, with a change here dated so, as only a clock set past

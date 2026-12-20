@@ -335,6 +335,31 @@ class SyncClocksTest {
     }
 
     @Test
+    fun `books read over longer than a clock was put back by stay after the book read before`() =
+        runTest {
+            val phone = device("phone")
+            phone.shelve(MOBY)
+            phone.shelve(TYPEE, "Typee")
+            phone.shelve(OMOO, "Omoo")
+            phone.places.keep(OMOO, at(0.1))
+            phone.now = 300 * DAY
+            phone.places.keep(MOBY, at(0.3))
+            phone.now = 300 * DAY + 10 * HOUR
+            phone.places.keep(TYPEE, at(0.2))
+
+            // Put back to an hour after Omoo was read: less than the ten between the others.
+            phone.now = 1_000L + HOUR
+            phone.states.mark(listOf(OMOO), ReadingStatus.Finished)
+
+            // Between them, in the order they were read, closer together.
+            assertEquals(1_000L, phone.shown(OMOO).second)
+            assertEquals(1_001L, phone.shown(MOBY).second)
+            assertEquals(1_000L + HOUR - 1, phone.shown(TYPEE).second)
+            val marked = phone.database.syncedBooks().statuses(listOf(OMOO)).single()
+            assertEquals(1_000L + HOUR, marked.seenAt)
+        }
+
+    @Test
     fun `a book read elsewhere after a clock far ahead is put back comes before those it read`() =
         runTest {
             val laptop = device("laptop")
