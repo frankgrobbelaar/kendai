@@ -553,6 +553,37 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
 
             readAloudUntil { reader.now.voice?.sentence?.page == 5 }
             assertEquals(move + 1, reader.now.voice?.move)
+            // Read from there once it plays, not from where the reader jumped.
+            val before = said().size
+            reader.playOrPause()
+            readAloudUntil { reader.now.readAloud == null }
+            assertEquals(SHORT_PAGES.drop(5), said().drop(before))
+        }
+
+    @Test
+    fun `sentences skipped from a headset, then in kendai, after a jump while paused all count`() =
+        readingTest {
+            aVoice()
+            val readAloud = ReadAloud(RuntimeEnvironment.getApplication(), settings, this)
+            val reader = reader(shortPages(), readAloud)
+            reader.reading()
+            reader.startReadingAloud()
+            readAloudUntil { reader.now.readAloud is ReadAloudUi.On && reader.now.voice != null }
+            pause(reader)
+            reader.jumped(1, null)
+            readAloudUntil { reader.now.voice?.sentence?.page == 1 }
+
+            // As a headset's next does, twice, before kendai's own.
+            val player = checkNotNull(readAloud.speech.value).player
+            player.seekToNext()
+            player.seekToNext()
+            reader.nextSentence()
+
+            readAloudUntil { reader.now.voice?.sentence?.page == 4 }
+            val before = said().size
+            reader.playOrPause()
+            readAloudUntil { reader.now.readAloud == null }
+            assertEquals(SHORT_PAGES.drop(4), said().drop(before))
         }
 
     /** Where a PDF read aloud without a reader works through its text: the test's thread. */
@@ -617,17 +648,9 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
      */
     private fun shortPages() =
         FakePdf(
-            listOf(
-                    "The garden was quiet.",
-                    "The gate was shut.",
-                    "The path was long.",
-                    "The house was dark.",
-                    "The painter came at noon.",
-                    "He set up his easel.",
-                    "He painted the lilies.",
-                    "Then he went home.",
-                )
-                .mapIndexed { page, words -> listOf(line(words, row = 10 + page, right = SHORT)) }
+            SHORT_PAGES.mapIndexed { page, words ->
+                listOf(line(words, row = 10 + page, right = SHORT))
+            }
         )
 
     /**
@@ -645,3 +668,16 @@ class PagesReadAloudTest : PagesReadAloudHarness() {
         return marked
     }
 }
+
+/** What [PagesReadAloudTest]'s short pages say: a sentence each, in order. */
+private val SHORT_PAGES =
+    listOf(
+        "The garden was quiet.",
+        "The gate was shut.",
+        "The path was long.",
+        "The house was dark.",
+        "The painter came at noon.",
+        "He set up his easel.",
+        "He painted the lilies.",
+        "Then he went home.",
+    )

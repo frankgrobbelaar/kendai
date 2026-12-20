@@ -613,8 +613,8 @@ Tablets and e-ink come in slices, each released on its own:
     only once it plays, as kendai doesn't know the book's sentences until it splits them itself
     (the note above).
   - A sentence skipped from the notification, the lock screen or a headset after a jump while
-    paused is skipped once it plays, unmarked meanwhile, and each sentence skipped over then can
-    start for a moment as it's passed.
+    paused is skipped once it plays, unmarked meanwhile, unless a skip of kendai's own follows,
+    which counts it, and each sentence skipped over then can start for a moment as it's passed.
   - A PDF's list of contents whose titles are short, as a book of poems' "Spring 3" and "Rain 5"
     are, stays a table, as a price list does; and a table of events whose names are long and whose
     years go up, as a timeline's, is taken for a list of contents, a line each.

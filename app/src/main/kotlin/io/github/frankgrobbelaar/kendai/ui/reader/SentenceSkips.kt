@@ -12,7 +12,8 @@ import kotlinx.coroutines.launch
  * ([Speech.waitingJump]), the book finds the sentence skipped to, which the reader marks and
  * follows, and the voice reads from there instead: sent where the reader jumped, to skip from
  * there, Readium's speech reader would start a sentence twice if Play came while it still found it.
- * Skips made while one is found are made from there.
+ * Skips made while one is found are made from there, as are those made since the jump from the
+ * notification, the lock screen or a headset, which the voice keeps for it.
  */
 internal class SentenceSkips<S : Any>(
     private val scope: CoroutineScope,
@@ -42,12 +43,14 @@ internal class SentenceSkips<S : Any>(
         if (finding?.isActive == true) return
         finding = scope.launch {
             var at = book.sentenceOn(jump)
+            toFind += speech.takeSkipsAfterJump()
             while (at != null && toFind != 0) {
                 val by = toFind
                 toFind = 0
                 at = book.sentenceFrom(at, by)
                 // Unless reading aloud stopped meanwhile, as from the notification.
                 if (speech() !== speech) return@launch
+                toFind += speech.takeSkipsAfterJump()
                 skippedTo(at)
                 speech.readOn(book.readFrom(at))
             }

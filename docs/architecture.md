@@ -2662,7 +2662,9 @@ author a book doesn't name, which the phone's media controls can then show as "n
   sent, it would start the sentence there twice. Without a jump, a sentence is skipped at once.
   A PDF and a guide know their sentences (`KnownSentences`), so they find one skipped to after a
   jump meanwhile themselves (`SentenceSkips`), and mark and follow it at once, as they do where a
-  jump lands, and the book reads from that instead (`Speech.waitingJump`).
+  jump lands, and the book reads from that instead (`Speech.waitingJump`); those skipped before
+  from the notification, the lock screen or a headset, which the voice keeps, count from there
+  too (`Speech.takeSkipsAfterJump`), as reading on from it would forget them.
   Readium's sentences end at titles and initials too, as at "Mr." in "Mr. Holmes"; kendai joins
   those to the next (`sentencesIn`): English's titles and French's, German's, Spanish's,
   Portuguese's, Italian's and Dutch's, and a capital on its own, but not the last of letters with

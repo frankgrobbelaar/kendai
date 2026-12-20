@@ -238,6 +238,13 @@ internal constructor(
     }
 
     /**
+     * Takes the sentences skipped since the reader jumped while the book was paused, from the
+     * notification, the lock screen or a headset, for a reader that finds the sentence they skip to
+     * itself, and reads on from there ([readOn]), as reading on forgets them.
+     */
+    fun takeSkipsAfterJump(): Int = skippedAfterJump.also { skippedAfterJump = 0 }
+
+    /**
      * Pauses the book while the reader jumps somewhere else in it, if it's playing, so the page
      * isn't taken back to the sentences it reads meanwhile.
      */
