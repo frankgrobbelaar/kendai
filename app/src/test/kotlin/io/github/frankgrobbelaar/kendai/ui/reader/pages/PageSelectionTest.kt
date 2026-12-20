@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -114,6 +115,18 @@ class PageSelectionTest {
             selection.choose(17..32)
             assertEquals("Some years ago.", selection.words?.let { it.text.wordsOf(it.range) })
         }
+
+    @Test
+    fun `TalkBack hears a few words selected, and of more, how many and where they start and end`() {
+        val resources = RuntimeEnvironment.getApplication().resources
+        val page = List(40) { "w$it" }.joinToString(" ")
+
+        assertEquals("Selected: Call me Ishmael.", selectedWords("Call me Ishmael.", resources))
+        assertEquals(
+            "Selected: 40 words, from w0 w1 w2 to w37 w38 w39",
+            selectedWords(page, resources),
+        )
+    }
 
     @Test
     fun `a page whose text is only spaces has no steps`() {

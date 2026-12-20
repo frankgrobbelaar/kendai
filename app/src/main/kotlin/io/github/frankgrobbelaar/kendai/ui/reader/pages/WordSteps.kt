@@ -2,6 +2,7 @@
 
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -80,16 +81,40 @@ internal fun choosingLabels(): ChoosingLabels {
         previousLine = stringResource(R.string.reader_select_previous_line),
         addLine = stringResource(R.string.reader_select_another_line),
         selectAll = stringResource(R.string.select_all),
-        said = { resources.getString(R.string.reader_words_selected, it) },
+        said = { selectedWords(it, resources) },
     )
 }
 
 /**
+ * What TalkBack says of the [words] selected: them, or for more than [MOST_SAID], how many, from
+ * the first few to the last few, so a page whose text is all selected isn't read again each time
+ * TalkBack comes on it.
+ */
+internal fun selectedWords(words: String, resources: Resources): String {
+    val each = words.split(' ').filter(String::isNotEmpty)
+    if (each.size <= MOST_SAID) return resources.getString(R.string.reader_words_selected, words)
+    return resources.getQuantityString(
+        R.plurals.reader_many_words_selected,
+        each.size,
+        each.size,
+        each.take(ENDS_SAID).joinToString(" "),
+        each.takeLast(ENDS_SAID).joinToString(" "),
+    )
+}
+
+/** The most words selected that TalkBack says each of. */
+private const val MOST_SAID = 30
+
+/** How many words TalkBack says from each end of more words selected than that. */
+private const val ENDS_SAID = 3
+
+/**
  * What TalkBack, and Switch Access, can do with the words of a PDF's [page], as [selection] has
  * them, without handles to drag: the page's long click selects its first sentence, and while the
- * words [selected] are on it, the page says them, and its actions choose the next sentence or line,
- * or the one before, add the next to them, or select the page's text whole, each only while there's
- * one to choose. A comic's page has no [selection].
+ * words [selected] are on it, the page says them, or how many, for more than a few
+ * ([selectedWords]), and its actions choose the next sentence or line, or the one before, add the
+ * next to them, or select the page's text whole, each only while there's one to choose. A comic's
+ * page has no [selection].
  */
 internal fun Modifier.wordsByStep(
     page: Int,

@@ -19,7 +19,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   stems of one capital, as HH, while codes and moves that look like them are still read.
 - With TalkBack, selecting a PDF's text starts with the page's first sentence, rather than the
   whole page, and the page's actions choose the words from there a sentence or a line at a time:
-  the next, the one before, one more, or all of them. TalkBack says the words as they change.
+  the next, the one before, one more, or all of them. TalkBack says the words as they change, or
+  for more than 30, how many, and the first and last few.
 - A link in a PDF to a place on another page takes you to that place, a third of the way down the
   screen and across to it, or to its half of a double page shown in halves, rather than to the top
   of its page.

@@ -289,7 +289,7 @@
     <string name="reader_page_second_half">Page %d, second half</string>
     <string name="reader_link_to_page">Link to page %d</string>
     <string name="reader_link_out">Link to %s</string>
-    <!-- What TalkBack offers on a PDF's page: selecting all of its text. -->
+    <!-- What TalkBack offers on a PDF's page: selecting its text, from its first sentence. -->
     <string name="reader_select_text">Select text</string>
     <string name="reader_select_next_sentence">Select the next sentence</string>
     <string name="reader_select_previous_sentence">Select the previous sentence</string>
@@ -298,6 +298,11 @@
     <string name="reader_select_previous_line">Select the previous line</string>
     <string name="reader_select_another_line">Add the next line</string>
     <string name="reader_words_selected">Selected: %1$s</string>
+    <!-- What TalkBack says of more words selected on a PDF's page than are worth reading out each time: how many, and their first few and last few. -->
+    <plurals name="reader_many_words_selected">
+        <item quantity="one">Selected: %1$d word, from %2$s to %3$s</item>
+        <item quantity="other">Selected: %1$d words, from %2$s to %3$s</item>
+    </plurals>
     <string name="reader_page_here">Page %d, where you are</string>
     <!-- Where to tap to turn pages, shown once in e-ink, as on the E-ink reader board. -->
     <string name="tap_zones_title">Turning pages</string>

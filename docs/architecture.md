@@ -2713,7 +2713,9 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
     the next, the one before, the next added to them, or the page's text whole, each offered only
     while there's one (`wordsByStep`). Sentences are split as reading aloud splits them, the lines
     running on, and lines are PDFium's (`WordSteps`). While words are selected on a page, its state
-    is the words, which TalkBack says as they change, and after the page's name. The menu looks at
+    is the words, which TalkBack says as they change, and after the page's name; more than 30 are
+    said as how many, from their first three to their last three, so a page's text selected whole
+    isn't read again each time TalkBack comes on the page (`selectedWords`). The menu looks at
     the words as it does a book's, where their page is on the screen; a page scrolled away goes
     from it, but one turned from stays laid out beside the one shown, so turning the page puts the
     words away, however it's turned: a swipe, a key, a jump or the voice reading aloud
