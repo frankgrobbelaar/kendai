@@ -33,8 +33,20 @@ class FolderSuggestions(
     private val root: String,
     private val onServer: Boolean = false,
 ) {
+    /** What counting lists of a server's folders, kept, asking it a few things at once. */
+    private val kept = if (onServer) KeptListings(files) else null
+
     /** Where counting lists folders from. */
-    private val listing: FileSystem = if (onServer) KeptListings(files) else files
+    private val listing: FileSystem = kept ?: files
+
+    /**
+     * What's in the folder at [path] as it is now, as a chooser lists the folder open: on a server,
+     * in its turn among the things counting asks it at once ([KeptListings]).
+     */
+    suspend fun listAfresh(path: String): List<Entry> = kept?.listAfresh(path) ?: files.list(path)
+
+    /** What identifies the folder at [path], asked as counting asks it, in its turn. */
+    suspend fun idOf(path: String): String? = listing.idOf(path)
 
     /** The folders at the top of the device's storage with books in, the fullest first. */
     suspend fun find(): List<Suggestion> =

@@ -47,6 +47,13 @@ internal class KeptListings(private val files: FileSystem) : FileSystem by files
 
     override suspend fun idOf(path: String): String? = turns.withPermit { files.idOf(path) }
 
+    /**
+     * What's in the folder at [path] as it is now, asked for in its turn, as a chooser lists the
+     * folder open, though it's kept; and kept for counting.
+     */
+    suspend fun listAfresh(path: String): List<Entry> =
+        turns.withPermit { files.list(path) }.also { synchronized(kept) { keep(path, it) } }
+
     /** Lists the folder at [path] in its turn, for [listing]: once asked, to the end. */
     private suspend fun ask(path: String, listing: CompletableDeferred<List<Entry>>): List<Entry> =
         try {

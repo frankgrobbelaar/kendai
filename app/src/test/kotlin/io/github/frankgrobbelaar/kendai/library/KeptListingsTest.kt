@@ -8,10 +8,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,6 +74,28 @@ class KeptListingsTest {
         assertEquals(1, kept.list("/Comics").size)
         assertEquals(listOf("/Comics"), nas.listed)
     }
+
+    @Test
+    fun `a folder listed afresh waits its turn among the four, and is kept for counting`() =
+        runTest {
+            repeat(4) { nas.put("/Folder$it/Book.epub", byteArrayOf(1)) }
+            nas.put("/Comics/Nemo.cbz", byteArrayOf(1))
+            val kept = KeptListings(slow)
+
+            val counting = List(4) { launch { kept.list("/Folder$it") } }
+            runCurrent()
+            val open = async { kept.listAfresh("/Comics") }
+            runCurrent()
+            assertFalse("/Comics" in nas.listed)
+            answer.complete(Unit)
+            assertEquals(1, open.await().size)
+            counting.joinAll()
+
+            nas.put("/Comics/Little Sammy.cbz", byteArrayOf(2))
+            assertEquals(2, kept.listAfresh("/Comics").size)
+            assertEquals(2, kept.list("/Comics").size)
+            assertEquals(2, nas.listed.count { it == "/Comics" })
+        }
 
     @Test
     fun `no more than four things are asked of the server at once, folders' ids too`() = runTest {

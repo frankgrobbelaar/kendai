@@ -370,7 +370,8 @@ class ChooseFoldersViewModel(
         opened.launch {
             val (entries, ids) =
                 try {
-                    val entries = files.list(location).filterNot { it.name.startsWith(".") }
+                    // In its turn among the counts, as the last folder's may still be asked for.
+                    val entries = counter.listAfresh(location).filterNot { it.name.startsWith(".") }
                     entries to idsOf(location, entries.filter { it.isFolder })
                 } catch (e: FileSystemException) {
                     mutableState.update { it.copy(failure = listingFailureOf(e)) }
@@ -428,7 +429,8 @@ class ChooseFoldersViewModel(
      */
     private suspend fun idsOf(location: String, folders: List<Entry>): Map<String, String> {
         val inside =
-            if (folders.all { it.id != null }) "" else files.idOf(location) ?: pathWithin(location)
+            if (folders.all { it.id != null }) ""
+            else counter.idOf(location) ?: pathWithin(location)
         return folders.associate { it.path to (it.id ?: join(inside, it.name)) }
     }
 

@@ -1536,9 +1536,11 @@ second `FetchedBooks`), until the user frees its room.
   listing rather than once for each folder. Inside a folder counted, the next four of its folders
   are listed while one is counted, so a server's answers don't wait on each other, though counting
   asks the server no more than four things at once, what identifies a folder too, as it answers them
-  one after another anyway; the folder opened is listed, and what identifies it asked, besides. A
-  listing asked for is waited for even once the count that wanted it has stopped, as the server
-  answers all the same, and what a server lists is kept while the screen's open, the 20,000 entries
+  one after another anyway, the folder opened listed afresh, and what identifies it asked, each in
+  its turn among them (`KeptListings.listAfresh`), as the last folder's counts may still be asked
+  for as another opens. A listing asked for is waited for even once the count that wanted it has
+  stopped, as the server answers all the same, and what a server lists is kept while the screen's
+  open, the 20,000 entries
   listed last, two counts wanting one folder at once sharing its listing, so going back up, or
   counting a folder again once a tick's changed what's left out in it, doesn't ask again
   (`KeptListings`). On a server it stops past 999 books or 200 folders listed, those listed by then
