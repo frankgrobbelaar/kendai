@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Fix the details shows all of an EPUB's or an FB2's authors, "Terry Pratchett, Neil Gaiman", and
+  writes each of them, as Edit details does, rather than only the first.
 - Recognise text reads a page scanned at under 200 dpi scaled up to 300, which Tesseract reads
   better, and reads a PDF that says what language it's in in that language first, offering it to
   download if no language is installed.

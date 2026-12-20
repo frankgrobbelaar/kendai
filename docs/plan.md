@@ -391,23 +391,23 @@ Tablets and e-ink come in slices, each released on its own:
     Tesseract's Chinese and Japanese data on a device: unit tests can't run Tesseract.
 - **Clean up, from Details:**
   - Fix the details writes into the file only; Edit details keeps details in kendai, and writes them
-    into files when asked, through the same jobs. The two could become one with polish.
+    into files when asked, through the same jobs. They stay apart, as decided on 2026-12-20: Fix
+    the details mends the file itself, as the rest of Clean up does, and Edit details changes the
+    book in kendai, on every device, so one screen for both would muddle the two.
   - A book's language, kind and description aren't offered: Edit details has them. Polish.
-  - A book on a server can't have its details written until a job can write to a server, as with
-    the rest of Clean up.
-  - A CBR, CB7 or CBT has no Details of its own: converted to a CBZ, it has. Fix the details could
-    offer to convert it on the way. Polish.
+  - A CBR, CB7 or CBT has no Details of its own: converted to a CBZ, it has. Fix the details doesn't
+    convert it on the way, as decided on 2026-12-20, as that changes the comic's file and format,
+    which Convert to CBZ does when it's asked to.
   - A new author, or one renamed wholly, typed as "Gabriel Garcia Marquez" or "Linh Van Nguyen", still
-    goes through the particle rule, which can't tell a two-word last name from a middle name.
-    Polish.
+    goes through the particle rule, which can't tell a two-word last name from a middle name. It
+    stays as it is, as decided on 2026-12-20, as nothing in a name alone tells the two apart.
   - A comic's cover is a page marked FrontCover in ComicInfo.xml, which kendai and readers that
     read ComicInfo's pages show; others show the first page. Moving the page to the front would
-    suit them too, but changes the comic's order. Polish, if it's seen.
+    suit them too, but changes the comic's order, so it's left, as decided on 2026-12-20.
   - A book's own cover kept on its side, before covers were turned upright as their EXIF says,
     stays so, as reading details again (`ReadDetailsAgain`) leaves covers alone. Reading kept
-    covers again, those whose picture EXIF turns, would mend it. Polish.
-  - Only the first author is written in an EPUB or an FB2, the one the library's book rows show;
-    the library reads them all since Organise's third slice. Polish.
+    covers again, those whose picture EXIF turns, would mend it, but needs a change to the
+    database, so it's left, as decided on 2026-12-20.
 - **Clean up, from converting guides:**
   - A line over 4 KB is split by its bytes, and UTF-8 takes more bytes than an older encoding for
     the same letters, so a place or bookmark past such a line can move by a line once the guide is

@@ -41,6 +41,8 @@ import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.cleanup.NewSeries
 import io.github.frankgrobbelaar.kendai.cleanup.SeriesNumbers
 import io.github.frankgrobbelaar.kendai.library.Details
+import io.github.frankgrobbelaar.kendai.library.authorLineOf
+import io.github.frankgrobbelaar.kendai.library.authorsOfLine
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiField
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
@@ -56,9 +58,18 @@ data class DetailsFields(
     val number: String = "",
 ) {
     companion object {
-        /** The fields as [details] fill them, the number just as the book writes it. */
-        fun of(details: Details): DetailsFields =
-            DetailsFields(details.title, details.author, details.series, details.seriesNumber)
+        /**
+         * The fields as [details] fill them, the number just as the book writes it: every author
+         * the book names, if its format writes each [apart], as an EPUB and an FB2 do, on one line,
+         * as Edit details has them, "Terry Pratchett, Neil Gaiman"; or else its line of them.
+         */
+        fun of(details: Details, apart: Boolean = false): DetailsFields =
+            DetailsFields(
+                details.title,
+                if (apart) authorLineOf(details.authors.map { it.name }) else details.author,
+                details.series,
+                details.seriesNumber,
+            )
     }
 }
 
@@ -107,15 +118,21 @@ data class DetailsFormState(
 
     /**
      * The details changed, to be written: each as typed, trimmed, or null if it's as the book has
-     * it or its format has no room for it; null if none has changed.
+     * it or its format has no room for it, the authors each on their own if the format writes them
+     * [apart][DetailsOffer.apart]; null if none has changed.
      */
     val changes: NewDetails?
         get() {
             val title = typed.title.trim().takeIf { it != has.title.trim() }
-            val author = typed.author.trim().takeIf { it != has.author.trim() }
+            val line = typed.author.trim().takeIf { it != has.author.trim() }
+            val authors = line?.takeIf { offer.apart }?.let { authorsOfLine(it).map { it.name } }
+            val author = if (authors != null) authors.firstOrNull().orEmpty() else line
+            // The others, if there are any now or were before, so one taken off goes.
+            val others =
+                authors?.drop(1)?.takeIf { it.isNotEmpty() || authorsOfLine(has.author).size > 1 }
             val series = if (offer.series) seriesChanged() else null
             val cover = cover.takeIf { offer.cover != null }
-            return NewDetails(title, author, series, cover).takeUnless { it.none }
+            return NewDetails(title, author, series, cover, others).takeUnless { it.none }
         }
 
     private val numberChanged: Boolean

@@ -614,7 +614,7 @@ internal class CleanUpViewModel(
             withContext(io) {
                 val book = BookDetails.read(file, format)
                 found.complete(book)
-                val has = DetailsFields.of(book.details)
+                val has = DetailsFields.of(book.details, offer.apart)
                 // A picture picked is let go of with Android's cache, so it's picked again if
                 // it's gone.
                 val kept = cover?.takeIf { it !is NewCover.Picture || File(it.file).exists() }

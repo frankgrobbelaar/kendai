@@ -140,6 +140,28 @@ class CleanUpDetailsTest {
     }
 
     @Test
+    fun `an EPUB's authors are all in the form, and each is written once they're changed`() =
+        runTest {
+            val creators =
+                "<dc:creator>Terry Pratchett</dc:creator><dc:creator>Neil Gaiman</dc:creator>"
+            val file =
+                Samples.epub(
+                    File(temporary.root, "Good Omens.epub"),
+                    "Good Omens",
+                    creators = creators,
+                )
+            val screen = viewModel(file)
+            val read = checkNotNull(screen.state.first { it.details != null }.details)
+            assertEquals("Terry Pratchett, Neil Gaiman", read.typed.author)
+
+            screen.typeDetails(read.typed.copy(author = "Neil Gaiman, Terry Pratchett"))
+            screen.start()
+
+            val details = NewDetails(author = "Neil Gaiman", others = listOf("Terry Pratchett"))
+            assertEquals(details, screen.started().cleanup?.details)
+        }
+
+    @Test
     fun `a PDF's details go with its fixes, once its title isn't blank`() = runTest {
         val file = File(temporary.root, "Manual.pdf").apply { writeText("A scan") }
         val screen = viewModel(file)
