@@ -190,7 +190,10 @@ sealed interface Rendition {
         val bookRightToLeft: Boolean,
         /** The book's pages, in reading order. */
         val pages: ImmutableList<Url>,
-        /** Where the book says each page goes when two are side by side, if it says. */
+        /**
+         * Where the book says each page goes when two are side by side, if it says; a page alone,
+         * in the centre, as Readium's told ([centringAlone]).
+         */
         val sides: ImmutableList<PageSide?> = persistentListOf(),
     ) : Rendition {
         val rightToLeft: Boolean
@@ -568,20 +571,22 @@ class ReaderViewModel(
         val layout = places.pageLayoutOf(book.fingerprint)
         val landscape =
             application.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val bookRightToLeft = opened.metadata.readingProgression == ReadingProgression.RTL
+        val readingOrder = centringAlone(opened.readingOrder, layout.rightToLeft ?: bookRightToLeft)
         return factory
             .createRenditionState(
                 fixedPreferencesOf(layout.twoPages ?: landscape, layout.rightToLeft),
                 place?.let { FixedWebGoLocation(it.href.removeFragment()) },
+                readingOrder,
             )
             .getOrNull()
             ?.let {
                 Rendition.Fixed(
                     state = it,
                     layout = layout,
-                    bookRightToLeft = opened.metadata.readingProgression == ReadingProgression.RTL,
-                    pages = opened.readingOrder.map { link -> link.url() }.toImmutableList(),
-                    sides =
-                        opened.readingOrder.map { link -> link.properties.page }.toImmutableList(),
+                    bookRightToLeft = bookRightToLeft,
+                    pages = readingOrder.map { link -> link.url() }.toImmutableList(),
+                    sides = readingOrder.map { link -> link.properties.page }.toImmutableList(),
                 )
             }
     }

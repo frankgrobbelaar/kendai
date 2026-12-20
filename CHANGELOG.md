@@ -5,6 +5,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,
+  is in the middle of the screen, as a comic's is, rather than on its side of the spine beside an
+  empty page.
 - Settings › Reading defaults chooses the voice books in the phone's language are read aloud in,
   each heard first, as the reader's voice sheet does.
 - A comic's double page can be read a half at a time on an upright phone: Split double pages, in

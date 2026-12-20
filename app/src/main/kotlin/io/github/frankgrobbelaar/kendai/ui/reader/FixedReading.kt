@@ -49,8 +49,10 @@ import org.readium.navigator.web.fixedlayout.FixedWebRendition
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionController
 import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Page as PageSide
+import org.readium.r2.shared.publication.page
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
 
@@ -351,6 +353,27 @@ internal fun spreadsOf(sides: List<PageSide?>, rightToLeft: Boolean): List<IntRa
 }
 
 /**
+ * The book's [readingOrder], each page alone where two are side by side, as [spreadsOf] pairs them
+ * in a book read [rightToLeft], told to Readium to go in the centre: Readium keeps a page alone on
+ * its own side of the spine, an empty page beside it, but shows one in the centre in the middle, as
+ * a comic's is. The pages it pairs stay paired, as a page alone flushes the one before it either
+ * way.
+ */
+internal fun centringAlone(readingOrder: List<Link>, rightToLeft: Boolean): List<Link> {
+    val alone =
+        spreadsOf(readingOrder.map { it.properties.page }, rightToLeft)
+            .filter { it.first == it.last }
+            .mapTo(mutableSetOf()) { it.first }
+    return readingOrder.mapIndexed { page, link ->
+        if (page in alone && link.properties.page != PageSide.CENTER) {
+            link.copy(properties = link.properties.add(mapOf(PAGE_SIDE to PageSide.CENTER.value)))
+        } else {
+            link
+        }
+    }
+}
+
+/**
  * The book's pages on the desk, [twoPages] side by side or not, above what's at their foot, which
  * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud;
  * the way back after a jump, or to the start of a book that opened at its end; and what text
@@ -623,6 +646,9 @@ private val ReaderUiState.Reading.desk: Color
 
 /** A fixed-layout page, which shows whole: read aloud, it's read from its top. */
 private fun wholePage(href: Url) = PageInView(href, start = 0.0, end = 1.0, scrolls = false)
+
+/** What Readium calls the side of the spine a page goes on, among a link's properties. */
+private const val PAGE_SIDE = "page"
 
 /** Where Readium serves the book's own files to its pages. */
 private const val BOOK_HOST = "readium_package"

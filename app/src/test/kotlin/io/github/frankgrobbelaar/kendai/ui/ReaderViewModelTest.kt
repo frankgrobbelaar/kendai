@@ -41,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Page as PageSide
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.RobolectricTestRunner
@@ -215,6 +216,17 @@ class ReaderViewModelTest : ReaderTests() {
 
         assertEquals(PageLayout(), fixed.layout)
         assertEquals(true, fixed.rightToLeft)
+    }
+
+    @Test
+    fun `a fixed-layout book's page alone where two show is in the centre`() = readingTest {
+        val chapters = listOf("<p>One.</p>", "<p>Two.</p>", "<p>Three.</p>")
+        val book = Samples.epub(File(folder.root, "Haruko.epub"), fixed = true, chapters = chapters)
+
+        val fixed = reader(book).reading().rendition as Rendition.Fixed
+
+        // The first two pages pair, and the third is alone.
+        assertEquals(listOf(null, null, PageSide.CENTER), fixed.sides)
     }
 
     @Test

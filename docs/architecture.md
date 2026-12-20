@@ -510,7 +510,7 @@ second `FetchedBooks`), until the user frees its room.
   The place is the page shown, the first of two; the footer counts it as read, and the last page
   as the whole book, which Readium's progression never reaches. The slider's knob sits in the
   middle of the page, as a comic's does, so letting it go where it is stays on that page. Readium
-  is worked around four times:
+  is worked around five times:
   - It centres the pages in all the room it has, whatever room it's asked to keep clear, so the
     room for the footer, the read-aloud bar and the camera is left out of its view instead.
   - Its page for two pages side by side (`fixed-double-index.html`) sets the box around each page
@@ -524,6 +524,13 @@ second `FetchedBooks`), until the user frees its room.
     was shown.
   - A link on either of two pages side by side comes as the address the page it points to is
     served at, which is turned back into the page (`pageServedAt`).
+  - It keeps a page alone where two show, as a cover on the right often is, on its own side of the
+    spine, an empty page beside it, though it shows a page the book puts in the centre alone in the
+    middle. So the book's reading order is handed to it with each page that's alone, as kendai pairs
+    them for the way the book turns as it opens, put in the centre (`centringAlone`), and it's shown
+    in the middle, as a comic's page alone is. The pairs stay as they were, as a page alone ends the
+    pair before it either way; a book turned the other way while it's open keeps those pages in the
+    centre until it opens again.
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
   ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
   names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,

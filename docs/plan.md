@@ -474,10 +474,9 @@ Tablets and e-ink come in slices, each released on its own:
   - A question's window, made still in e-ink, stays still if e-ink is turned off while it's open
     (`StillWindow`); moot while the switch is only in Settings.
 - **Fixed-layout EPUBs, the rest:** zooming in, by pinching, is Readium's and isn't kept with the
-  place; in e-ink a swipe slides the page across, though taps and the keys turn at once; a page a
-  book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
-  the book is; and a lone page shows on its own side of the spine, where a comic's is centred.
-  Polish, if real books need it.
+  place; in e-ink a swipe slides the page across, though taps and the keys turn at once; and a page
+  a book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
+  the book is. Polish, if real books need it.
 - **EPUB to MOBI, the rest:** what MOBI 6 can't show, or the format pages don't say how it
   would: colours, fonts, a picture's size, a drawing's (SVG) own markup, of which only an `image`
   inside is kept, and a table in another's cell, which runs on; the TBS trailing entries that
