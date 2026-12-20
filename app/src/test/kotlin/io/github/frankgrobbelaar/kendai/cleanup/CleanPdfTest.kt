@@ -431,6 +431,101 @@ class CleanPdfTest {
         assertArrayEquals(bytes, rawPicture(to, "Blank"))
     }
 
+    @Test
+    fun `Shrink keeps every pixel of a black and white picture, saved again as a fax if smaller`() =
+        runTest {
+            // 601 pixels drawn an inch wide, its rows not whole bytes, with lines a pixel wide and
+            // a patch of 25% halftone, which a picture made smaller loses or turns black.
+            val scan =
+                Plane(601, 600).apply {
+                    for (y in 0 until height) {
+                        for (x in 0 until width) {
+                            val dot = x in 100..199 && y in 100..199 && x % 4 < 2 && y % 4 < 2
+                            this[x, y] = if (dot || x == 301 || y == 451) 0 else WHITE
+                        }
+                    }
+                }
+            // In hex, as an old PDF might keep it, which a fax is far smaller than; and a fax
+            // already, which saving again makes no smaller.
+            val source = pdfOf("Hex" to { hexPicture(it, scan) }, "Fax" to { faxPicture(it, scan) })
+            val fax = rawPicture(source, "Fax")
+
+            PdfRearranger.rearrange(
+                source,
+                listOf(KeptPage(0)),
+                to,
+                folder.newFolder(),
+                shrink = true,
+            )
+
+            PDDocument.load(to).use { document ->
+                val resources = document.getPage(0).resources
+                val saved = resources.getXObject(COSName.getPDFName("Hex")) as PDImageXObject
+                assertEquals(COSName.CCITTFAX_DECODE, saved.cosObject.getItem(COSName.FILTER))
+                assertEquals(scan.width to scan.height, saved.width to saved.height)
+                val bits = saved.createInputStream().use { it.readBytes() }
+                val changed =
+                    (0 until scan.width * scan.height).count {
+                        isBlack(bits, scan.width, it) !=
+                            (scan[it % scan.width, it / scan.width] == 0)
+                    }
+                assertEquals(0, changed)
+            }
+            assertArrayEquals(fax, rawPicture(to, "Fax"))
+        }
+
+    /** Black and white [plane] as a picture in hex, as an old PDF might keep one. */
+    private fun hexPicture(document: PDDocument, plane: Plane): PDImageXObject =
+        PDImageXObject(
+            document,
+            (bitsOf(plane).toHexString() + ">").byteInputStream(),
+            COSName.ASCII_HEX_DECODE,
+            plane.width,
+            plane.height,
+            1,
+            PDDeviceGray.INSTANCE,
+        )
+
+    /** Black and white [plane] as a fax. */
+    private fun faxPicture(document: PDDocument, plane: Plane): PDImageXObject =
+        PDImageXObject(
+                document,
+                fax(plane).inputStream(),
+                COSName.CCITTFAX_DECODE,
+                plane.width,
+                plane.height,
+                1,
+                PDDeviceGray.INSTANCE,
+            )
+            .apply {
+                cosObject.setItem(COSName.DECODE_PARMS, faxParameters(plane.width, plane.height))
+            }
+
+    /**
+     * [plane]'s pixels as a black and white picture's bits, a row at a time in whole bytes, the
+     * first pixel in a byte's high bit and 0 for black, as grey has it.
+     */
+    private fun bitsOf(plane: Plane): ByteArray {
+        val rowBytes = (plane.width + 7) / 8
+        val bits = ByteArray(rowBytes * plane.height)
+        for (y in 0 until plane.height) {
+            for (x in 0 until plane.width) {
+                if (plane[x, y] != 0) {
+                    val at = y * rowBytes + x / 8
+                    bits[at] = (bits[at].toInt() or (0x80 ushr (x % 8))).toByte()
+                }
+            }
+        }
+        return bits
+    }
+
+    /** Whether pixel [at], counting row by row, is black in [bits] of a picture [width] wide. */
+    private fun isBlack(bits: ByteArray, width: Int, at: Int): Boolean {
+        val x = at % width
+        val byte = bits[at / width * ((width + 7) / 8) + x / 8].toInt()
+        return byte and (0x80 ushr (x % 8)) == 0
+    }
+
     /**
      * A letter-size PDF of one page, with a line of text and these grey [pictures], deflated, each
      * drawn an inch wide.

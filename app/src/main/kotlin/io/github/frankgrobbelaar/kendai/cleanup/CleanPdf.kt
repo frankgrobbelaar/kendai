@@ -163,11 +163,7 @@ internal fun jpegOf(picture: Picture, quality: Int): ByteArray {
     }
 }
 
-/**
- * [plane], black and white, as a picture of one bit a pixel compressed as faxes are, CCITT Group 4,
- * by PDFBox's own encoder, given the bits rather than the bitmap its CCITTFactory takes, which it
- * reads wrongly on Android.
- */
+/** [plane], black and white, as a picture of one bit a pixel compressed as faxes are ([fax]). */
 internal fun fax(plane: Plane): ByteArray {
     val rowBytes = (plane.width + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS
     val bits = ByteArray(rowBytes * plane.height)
@@ -180,9 +176,20 @@ internal fun fax(plane: Plane): ByteArray {
             }
         }
     }
+    return fax(bits, plane.width, plane.height)
+}
+
+/**
+ * A black and white picture [width] by [height] pixels, its [bits] a row at a time, each row in
+ * whole bytes, the first pixel in a byte's high bit and 1 for black, compressed as faxes are, CCITT
+ * Group 4, by PDFBox's own encoder, given the bits rather than the bitmap its CCITTFactory takes,
+ * which it reads wrongly on Android.
+ */
+internal fun fax(bits: ByteArray, width: Int, height: Int): ByteArray {
+    val length = (width + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS * height
     val fax = ByteArrayOutputStream()
     FilterFactory.INSTANCE.getFilter(COSName.CCITTFAX_DECODE)
-        .encode(ByteArrayInputStream(bits), fax, faxParameters(plane.width, plane.height), 0)
+        .encode(ByteArrayInputStream(bits, 0, length), fax, faxParameters(width, height), 0)
     return fax.toByteArray()
 }
 

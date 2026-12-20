@@ -380,6 +380,12 @@ Tablets and e-ink come in slices, each released on its own:
   - JPEG 2000 pictures can't be read for a page's resolution, so it's drawn at 300 dpi. Polish, if
     real scans need it.
 - **Clean up, from Shrink:**
+  - A black and white picture in a PDF whose pages are kept as they are keeps its resolution, saved
+    again as a fax only where that's smaller, as decided on 2026-12-20: lowering a 1-bit scan's
+    resolution needs a filter that keeps both thin lines and halftones, and none tried did both.
+    Taking one pixel in every few can lose a line a pixel wide; a pixel black if any it stands for
+    is turns a halftone black; and runs of black kept as lines, the rest diffused, turned a dark
+    halftone or dither black too.
   - Shrink measures a PDF's picture only where the pages' drawing places it: one also drawn bigger
     by a link's or a note's own look could come out under 300 dpi there. Polish, if it's seen.
   - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before

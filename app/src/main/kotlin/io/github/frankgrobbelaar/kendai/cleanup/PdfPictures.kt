@@ -25,11 +25,11 @@ import kotlinx.coroutines.ensureActive
 /**
  * A PDF's oversized pictures shrunk in place, for a PDF whose pages aren't drawn again, so its
  * text, links and outline stay. Only a picture with more pixels than [SHRUNK_DPI] gives it where
- * it's drawn largest is scaled down and saved again: as a fax if it was black and white, or as a
- * JPEG, grey if it is, at no more than its own quality. One that wouldn't come out smaller keeps
- * its bytes, as does one kendai can't read, or whose look saving it again could change: a mask, a
- * picture with a see-through part, colours other than grey or red, green and blue, or JPEG 2000 or
- * JBIG2.
+ * it's drawn largest is saved again: scaled down, as a JPEG, grey if it is, at no more than its own
+ * quality, or, if it's black and white, at its own size as a fax, keeping every pixel. One that
+ * wouldn't come out smaller keeps its bytes, as does one kendai can't read, or whose look saving it
+ * again could change: a mask, a picture with a see-through part, colours other than grey or red,
+ * green and blue, or JPEG 2000 or JBIG2.
  */
 internal object PdfPictures {
     /**
@@ -58,61 +58,94 @@ internal object PdfPictures {
         val stream = image.cosObject
         val isJpeg = PDStream(stream).filters == listOf(COSName.DCT_DECODE)
         if (!shrinkable(image, isJpeg)) return
-        val fit =
-            minOf(scale.toDouble(), sqrt(mostPixels / (image.width.toDouble() * image.height)))
-        val width = (image.width * fit).roundToInt().coerceAtLeast(1)
-        val height = (image.height * fit).roundToInt().coerceAtLeast(1)
-        // A JPEG is decoded by Android, at half its size or less where that still gives enough, and
-        // its quality kept.
-        val jpeg = if (isJpeg) stream.createRawInputStream().use { it.readBytes() } else null
-        val picture =
+        val saved =
             try {
-                when {
-                    jpeg != null ->
-                        decodedAtMost(jpeg, width * height, shorter = null)?.let(::pictureOf)
-                    isBlackAndWhite(image) && fitsWhole(image, mostPixels) ->
-                        blackAndWhite(image, width, height)
-                    else ->
-                        image.getImage(null, subsampling(image, width, height))?.let {
-                            pictureOf(scaledDown(it, width, height))
-                        }
-                }
+                if (isBlackAndWhite(image)) faxedAgain(image, mostPixels)
+                else shrunk(image, scale, mostPixels, isJpeg)
             } catch (_: Exception) {
                 // A picture that can't be decoded is left as it is.
                 null
             } ?: return
-        val saved = savedAgain(image, picture, jpeg?.let(Jpeg::qualityOf))
-        if (saved.bytes.size < stream.length) saved.into(stream, picture.width, picture.height)
+        if (saved.bytes.size < stream.length) saved.into(stream)
     }
 
     /**
-     * [picture], [image]'s scaled down, as it's saved again: a fax if it was black and white, or a
-     * JPEG at 75 or its [own] quality if that's lower, grey if it was grey or every pixel is. An
-     * ICC profile is kept, and with it the picture's components, so its colours stay as they were.
+     * [image] scaled down by [scale], or to [mostPixels] if that's fewer, and saved again, or null
+     * if it can't be decoded. A JPEG is decoded by Android, at half its size or less where that
+     * still gives enough, and its quality kept; any other by PDFBox, taking one pixel in every few.
+     */
+    private fun shrunk(
+        image: PDImageXObject,
+        scale: Float,
+        mostPixels: Int,
+        isJpeg: Boolean,
+    ): Saved? {
+        val fit =
+            minOf(scale.toDouble(), sqrt(mostPixels / (image.width.toDouble() * image.height)))
+        val width = (image.width * fit).roundToInt().coerceAtLeast(1)
+        val height = (image.height * fit).roundToInt().coerceAtLeast(1)
+        val jpeg =
+            if (isJpeg) image.cosObject.createRawInputStream().use { it.readBytes() } else null
+        val picture =
+            if (jpeg != null) {
+                decodedAtMost(jpeg, width * height, shorter = null)?.let(::pictureOf)
+            } else {
+                image.getImage(null, subsampling(image, width, height))?.let {
+                    pictureOf(scaledDown(it, width, height))
+                }
+            }
+        return picture?.let { savedAgain(image, it, jpeg?.let(Jpeg::qualityOf)) }
+    }
+
+    /**
+     * [picture], [image]'s scaled down, as it's saved again: a JPEG at 75 or its [own] quality if
+     * that's lower, grey if it was grey or every pixel is. An ICC profile is kept, and with it the
+     * picture's components, so its colours stay as they were.
      */
     private fun savedAgain(image: PDImageXObject, picture: Picture, own: Int?): Saved {
         val space = image.cosObject.getDictionaryObject(COSName.COLORSPACE)
         val profile = ((space as? COSArray)?.getObject(1) as? COSStream)?.getInt(COSName.N)
         val quality = minOf(SHRUNK_QUALITY, own ?: SHRUNK_QUALITY)
         val grey = if (profile != null) profile == 1 else picture.grey
-        return when {
-            isBlackAndWhite(image) ->
-                Saved(fax(picture.luminance()), COSName.CCITTFAX_DECODE, 1, COSName.DEVICEGRAY)
-            grey ->
-                Saved(
-                    Jpeg.grey(picture.luminance(), quality),
-                    COSName.DCT_DECODE,
-                    Byte.SIZE_BITS,
-                    COSName.DEVICEGRAY.takeIf { profile == null },
-                )
-            else ->
-                Saved(
-                    jpegOf(picture, quality),
-                    COSName.DCT_DECODE,
-                    Byte.SIZE_BITS,
-                    COSName.DEVICERGB.takeIf { profile == null },
-                )
+        val (bytes, colours) =
+            if (grey) Jpeg.grey(picture.luminance(), quality) to COSName.DEVICEGRAY
+            else jpegOf(picture, quality) to COSName.DEVICERGB
+        return Saved(
+            bytes,
+            COSName.DCT_DECODE,
+            Byte.SIZE_BITS,
+            colours.takeIf { profile == null },
+            picture.width,
+            picture.height,
+        )
+    }
+
+    /**
+     * Black and white [image] saved again as a fax, CCITT Group 4, at its own size, so every pixel
+     * is kept: made smaller, a line a pixel wide can go, or a halftone's or a dither's grey turn
+     * black. Its bits are read whole, as its filters leave them, with 0 for black, as grey has it;
+     * null if they'd take more memory than a picture of [mostPixels] decoded whole does, or are
+     * fewer than its rows need.
+     */
+    private fun faxedAgain(image: PDImageXObject, mostPixels: Int): Saved? {
+        if (!fitsWhole(image, mostPixels)) return null
+        val bits = image.createInputStream().use { it.readBytes() }
+        val rowBytes = (image.width + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS
+        if (bits.size < rowBytes * image.height) return null
+        // The encoder takes 1 for black, and nothing after a row's last pixel.
+        val lastPixels = BYTE_MASK shl (rowBytes * Byte.SIZE_BITS - image.width)
+        for (i in bits.indices) {
+            val black = bits[i].toInt() xor BYTE_MASK
+            bits[i] = (if (i % rowBytes == rowBytes - 1) black and lastPixels else black).toByte()
         }
+        return Saved(
+            fax(bits, image.width, image.height),
+            COSName.CCITTFAX_DECODE,
+            1,
+            COSName.DEVICEGRAY,
+            image.width,
+            image.height,
+        )
     }
 
     /**
@@ -163,33 +196,24 @@ internal object PdfPictures {
     private fun fitsWhole(image: PDImageXObject, mostPixels: Int): Boolean =
         image.width.toLong() * image.height <= mostPixels.toLong() * Int.SIZE_BYTES * Byte.SIZE_BITS
 
-    /**
-     * Black and white [image], read whole, scaled down to [width] by [height] as [shrunkFax] does:
-     * its lines kept, and its greys, a halftone's or a dither's, as grey as they were. Its bits are
-     * read as its filters leave them, with 0 for black, as grey has it; a picture whose Decode
-     * array turns them about isn't shrunk.
-     */
-    private fun blackAndWhite(image: PDImageXObject, width: Int, height: Int): Picture {
-        val bits = image.createInputStream().use { it.readBytes() }
-        return Picture(listOf(shrunkFax(bits, image.width, image.height, width, height)))
-    }
-
     /** How many of [image]'s pixels PDFBox reads one of, across and down, to give enough. */
     private fun subsampling(image: PDImageXObject, width: Int, height: Int): Int =
         minOf(image.width / width, image.height / height).coerceAtLeast(1)
 
     /**
      * A picture saved again: its [bytes], [filter], [bits] a component and [colours], or null to
-     * keep its own.
+     * keep its own, [width] by [height] pixels.
      */
     private class Saved(
         val bytes: ByteArray,
         val filter: COSName,
         val bits: Int,
         val colours: COSName?,
+        val width: Int,
+        val height: Int,
     ) {
-        /** Puts this in place of what [stream] had, [width] by [height] pixels. */
-        fun into(stream: COSStream, width: Int, height: Int) {
+        /** Puts this in place of what [stream] had. */
+        fun into(stream: COSStream) {
             stream.createRawOutputStream().use { it.write(bytes) }
             stream.setItem(COSName.FILTER, filter)
             val parameters =
@@ -268,6 +292,8 @@ internal object PdfPictures {
     }
 
     private const val POINTS = 72f
+
+    private const val BYTE_MASK = 0xFF
 
     /**
      * How many forms deep a picture is followed, as PDFBox's own drawing follows them: a form that

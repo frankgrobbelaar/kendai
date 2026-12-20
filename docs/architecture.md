@@ -3217,16 +3217,14 @@ asks for a language, and fixing details.
     only what places pictures, so text, whose fonts aren't there, isn't read: each picture's size
     where it's drawn largest says how many pixels 300 dpi gives it. One with more is scaled down to
     that, decoded by Android if it's a JPEG, at half its size or less where that still gives enough,
-    or by PDFBox, taking one pixel in every few; a black and white one is read whole, a bit a pixel,
-    unless its bits would take more memory than a picture decoded whole may (`shrunkFax`): a run of
-    black along a row or a column at least two of its new pixels long, a line, stays black wherever
-    it goes, so a line a pixel wide in a fax scanned finer isn't lost, and the rest keeps its tone,
-    each new pixel as dark as the share of black among those it stands for, made black or white by
-    Floyd and Steinberg's error diffusion, so a halftone's or a dither's grey stays grey; were each
-    pixel with any black in it black, a 25% halftone would come out solid black. Each is saved again in its place: a fax if it was black and white, or a JPEG at 75 or
-    its own quality if that's lower, grey only if it was grey or every pixel is, so a signature or
-    an icon keeps its colour, and with its ICC profile, if it has one, and as many components, so
-    its colours stay as they were. One that wouldn't come out smaller keeps its bytes, and so does
+    or by PDFBox, taking one pixel in every few, and saved again in its place as a JPEG at 75 or its
+    own quality if that's lower, grey only if it was grey or every pixel is, so a signature or an
+    icon keeps its colour, and with its ICC profile, if it has one, and as many components, so its
+    colours stay as they were. A black and white one keeps every pixel, as no way of scaling one
+    down that was tried kept both a line a pixel wide and a halftone's or a dither's grey: it's read
+    whole, a bit a pixel, unless its bits would take more memory than a picture decoded whole may,
+    and saved again at its own size as a fax, CCITT Group 4 (`faxedAgain`), which keeps each pixel
+    as it was. One that wouldn't come out smaller keeps its bytes, and so does
     any picture saving it again could change the look of: a mask, a picture with a see-through part,
     colours other than grey or red, green and blue (a JPEG's ICC profile can say those), or JPEG
     2000 or JBIG2, which neither can decode. A picture drawn only somewhere the drawing doesn't go,

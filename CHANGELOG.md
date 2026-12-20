@@ -84,9 +84,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   goes as it's kept, and a cover kept for details that couldn't be saved doesn't take up room.
 - A cover picked from your pictures while Also write into the files is off is written into the
   book as you picked it once you write its details, rather than not at all.
-- Shrink keeps the thin lines of a black and white scan it scales down in a PDF whose pages are
-  kept as they are: a line a pixel wide is no longer lost, and a halftone's or a dither's grey stays
-  grey.
+- Shrink keeps every pixel of a black and white picture in a PDF whose pages are kept as they are,
+  saving it again as a fax only where that's smaller, rather than scaling it down, which could lose
+  a line a pixel wide.
 - Folders on the phone are chosen in kendai, as a server's are, from the first run's Add another
   folder and Settings › Library folders, so Download can be added, and folders inside one left out.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
