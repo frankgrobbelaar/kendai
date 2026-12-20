@@ -22,25 +22,53 @@ internal class KeptFromOldShares(private val file: File?, private val io: Corout
     /** What's waiting, by server, read from [file] when it's first asked for. */
     private var waiting: Map<String, Set<String>>? = null
 
+    /** How many times each server's share has changed while kendai's run ([add]). */
+    private val changes = HashMap<String, Int>()
+
     /** The books waiting for a look at the new share of the server [serverId]. */
     suspend fun of(serverId: String): Set<String> = one.withLock { read()[serverId].orEmpty() }
 
-    /** The books waiting for a look at the [servers]' new shares, which wait until it's [done]. */
-    suspend fun waitingFor(servers: Set<String>): Map<String, Set<String>> = one.withLock {
-        read().filterKeys { it in servers }
+    /**
+     * The books waiting for a look at the [servers]' new shares, which wait until it's [done], as
+     * they are as the look begins.
+     */
+    suspend fun waitingFor(servers: Set<String>): Waiting = one.withLock {
+        Waiting(read().filterKeys { it in servers }, changes.filterKeys { it in servers })
     }
 
     /** Adds the books [kept] offline from each server's old share to those waiting. */
     suspend fun add(kept: Map<String, Set<String>>) = change { all ->
+        for (serverId in kept.keys) changes[serverId] = (changes[serverId] ?: 0) + 1
         kept.entries.fold(all) { now, (serverId, books) ->
             now + (serverId to now[serverId].orEmpty() + books)
         }
     }
 
-    /** Takes the books a look at their servers' new shares [settled] out of those waiting. */
-    suspend fun done(settled: Map<String, Set<String>>) = change { all ->
-        all.mapValues { (serverId, books) -> books - settled[serverId].orEmpty() }
+    /**
+     * The servers whose shares have changed again since the look that found the books [waiting]
+     * began: what it found of them may be of either share, so their books wait for the next.
+     */
+    suspend fun changedSince(waiting: Waiting): Set<String> = one.withLock {
+        waiting.books.keys.filterTo(HashSet()) { changes[it] != waiting.changes[it] }
     }
+
+    /**
+     * Takes the books a look at their servers' new shares [settled] out of those waiting, but a
+     * server's whose share has changed again since the look began, as [waiting] has it then: its
+     * books are added again, and wait for the next.
+     */
+    suspend fun done(settled: Map<String, Set<String>>, waiting: Waiting) = change { all ->
+        all.mapValues { (serverId, books) ->
+            if (changes[serverId] != waiting.changes[serverId]) books
+            else books - settled[serverId].orEmpty()
+        }
+    }
+
+    /**
+     * The [books] waiting for a look at each server's new share as it began, and how many times
+     * each share had [changes] by then.
+     */
+    data class Waiting(val books: Map<String, Set<String>>, val changes: Map<String, Int>)
 
     /**
      * Takes the books waiting for the server [serverId] out, as it's removed: those that waited.

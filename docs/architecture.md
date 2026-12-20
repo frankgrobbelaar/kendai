@@ -3605,7 +3605,8 @@ and kept out of backups, and SFTP host keys saved on first connect and checked a
   (`Library.changeShare`) for the first look that reaches the new share, as it may have them too,
   such as a share renamed on the NAS with the same files: they stay kept if it finds them, by their
   fingerprints, and what it doesn't find on any server leaves the device then. A look that can't
-  reach the server, or can't finish, leaves them waiting for the next. They wait in kendai's own
+  reach the server, or can't finish, leaves them waiting for the next, as does one during which the
+  share changed again, as what it found may be of either share. They wait in kendai's own
   files (`KeptFromOldShares`, `old-shares.json`), written down whole on each change, until the look
   that settles them is done, so they still wait should Android end kendai first, even in the middle
   of that look.

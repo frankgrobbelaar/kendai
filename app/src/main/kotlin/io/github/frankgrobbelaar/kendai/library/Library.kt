@@ -516,11 +516,13 @@ class Library(
     /**
      * Frees the room of the books [kept] offline from servers' old shares that the [look] at their
      * new ones didn't find again, on any server, and they wait no more. Those from a server it
-     * couldn't reach, or all of them if it couldn't finish, wait for the next look; as do those it
-     * couldn't free, which is logged.
+     * couldn't reach, or whose share changed again as it looked, or all of them if it couldn't
+     * finish, wait for the next look; as do those it couldn't free, which is logged.
      */
-    private suspend fun settle(kept: Map<String, Set<String>>, look: Look?) {
-        val reached = if (look == null) emptyMap() else kept.filterKeys { it !in look.outOfReach }
+    private suspend fun settle(kept: KeptFromOldShares.Waiting, look: Look?) {
+        if (look == null) return
+        val again = keptFromOldShares.changedSince(kept)
+        val reached = kept.books.filterKeys { it !in look.outOfReach && it !in again }
         if (reached.isEmpty()) return
         try {
             val found =
@@ -528,7 +530,7 @@ class Library(
                     .filter { serverIdOf(it.path) != null }
                     .mapTo(mutableSetOf()) { it.fingerprint }
             (reached.values.flatten().toSet() - found).forEach { freeOffline(it) }
-            keptFromOldShares.done(reached)
+            keptFromOldShares.done(reached, kept)
         } catch (expected: Exception) {
             // Kendai itself is closing: let it.
             currentCoroutineContext().ensureActive()

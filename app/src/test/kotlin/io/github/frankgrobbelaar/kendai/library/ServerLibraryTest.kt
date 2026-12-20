@@ -4,7 +4,9 @@ import androidx.room.Room
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.OpenPdfs
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -13,6 +15,7 @@ import java.io.IOException
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,11 +76,13 @@ class ServerLibraryTest {
     private fun TestScope.library(
         scope: CoroutineScope = backgroundScope,
         oldShares: File? = null,
+        files: FileSystem = nas,
         serverOf: suspend (String) -> Server? = { id -> server.takeIf { it.id == id } },
     ) =
         Library(
             dao = database.library(),
-            files = Locations(device = DeviceFileSystem(), serverOf = serverOf, connect = { nas }),
+            files =
+                Locations(device = DeviceFileSystem(), serverOf = serverOf, connect = { files }),
             covers = Covers(File(folder.root, ".covers")),
             scope = scope,
             storageRoot = folder.root.toPath().invariantSeparatorsPathString,
@@ -717,6 +722,42 @@ class ServerLibraryTest {
             assertEquals(listOf(books.getValue("Emma")), freed)
             assertEquals(setOf(books.getValue("Moby-Dick")), kept)
             assertEquals(emptySet<String>(), KeptFromOldShares(written, Dispatchers.IO).of("nas"))
+        }
+
+    @Test
+    fun `books kept offline wait for the newest share, should it change again during a look`() =
+        runTest {
+            book("/Books/Emma.epub", title = "Emma")
+            val arrived = CompletableDeferred<Unit>()
+            val answer = CompletableDeferred<Unit>()
+            // A look at the new share, held up as it lists a folder there.
+            val slow =
+                object : FileSystem by nas {
+                    override suspend fun list(path: String): List<Entry> {
+                        if (path == "/Shelf") {
+                            arrived.complete(Unit)
+                            answer.await()
+                        }
+                        return nas.list(path)
+                    }
+                }
+            val library = library(files = slow)
+            library.addFolders(listOf("server:nas/Books"))
+            library.lookSoon(setOf("nas")).await()
+            kept += library.shelved.first().single().book.fingerprint
+            library.changeShare("nas")
+            nas.folder("/Shelf")
+            library.addFolders(listOf("server:nas/Shelf"))
+            val look = library.lookSoon(setOf("nas"))
+            arrived.await()
+
+            // Changed again before the look's done: what it found may be of either share.
+            library.changeShare("nas")
+            answer.complete(Unit)
+            look.await()
+
+            assertEquals(emptyList<String>(), freed)
+            assertEquals(1, library.heldOn("nas").kept)
         }
 
     @Test
