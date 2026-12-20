@@ -8,6 +8,10 @@ import org.junit.Test
 class PdfLayoutTest {
     private fun text(page: Int, text: String, level: Int = 0) = PdfPart.Text(page, text, level)
 
+    /** The chapters' bodies without the marks where each page starts, which most tests leave be. */
+    private val PdfLayout.bodies: List<String>
+        get() = chapters.map { it.body.replace(PAGE_MARK, "") }
+
     /** The contents as lines of their titles and places, indented under the line they're in. */
     private fun outline(lines: List<ContentsLine>, depth: Int = 0): List<String> =
         lines.flatMap { line ->
@@ -46,7 +50,7 @@ class PdfLayoutTest {
             listOf("A Book", "Chapter One", "Chapter Two", "Chapter Three", "Chapter Four"),
             layout.chapters.map { it.title },
         )
-        val (front, one, two) = layout.chapters.map { it.body }
+        val (front, one, two) = layout.bodies
         assertEquals("<h1>A Book</h1>\n<p>Contents</p>\n", front)
         assertEquals(
             """
@@ -176,8 +180,8 @@ class PdfLayoutTest {
 
         assertEquals(2, layout.chapters.size)
         assertEquals("0 Words and more words. Words and more…", layout.chapters[0].title)
-        assertEquals(3, layout.chapters[0].body.split("<p>").size - 1)
-        assertTrue(layout.chapters[1].body.startsWith("<p>3 Words"))
+        assertEquals(3, layout.bodies[0].split("<p>").size - 1)
+        assertTrue(layout.bodies[1].startsWith("<p>3 Words"))
         assertEquals(emptyList<ContentsLine>(), layout.contents)
     }
 
@@ -197,7 +201,7 @@ class PdfLayoutTest {
             <table><tr><td>Fish &amp; chips</td><td>£3</td></tr><tr><td>Tea</td><td></td></tr></table>
             """
                 .trimIndent() + "\n",
-            layout.chapters.single().body,
+            layout.bodies.single(),
         )
     }
 
@@ -215,7 +219,41 @@ class PdfLayoutTest {
             <div class="image"><img src="images/figure-0002.jpg" alt="a &lt; b"/></div>
             """
                 .trimIndent() + "\n",
-            layout.chapters.single().body,
+            layout.bodies.single(),
+        )
+    }
+
+    @Test
+    fun `where each page starts is marked, as EPUB marks a printed book's pages`() {
+        val parts =
+            listOf(
+                text(0, "Chapter One", level = 1),
+                text(0, "It begins."),
+                text(1, "It carries on."),
+                PdfPart.Picture(2),
+                text(4, "Chapter Two", level = 1),
+            )
+
+        val layout = PdfLayout(parts, 5, emptyList(), "Fallback")
+
+        val mark = { page: Int ->
+            """<span id="page-$page" epub:type="pagebreak" role="doc-pagebreak" """ +
+                """aria-label="$page"></span>"""
+        }
+        assertEquals(
+            listOf(
+                    """
+                ${mark(1)}<h1>Chapter One</h1>
+                <p>It begins.</p>
+                ${mark(2)}<p>It carries on.</p>
+                ${mark(3)}<div class="image"><img src="images/page-0003.jpg" alt=""/></div>
+                """,
+                    """
+                ${mark(5)}<h1>Chapter Two</h1>
+                """,
+                )
+                .map { it.trimIndent() + "\n" },
+            layout.chapters.map { it.body },
         )
     }
 
@@ -232,7 +270,9 @@ class PdfLayoutTest {
             <div class="image"><img src="images/page-0006.jpg" alt=""/></div>
             """
                 .trimIndent() + "\n",
-            layout.chapters.single().body,
+            layout.bodies.single(),
         )
     }
 }
+
+private val PAGE_MARK = Regex("""<span id="page-\d+"[^>]*></span>""")

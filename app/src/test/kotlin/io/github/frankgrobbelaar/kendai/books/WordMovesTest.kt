@@ -27,12 +27,15 @@ class WordMovesTest {
         return (opening as Opening.Ready).book
     }
 
-    /** Words highlighted on [page] of a PDF of [pages], from its top. */
-    private fun highlighted(words: String, page: Int, pages: Int = 4): Locator {
+    /** Words highlighted on [page] of a PDF of [pages], as far [into] its text as they are. */
+    private fun highlighted(words: String, page: Int, pages: Int = 4, into: Double = 0.0): Locator {
         val place = PagePlace(page).toLocator(pages, MediaType.PDF)
         return place.copy(
             locations =
-                place.locations.copy(progression = 0.0, totalProgression = page.toDouble() / pages),
+                place.locations.copy(
+                    progression = into,
+                    totalProgression = (page + into) / pages,
+                ),
             text = Locator.Text(highlight = words),
         )
     }
@@ -69,6 +72,30 @@ class WordMovesTest {
         assertEquals(book.readingOrder.map { it.url() }, listOf(early.href, late.href))
         book.close()
     }
+
+    @Test
+    fun `words found more than once go to the find on their page, where the book marks its pages`() =
+        runTest {
+            val more = "Some years ago, never mind how long precisely. "
+            val book =
+                book(
+                    """<span role="doc-pagebreak" aria-label="1"></span><h1>Moby-Dick</h1>""" +
+                        """<span epub:type="pagebreak" aria-label="2"></span><p>For Ishmael.</p>""",
+                    """<span epub:type="pagebreak" title="3"></span>""" +
+                        "<p>Call me Ishmael. ${more.repeat(40)}</p>" +
+                        """<span role="doc-pagebreak" aria-label="4"></span>""" +
+                        "<p>${more.repeat(20)}Ishmael ${more.repeat(20)}</p>",
+                )
+            val moves = WordMoves.of(book)
+
+            // Half way through the PDF, which is far less than half way through its text.
+            val into = 8.0 / "Call me Ishmael. ${more.repeat(40)}".length
+            val moved = moves.highlight(highlighted("ishmael", page = 2, into = into))
+
+            assertEquals(book.readingOrder[1].url(), moved.href)
+            assertEquals("Call me ", moved.text.before)
+            book.close()
+        }
 
     @Test
     fun `words that aren't in the book stay on their page, with their letters`() = runTest {

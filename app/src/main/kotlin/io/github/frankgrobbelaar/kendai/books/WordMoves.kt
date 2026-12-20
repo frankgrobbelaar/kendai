@@ -1,7 +1,9 @@
 package io.github.frankgrobbelaar.kendai.books
 
 import io.github.frankgrobbelaar.kendai.places.PlaceMove
+import io.github.frankgrobbelaar.kendai.places.toPagePlace
 import java.util.Locale
+import java.util.TreeMap
 import kotlin.math.abs
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
@@ -12,9 +14,9 @@ import org.readium.r2.shared.util.mediatype.MediaType
 /**
  * Where a PDF's highlights go in the EPUB converted from it: to their words in its [chapters],
  * found as search finds them, whatever their case and accents, and where they're found more than
- * once, to the find nearest as far through the book as their page was. Words that aren't in it, as
- * a figure's labels aren't, stay on their page, which the EPUB doesn't show. A place stays as it
- * is, as the EPUB opens a page's place as far through the book as the page was.
+ * once, to the find nearest where they were ([wantedOf]). Words that aren't in it, as a figure's
+ * labels aren't, stay on their page, which the EPUB doesn't show. A place stays as it is, as the
+ * EPUB opens a page's place as far through the book as the page was.
  */
 class WordMoves
 internal constructor(private val chapters: List<WordsChapter>, private val locale: Locale) :
@@ -23,11 +25,24 @@ internal constructor(private val chapters: List<WordsChapter>, private val local
     private val starts = chapters.runningFold(0) { at, chapter -> at + chapter.text.text.length }
     private val length = starts.last().coerceAtLeast(1)
 
+    /**
+     * Where each page of the PDF starts in the book's text, by page, counting from 0, as the book
+     * marks its pages' breaks, as kendai marks them in a PDF it converts.
+     */
+    private val pageStarts =
+        TreeMap<Int, Int>().apply {
+            chapters.forEachIndexed { i, chapter ->
+                for ((number, at) in chapter.text.pages) {
+                    number.toIntOrNull()?.let { putIfAbsent(it - 1, starts[i] + at) }
+                }
+            }
+        }
+
     override fun place(locator: Locator): Locator = locator
 
     override fun highlight(locator: Locator): Locator {
         val words = locator.text.highlight?.takeIf { it.isNotBlank() } ?: return locator
-        val wanted = locator.locations.totalProgression ?: return locator
+        val wanted = wantedOf(locator) ?: return locator
         val (i, range) = nearest(words, wanted) ?: return locator
         val chapter = chapters[i]
         return Locator(
@@ -67,6 +82,23 @@ internal constructor(private val chapters: List<WordsChapter>, private val local
             }
         }
         return nearest
+    }
+
+    /**
+     * How far through the book's text [locator]'s words were, from 0 to 1: as far into their page's
+     * text as they were into the page's, its start and end where the book marks them, a page it
+     * doesn't mark sharing the text of those either side. A book without its pages marked has them
+     * as far through the book as their page was through the PDF.
+     */
+    private fun wantedOf(locator: Locator): Double? {
+        val page = locator.toPagePlace()?.page
+        if (page == null || pageStarts.isEmpty()) return locator.locations.totalProgression
+        val (from, start) = pageStarts.floorEntry(page) ?: pageStarts.firstEntry()
+        val next = pageStarts.higherEntry(from)
+        val to = next?.key ?: (from + 1)
+        val end = next?.value ?: length
+        val into = page - from + (locator.locations.progression ?: 0.0)
+        return (start + (end - start) * (into / (to - from)).coerceIn(0.0, 1.0)) / length
     }
 
     /** How far through the book's text the letter [at] of chapter [i]'s is, from 0 to 1. */

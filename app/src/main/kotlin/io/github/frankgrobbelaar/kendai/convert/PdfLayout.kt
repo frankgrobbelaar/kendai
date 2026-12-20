@@ -7,7 +7,8 @@ import io.github.frankgrobbelaar.kendai.books.OutlineEntry
  * outline says, or else at the biggest headings that come more than once, and a chapter too long to
  * page through quickly is split. The contents are the outline, or else those headings with the ones
  * under them. A line of the outline points at the part on its page that it names, as a heading
- * does, or else at the page's first. [title] names a chapter with nothing else to name it.
+ * does, or else at the page's first. [title] names a chapter with nothing else to name it. Where
+ * each page's parts start is marked as EPUB marks a printed book's pages ([pageMark]).
  */
 internal class PdfLayout(
     private val parts: List<PdfPart>,
@@ -120,6 +121,7 @@ internal class PdfLayout(
     private fun bodyOf(range: IntRange): String = buildString {
         for (i in range) {
             val id = if (i in pointedAt && i != range.first) " id=\"${anchorOf(i)}\"" else ""
+            if (i == 0 || parts[i - 1].page != parts[i].page) append(pageMark(parts[i].page))
             when (val part = parts[i]) {
                 is PdfPart.Picture ->
                     append(
@@ -195,6 +197,15 @@ internal class PdfLayout(
         /** The name of the picture of [page], counted from 0, in the book. */
         fun pictureName(page: Int): String =
             "images/page-${(page + 1).toString().padStart(PAGE_DIGITS, '0')}.jpg"
+
+        /**
+         * Where [page], counted from 0, starts, marked as EPUB 3 and ARIA mark a printed book's
+         * page breaks, with its number, counted from 1, so the book's highlights can be moved to
+         * their pages' words ([io.github.frankgrobbelaar.kendai.books.WordMoves]).
+         */
+        fun pageMark(page: Int): String =
+            """<span id="page-${page + 1}" epub:type="pagebreak" role="doc-pagebreak" """ +
+                """aria-label="${page + 1}"></span>"""
 
         /** The name of the figure that's the book's part [part], counted from 0. */
         fun figureName(part: Int): String =

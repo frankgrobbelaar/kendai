@@ -27,6 +27,11 @@ internal class ChapterText(
     val places: Map<String, Int> = emptyMap(),
     /** Where each of those elements starts in the [text]. */
     val placesInText: Map<String, Int> = emptyMap(),
+    /**
+     * Where the pages of the printed book or PDF it was made from start in the [text], by their
+     * numbers, as the chapter marks their breaks: EPUB's `pagebreak`s and ARIA's `doc-pagebreak`s.
+     */
+    val pages: List<Pair<String, Int>> = emptyList(),
 ) {
     /** The letters of the [raw] text, as [lettersOf] counts them. */
     private val letters by lazy { lettersIn(raw) }
@@ -82,6 +87,7 @@ private class TextReader(private val ids: Set<String>) : NodeVisitor {
     private val raw = StringBuilder()
     private val text = StringBuilder()
     private var rawAt = IntArray(ROOM)
+    private val pages = mutableListOf<Pair<String, Int>>()
 
     /** The letters of the raw text so far, as [ChapterText.lettersOf] counts them. */
     private var rawLetters = 0
@@ -99,6 +105,7 @@ private class TextReader(private val ids: Set<String>) : NodeVisitor {
             is Element -> {
                 place(node)
                 if (node.breaksLine()) space(at = raw.length)
+                node.pageNumber()?.let { pages += it to text.length }
             }
         }
     }
@@ -152,8 +159,18 @@ private class TextReader(private val ids: Set<String>) : NodeVisitor {
             rawAt.copyOf(length),
             places,
             placesInText,
+            pages.toList(),
         )
     }
+}
+
+/**
+ * The number of the page whose break this element marks, as it says it, or null if it doesn't mark
+ * one.
+ */
+private fun Element.pageNumber(): String? {
+    val marks = "pagebreak" in attr("epub:type").split(' ') || attr("role") == "doc-pagebreak"
+    return if (marks) attr("aria-label").ifEmpty { attr("title") }.ifEmpty { text() } else null
 }
 
 /**

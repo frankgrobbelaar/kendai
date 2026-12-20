@@ -233,7 +233,10 @@ second `FetchedBooks`), until the user frees its room.
     with one that points at one place at most, at the biggest headings that come more than once. A
     chapter longer than 100,000 characters is split, as FB2's are. The contents are the outline,
     each line pointing at the heading it names on its page, or else at the page's first paragraph;
-    without one, the headings.
+    without one, the headings. Where each page's paragraphs, tables and pictures start is marked as
+    EPUB 3 and ARIA mark a printed book's page breaks (`pagebreak`, `doc-pagebreak`), with the
+    page's number, which shows nothing; `ChapterText` reads the marks back, so the PDF's
+    highlights find their words on their page.
   - A page without text that shows something, as a drawing does, is a picture in the book, and the
     first page is the cover. The PDF's title and authors are the book's details, its authors those
     the library lists it under (`authorsIn`). A PDF without any text, as a scan is, stops at once,
@@ -2610,7 +2613,10 @@ have no highlights, no menu for them and no Highlights tab in their Sections she
     pages and scrolling and in spreads; the handles stay as big whatever the zoom.
   - **Converting** a PDF to EPUB carries its highlights over to their words in the EPUB's
     chapters (`WordMoves`), found as search finds them, whatever their case and accents; words
-    found more than once go to the find nearest as far through the book as their page was. Each is
+    found more than once go to the find nearest where they were: as far into the text of their
+    page as they were into the page's own, where the EPUB marks its pages, as kendai's does, a page
+    without a mark sharing the text of the pages marked either side, or else as far through the
+    book as their page was. Each is
     then kept by its chapter and the letters it takes there, as one made in the EPUB is. An EPUB
     saved on a server is read from its copy kept on the phone. Words the EPUB doesn't have, as a
     figure's labels, which are in its picture, stay on their page, which the EPUB doesn't show.
