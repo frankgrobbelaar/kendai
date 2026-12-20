@@ -205,6 +205,9 @@ class SpokenGuideLinesTest : SpokenGuideHarness() {
                     listOf("AA AB", "BB BA", "AB AA"),
                     listOf("A~B A~C", "B~C B~A", "C~A C~B"),
                     listOf("Mmm Hmm", "Mmm Mmm", "Hmm Mmm"),
+                    listOf("SS", "AA", "BB"),
+                    listOf("II", "III", "XX"),
+                    listOf("Mmmm...", "Zzzz...", "Mmmmmm."),
                 )
 
             for (lines in examples) {

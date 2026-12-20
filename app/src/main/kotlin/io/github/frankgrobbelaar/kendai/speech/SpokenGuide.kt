@@ -771,14 +771,15 @@ internal class SpokenGuide(
         /**
          * Whether [line] looks drawn: half of its words, its runs of letters and digits, or more
          * are strokes; or every one is, a capital drawn over and over counting as one, as banners
-         * drawn in other letters have them (HH, EEEEEEE), though a move can be one (AA), so only
-         * where there's nothing else on the line.
+         * drawn in other letters have them (HH, EEEEEEE), though a move, a rank or a numeral can be
+         * one (AA, SS, III), so only where there's nothing else on the line, and two at least, as a
+         * banner's line draws several.
          */
         private fun looksDrawn(line: String): Boolean {
             val words = line.split(' ', '\t').filter { word -> word.any(Char::isLetterOrDigit) }
             if (words.isEmpty()) return false
             return words.count(::isStroke) * 2 >= words.size ||
-                words.all { isStroke(it) || isStem(it) }
+                (words.size >= 2 && words.all { isStroke(it) || isStem(it) })
         }
 
         /** Whether [word] is a capital drawn over and over, as a banner's stem, as HH is. */
@@ -820,14 +821,16 @@ internal class SpokenGuide(
 
         /**
          * Whether [core] is one letter drawn over and over, as a banner draws it: an o, as ooooo
-         * is, or a bar in both cases, as MMmmmmMM is.
+         * is, or a bar in both cases with a capital at both ends, as MMmmmmMM is, which a word
+         * drawn out, as Mmmm and Zzzz are, isn't.
          */
         private fun isDrawnOver(core: String): Boolean {
             val first = core.firstOrNull() ?: return false
             if (first in "oO") return core.length >= REPEATS && core.all { it == first }
             return core.length >= BAR &&
                 core.all { it.equals(first, ignoreCase = true) } &&
-                core.any(Char::isUpperCase) &&
+                first.isUpperCase() &&
+                core.last().isUpperCase() &&
                 core.any(Char::isLowerCase)
         }
 

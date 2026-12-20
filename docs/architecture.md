@@ -2408,9 +2408,11 @@ author a book doesn't name, which the phone's media controls can then show as "n
   `88"Yb` has, two tildes, as `88~~~b.`, or ending in a capital after a small letter, as `dP`; so is
   a word going from letters to 8s and back, as `d88P` and `MM88MMM`, but not one with other digits,
   as a code, a time or a level has; and 8s over and over, even twice, an o, as `888` and `ooooo`, or
-  a bar of one letter in both cases, as `MMmmmmMM`. Banners drawn in other letters draw stems of a
-  capital over and over, as `HH` and `EEEEEEE`, which a move can be too (`AA`), so a line of those
-  looks drawn only if every word on it is a stroke or a stem. Fewer lines are read however they
+  a bar of one letter in both cases with a capital at both ends, as `MMmmmmMM`, but not a word drawn
+  out, as `Mmmm` and `Zzzz`. Banners drawn in other letters draw stems of a capital over and over,
+  as `HH` and `EEEEEEE`, which a move, a rank or a numeral can be too (`AA`, `SS`, `III`), so a line
+  of those looks drawn only if every word on it is a stroke or a stem, and it has two at least.
+  Fewer lines are read however they
   look, as is every number, code, move and letter in a line of words, as a code lost is worse than a
   banner read aloud, and so are the serifs some fonts draw over and under their letters, as
   Georgia11's `7MMF'` and `.JMML.`, which look like codes. The lines with words
