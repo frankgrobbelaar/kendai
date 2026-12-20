@@ -131,7 +131,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Save tries again; a book that changed on the server meanwhile, even as the new one was copied
   there, isn't replaced, and a book saved in place of one that's gone since is saved all the same.
   A book converted after it changed on its server, before kendai looked again, is converted as it
-  is now, and saved in its place.
+  is now, and saved in its place; one cleaned up or converted to UTF-8 after it changed on its
+  server stops, saying so, as what was chosen for it may not fit it any more.
 - Keeping books offline: Try again carries on each book from where it stopped, even when another
   book comes first, unless it's changed on its server since, when it starts again. Books kept
   offline from a server's old share still wait for a look at its new one if Android closes kendai

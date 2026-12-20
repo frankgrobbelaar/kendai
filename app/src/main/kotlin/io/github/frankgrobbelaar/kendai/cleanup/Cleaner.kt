@@ -6,6 +6,7 @@ import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.failureOf
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
@@ -158,7 +159,18 @@ internal constructor(
                 }
                 return List(pages.count) { Piece(it) }
             }
-            return cleanPages(source, pages, cleanup, to, scratch, mostPixels, recogniser, progress)
+            val kept = keptFor(source, to)
+            return cleanPages(
+                source,
+                pages,
+                cleanup,
+                to,
+                scratch,
+                mostPixels,
+                recogniser,
+                kept,
+                progress,
+            )
         } finally {
             withContext(NonCancellable) { pages.close() }
         }
@@ -166,14 +178,28 @@ internal constructor(
 
     private companion object {
         const val TAG = "BookCleaner"
+
+        /**
+         * Where what's made of [source] is kept beside [to], in the job's folder, for a paused job
+         * to carry on from: in a folder named by its fingerprint, so a book changed since, as a
+         * server's fetched again may be, isn't made of pages of both, and what was made of it
+         * before goes.
+         */
+        fun keptFor(source: File, to: File): File {
+            val made = File(to.parentFile, MADE)
+            val fingerprint = Fingerprint.of(source)
+            made.listFiles()?.filter { it.name != fingerprint }?.forEach { it.deleteRecursively() }
+            return File(made, fingerprint)
+        }
     }
 }
 
 /**
  * Cleans up [source], whose [pages] are open, as [cleanup] says, into [to], with scratch files in
  * [scratch], pictures shrunk in place decoded with no more than [mostPixels], and text read by what
- * [recogniser] opens, which is closed once it's done or stopped: the pages it made. Tells
- * [progress] how far it's got.
+ * [recogniser] opens, which is closed once it's done or stopped: the pages it made. The pages made
+ * and the text read are kept on the way, for a paused job to carry on from, in [kept], or else
+ * beside [to]. Tells [progress] how far it's got.
  */
 internal suspend fun cleanPages(
     source: File,
@@ -183,9 +209,10 @@ internal suspend fun cleanPages(
     scratch: File,
     mostPixels: Int = MOST_PIXELS,
     recogniser: (List<String>) -> TextRecogniser = NO_RECOGNISER,
+    kept: File? = null,
     progress: (CleanProgress) -> Unit,
 ): List<Piece> {
-    val work = Work(cleanup, pages.count, to, scratch, mostPixels, recogniser, progress)
+    val work = Work(cleanup, pages.count, to, scratch, kept, mostPixels, recogniser, progress)
     val made = work.use {
         when (pages) {
             is PdfPages -> work.pdf(source, pages)
@@ -220,13 +247,15 @@ private fun shrinksAlone(cleanup: Cleanup, count: Int, made: List<Piece>): Boole
 /**
  * Cleaning up one book of [count] pages as [cleanup] says, into [to], its text read, if it's to be,
  * by what [recogniser] opens the first time it's needed, until the last page is read or this is
- * closed.
+ * closed. What it makes on the way is kept in [kept], or else beside [to], for a paused job to
+ * carry on from.
  */
 private class Work(
     val cleanup: Cleanup,
     val count: Int,
     val to: File,
     val scratch: File,
+    kept: File?,
     val mostPixels: Int,
     val recogniser: (List<String>) -> TextRecogniser,
     val progress: (CleanProgress) -> Unit,
@@ -236,14 +265,14 @@ private class Work(
     private var reader: TextRecogniser? = null
 
     /**
-     * The text of the pictures read so far is kept here, in the job's folder, so a paused job
-     * doesn't read them again.
+     * The text of the pictures read so far is kept here, with what's made of the book in the job's
+     * folder, so a paused job doesn't read them again.
      */
-    private val texts = File(to.parentFile, TEXTS)
+    private val texts = File(kept ?: to.parentFile, TEXTS)
     private var reads = 0
 
     /** The pages made so far, kept as [texts] are, so a paused job doesn't make them again. */
-    private val pages = File(to.parentFile, PAGES)
+    private val pages = File(kept ?: to.parentFile, PAGES)
 
     /** Whether pages are looked at before they're kept: to straighten, crop, split or leave out. */
     private val looks = fixes.straighten || fixes.crop || fixes.split || fixes.dropBlank
@@ -692,6 +721,7 @@ private val NO_RECOGNISER: (List<String>) -> TextRecogniser = {
 private const val SCRATCH = "scratch"
 private const val TEXTS = "texts"
 private const val PAGES = "pages"
+private const val MADE = "made"
 
 /** The longest side of a page drawn only to be looked at, in pixels, here and on the screen. */
 internal const val LOOK_SIDE = 1600

@@ -5,6 +5,8 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import io.github.frankgrobbelaar.kendai.books.ComicArchive
 import io.github.frankgrobbelaar.kendai.books.ComicArchives
+import io.github.frankgrobbelaar.kendai.library.BookFormat
+import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
@@ -18,6 +20,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -89,6 +92,29 @@ class PausedCleanupTest {
             assertEquals(pictures(whole), pictures(to))
             // Whole, it lets what it kept go.
             assertFalse(File(job, "pages").exists())
+        }
+
+    @Test
+    fun `a book changed while its clean-up is paused is made again from its first page`() =
+        runTest {
+            val cleanup = Cleanup(Fixes(split = true), List(3) { PlannedPage(it) })
+            val source = File(folder.root, "scans.pdf").apply { writeText("Scans, as they were") }
+            val to = File(folder.newFolder(), "clean.pdf")
+            paused(2) { progress ->
+                BookCleaner(open = { _, _, _ -> scans() })
+                    .clean(source, BookFormat.Pdf, cleanup, to, progress)
+            }
+            source.writeText("Scans, as they are now")
+
+            val pages = scans()
+            BookCleaner(open = { _, _, _ -> pages }).clean(source, BookFormat.Pdf, cleanup, to) {}
+
+            // The first page, made of the book as it was before the pause, is made again.
+            assertTrue(0 in pages.drawn)
+            assertEquals(
+                listOf(Fingerprint.of(source)),
+                File(to.parentFile, "made").list()?.toList(),
+            )
         }
 
     @Test

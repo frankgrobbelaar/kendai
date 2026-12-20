@@ -577,8 +577,9 @@ class Jobs(
     }
 
     /**
-     * Cleans up a job's one book into a new book in [into], as [cleanup] says, from its first page:
-     * Ready to save once it's whole, or Stopped, saying why.
+     * Cleans up a job's one book into a new book in [into], as [cleanup] says, from its first page,
+     * or from where a paused one reached: Ready to save once it's whole, or Stopped, saying why, as
+     * when a server's book changed since its pages were chosen.
      */
     private suspend fun runCleanup(start: Job, into: BookFormat, cleanup: Cleanup): Job {
         val book = start.books.single()
@@ -586,22 +587,18 @@ class Jobs(
         val progress = ProgressClock(start, clock)
         val format = BookFormat.of(book.path) ?: into
         return try {
-            val (pages, fingerprint) =
-                onDevice(start, 0, progress) { file, fingerprint ->
-                    val pages =
-                        cleaner.clean(file, format, cleanup, made) { step ->
-                            progress.at(0, step.done, step.reading)?.let { now ->
-                                show(start.id) { it.copy(progress = now) }
-                            }
+            val pages =
+                onDevice(start, 0, progress, chosen = true) { file, _ ->
+                    cleaner.clean(file, format, cleanup, made) { step ->
+                        progress.at(0, step.done, step.reading)?.let { now ->
+                            show(start.id) { it.copy(progress = now) }
                         }
-                    pages to fingerprint
+                    }
                 }
             // On the disk before the journal says it's there, so a crash can't leave half a book.
             FileOutputStream(made, true).use { it.fd.sync() }
             start.copy(
                 status = Job.Status.Ready,
-                // The book as it was cleaned up, should it have changed since the library looked.
-                books = listOf(book.copy(fingerprint = fingerprint)),
                 made = mapOf(book.path to Made(made.path, made.length())),
                 cleanup = cleanup.copy(made = pages),
                 finishedAt = clock(),
@@ -735,7 +732,8 @@ class Jobs(
      * one, or a guide from the older encoding it was written in, as [clock] goes, telling
      * [converted] how far it's got: [job] with the book made, and known by the fingerprint of the
      * book it was made from, should that have changed since the library looked, so it's that book a
-     * save replaces; or with why it couldn't be.
+     * save replaces; or with why it couldn't be, as for a server's guide changed since its encoding
+     * was chosen.
      */
     private suspend fun convertOne(
         job: Job,
@@ -749,7 +747,7 @@ class Jobs(
         return try {
             val encoding = job.encoding
             val fingerprint =
-                onDevice(job, index, clock) { file, fingerprint ->
+                onDevice(job, index, clock, chosen = encoding != null) { file, fingerprint ->
                     val password = passwords.of(job, index, file, ::show)
                     if (encoding != null) converter.recode(file, encoding, made, converted)
                     else converter.convert(file, into, made, password, converted)
@@ -772,17 +770,20 @@ class Jobs(
     /**
      * Does [block] with the file of [job]'s book at [index] on the phone, and the fingerprint of
      * the book it holds, a server's book fetched first if it must be, through a partial file in the
-     * job's folder, the job saying how far that's got as [progress] goes.
+     * job's folder, the job saying how far that's got as [progress] goes; unless the job was
+     * [chosen] for the book as it was, and it's changed since ([ServerCopies.onDevice]).
      */
     private suspend fun <T> onDevice(
         job: Job,
         index: Int,
         progress: ProgressClock,
+        chosen: Boolean = false,
         block: suspend (file: File, fingerprint: String) -> T,
     ): T =
         copies.onDevice(
             job.books[index],
             File(filesOf(job.id), "${index + 1}$PARTIAL"),
+            chosen,
             fetching = { fraction ->
                 progress.fetching(index, fraction)?.let { now ->
                     show(job.id) { it.copy(progress = now) }

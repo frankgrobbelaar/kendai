@@ -325,12 +325,23 @@ object JobWords {
             ConvertFailure.Locked -> R.string.job_failed_locked
             ConvertFailure.Password -> R.string.job_failed_password
             ConvertFailure.NoText -> R.string.job_failed_no_text
+            ConvertFailure.NotSaved -> R.string.job_failed_not_saved
+            ConvertFailure.NotFetched -> R.string.job_failed_not_fetched
+            ConvertFailure.Changed -> R.string.job_failed_changed
+            ConvertFailure.Blank,
+            ConvertFailure.NotSmaller,
+            ConvertFailure.NoLanguage,
+            ConvertFailure.NoRecogniser -> cleanUpFailureWords(why)
+        }
+
+    /** What went wrong with a book that only cleaning it up can go wrong with, in a few words. */
+    private fun cleanUpFailureWords(why: ConvertFailure): Int =
+        when (why) {
             ConvertFailure.Blank -> R.string.job_failed_blank
             ConvertFailure.NotSmaller -> R.string.job_failed_not_smaller
             ConvertFailure.NoLanguage -> R.string.job_failed_no_language
             ConvertFailure.NoRecogniser -> R.string.job_failed_no_recogniser
-            ConvertFailure.NotSaved -> R.string.job_failed_not_saved
-            ConvertFailure.NotFetched -> R.string.job_failed_not_fetched
+            else -> error("Only cleaning up fails as $why")
         }
 
     private const val PERCENT = 100

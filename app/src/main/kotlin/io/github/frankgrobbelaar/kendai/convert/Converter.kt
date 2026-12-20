@@ -60,6 +60,12 @@ enum class ConvertFailure {
      * kendai have it.
      */
     NotFetched,
+
+    /**
+     * The book changed after its job was set up, so what was chosen for it, as Clean up's pages or
+     * Convert to UTF-8's encoding, may not fit it any more.
+     */
+    Changed,
 }
 
 /** A conversion that failed, saying [why]. */

@@ -8,6 +8,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.Fixes
 import io.github.frankgrobbelaar.kendai.cleanup.Piece
 import io.github.frankgrobbelaar.kendai.cleanup.PlannedPage
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
@@ -475,6 +476,44 @@ class ServerJobsTest {
             // Its places come from the book as it was converted.
             val now = Fingerprint.of(CountingSource("Kokoro.fb2".toByteArray()))
             assertEquals(now, shelved.single().first.fingerprint)
+        }
+
+    @Test
+    fun `a server's book changed since its clean-up was set up stops it, and the library looks`() =
+        runTest {
+            val jobs = jobs()
+            val scan = onNas("Scan.pdf").copy(fingerprint = "0123")
+            val guide = onNas("Walkthrough.txt").copy(fingerprint = "4567")
+
+            val cleaned =
+                jobs.cleanUp(scan, Cleanup(Fixes(), listOf(PlannedPage(0))), BookFormat.Pdf)
+            val converted = jobs.convertGuide(guide, TextEncoding.ShiftJis)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Stopped, jobs.job(cleaned).status)
+            assertEquals(mapOf(scan.path to ConvertFailure.Changed), jobs.job(cleaned).failures)
+            assertEquals(mapOf(guide.path to ConvertFailure.Changed), jobs.job(converted).failures)
+            assertEquals(listOf("nas", "nas"), changed)
+        }
+
+    @Test
+    fun `a server's book that changes while its clean-up is paused stops it as it resumes`() =
+        runTest {
+            lateinit var jobs: Jobs
+            var id = 0L
+            nasFiles = doingAt(MB.toLong()) { jobs.pause(id) }
+            jobs = jobs()
+            val nemo = onNas("Little Nemo.cbz", Random(1).nextBytes(3 * MB))
+            id = jobs.cleanUp(nemo, Cleanup(Fixes(), listOf(PlannedPage(0))), BookFormat.Cbz)
+            advanceUntilIdle()
+            assertEquals(Job.Status.Paused, jobs.job(id).status)
+            nas.put("/Books/Little Nemo.cbz", Random(2).nextBytes(3 * MB))
+
+            jobs.resume(id)
+            advanceUntilIdle()
+
+            assertEquals(Job.Status.Stopped, jobs.job(id).status)
+            assertEquals(mapOf(nemo.path to ConvertFailure.Changed), jobs.job(id).failures)
         }
 
     @Test

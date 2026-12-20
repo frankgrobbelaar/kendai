@@ -948,6 +948,7 @@
     <string name="job_failed_no_language">The language to recognise its text in isn\'t downloaded any more</string>
     <string name="job_failed_not_saved">It couldn\'t be saved in the book\'s place</string>
     <string name="job_failed_not_fetched">Couldn\'t get it from its server</string>
+    <string name="job_failed_changed">The file changed since the job was added</string>
     <string name="job_saved_as">Saved as %s</string>
     <plurals name="job_saved_books">
         <item quantity="one">Saved %d book</item>

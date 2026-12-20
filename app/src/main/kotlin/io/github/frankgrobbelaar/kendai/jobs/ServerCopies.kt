@@ -29,39 +29,54 @@ internal class ServerCopies(
      * how much of it has come. A pause or cancel stops a fetch at once, even on a link that's gone
      * bad, and it starts again from its start when the job carries on. The copy stays open
      * meanwhile, so the cache can't drop it. One that isn't the book the library knew is done as it
-     * is now, its own fingerprint handed on. A book that can't be fetched fails with a
-     * [ConvertException], saying why.
+     * is now, its own fingerprint handed on, unless the job was [chosen] for the book as it was, as
+     * Clean up's pages and Convert to UTF-8's encoding are: that fails, with
+     * [ConvertFailure.Changed]. A book that can't be fetched fails with a [ConvertException],
+     * saying why.
      */
     suspend fun <T> onDevice(
         book: JobBook,
         partial: File,
+        chosen: Boolean,
         fetching: (Float) -> Unit,
         block: suspend (file: File, fingerprint: String) -> T,
     ): T {
         val serverId = serverIdOf(book.path) ?: return block(File(book.path), book.fingerprint)
-        val copy =
-            try {
-                offline.kept(book.fingerprint, nameOf(book.path))
-                    ?: fetched.kept(book.fingerprint, nameOf(book.path))
-                    ?: fetched.download(
-                        book.path,
-                        partial,
-                        from = 0,
-                        fingerprint = book.fingerprint,
-                        size = book.size,
-                        modified = book.modified,
-                        progress = { done, size ->
-                            fetching(if (size == 0L) 1f else done.toFloat() / size)
-                        },
-                    )
-            } catch (e: FileSystemException) {
-                throw ConvertException(failureOf(e).asConvertFailure, e)
-            } catch (e: IOException) {
-                throw ConvertException(failureOf(e).asConvertFailure, e)
+        val copy = copyOf(book, partial, fetching)
+        if (copy.fingerprint != book.fingerprint) {
+            onChanged(serverId)
+            if (chosen) {
+                copy.close()
+                throw ConvertException(ConvertFailure.Changed)
             }
-        if (copy.fingerprint != book.fingerprint) onChanged(serverId)
+        }
         return copy.use { block(it.file, it.fingerprint) }
     }
+
+    /**
+     * The copy on the phone of [book], a server's: the one kept offline, or fetched to be read, or
+     * else one fetched now through [partial], telling [fetching] how much of it has come.
+     */
+    private suspend fun copyOf(book: JobBook, partial: File, fetching: (Float) -> Unit) =
+        try {
+            offline.kept(book.fingerprint, nameOf(book.path))
+                ?: fetched.kept(book.fingerprint, nameOf(book.path))
+                ?: fetched.download(
+                    book.path,
+                    partial,
+                    from = 0,
+                    fingerprint = book.fingerprint,
+                    size = book.size,
+                    modified = book.modified,
+                    progress = { done, size ->
+                        fetching(if (size == 0L) 1f else done.toFloat() / size)
+                    },
+                )
+        } catch (e: FileSystemException) {
+            throw ConvertException(failureOf(e).asConvertFailure, e)
+        } catch (e: IOException) {
+            throw ConvertException(failureOf(e).asConvertFailure, e)
+        }
 
     /**
      * Keeps [made], [book] converted or cleaned up and just saved on a server [at] a location
