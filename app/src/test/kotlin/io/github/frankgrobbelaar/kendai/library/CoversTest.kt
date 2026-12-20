@@ -25,12 +25,14 @@ import org.robolectric.annotation.GraphicsMode
 class CoversTest {
     @get:Rule val folder = TemporaryFolder()
 
-    private fun png(width: Int, height: Int): ByteArray =
-        ByteArrayOutputStream()
-            .also {
-                ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", it)
-            }
-            .toByteArray()
+    private fun png(width: Int, height: Int): ByteArray = picture(width, height, "png")
+
+    /** A picture [width] by [height] in [format], in colours that don't pack away to nothing. */
+    private fun picture(width: Int, height: Int, format: String): ByteArray {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until height) for (x in 0 until width) image.setRGB(x, y, x * y * 7919)
+        return ByteArrayOutputStream().also { ImageIO.write(image, format, it) }.toByteArray()
+    }
 
     @Test
     fun `keeps a picture as a small cover, named by the book's fingerprint`() {
@@ -55,12 +57,17 @@ class CoversTest {
     @Test
     fun `a picture picked that's cut short isn't taken for one to write into a book`() {
         val covers = Covers(File(folder.root, "covers"))
-        covers.keepPicked("moby-1", png(600, 900))
-        assertTrue(covers.hasWholePicked("moby-1"))
+        for (format in listOf("png", "jpg")) {
+            val whole = picture(600, 900, format)
+            covers.keepPicked("moby-1", whole)
+            assertTrue(format, covers.hasWholePicked("moby-1"))
 
-        covers.pickedOf("moby-1").writeBytes(png(600, 900).copyOf(20))
+            // Cut short past its header, so what it is and its size are read, but not all of it.
+            val cut = covers.pickedOf("moby-1").apply { writeBytes(whole.copyOf(whole.size / 2)) }
+            check(BitmapFactory.decodeFile(cut.path) != null) { "Android's older decoder fills in" }
 
-        assertFalse(covers.hasWholePicked("moby-1"))
+            assertFalse(format, covers.hasWholePicked("moby-1"))
+        }
         assertFalse(covers.hasWholePicked("emma-1"))
     }
 

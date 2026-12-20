@@ -2,11 +2,13 @@ package io.github.frankgrobbelaar.kendai.library
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 
 /**
  * Where covers are kept, each a small JPEG: a book's own, named by its fingerprint, and those the
@@ -44,15 +46,24 @@ class Covers(private val folder: File) {
     }
 
     /**
-     * Whether the picture the cover called [name] was picked as is kept ([keepPicked]), and
-     * decodes, so it can be written into a book: one cut short isn't.
+     * Whether the picture the cover called [name] was picked as is kept ([keepPicked]), and decodes
+     * whole, so it can be written into a book: one cut short isn't. Decoded by [ImageDecoder],
+     * which fails on a picture cut short, where [BitmapFactory] fills in the rest.
      */
     fun hasWholePicked(name: String): Boolean {
         val file = pickedOf(name)
-        val options = BitmapFactory.Options().apply { inSampleSize = CHECK_SAMPLE }
-        val decoded = if (file.isFile) BitmapFactory.decodeFile(file.path, options) else null
-        decoded?.recycle()
-        return decoded != null
+        if (!file.isFile) return false
+        return try {
+            val source = ImageDecoder.createSource(ByteBuffer.wrap(file.readBytes()))
+            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                    decoder.setTargetSampleSize(CHECK_SAMPLE)
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+                .recycle()
+            true
+        } catch (_: IOException) {
+            false
+        }
     }
 
     /**

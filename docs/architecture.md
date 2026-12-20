@@ -1313,7 +1313,9 @@ second `FetchedBooks`), until the user frees its room.
   picked too, as long as Clean up writes one (`fittedCover`, `Covers.pickedOf`), so a cover picked
   while not writing into the files is written as picked once they're written, not as small as
   kendai shows it (`EditedBook.picked`, `Edits.pickedCovers`); it goes with its cover. It's synced
-  before it takes its name, and one that doesn't decode isn't written; what's written aside of one
+  before it takes its name, and one that doesn't decode whole isn't written
+  (`Covers.hasWholePicked`, by `ImageDecoder`, which fails on a picture cut short, where
+  `BitmapFactory` fills in the rest); what's written aside of one
   that can't be kept goes, and any left half-written goes as covers are forgotten
   (`Covers.forget`), as does a cover kept for edits that couldn't be saved
   (`Edits.forgetUnnamed`). A cover from a page is written only as it's picked, as the edit keeps
