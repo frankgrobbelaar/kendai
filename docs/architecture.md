@@ -3289,25 +3289,32 @@ UTF-8.
   840 dp wide, as a Pixel 8 is at 911 dp. It's 320 dp wide, as high as the reader, with the page and
   its bars past it (`ReaderSheets`, `SidePanel`), and keeps clear of where Android's bars are even
   while the reader has put them away, so it stays still as they come and go (`panelInsets`). It
-  stays open as the reader goes places from it, the bars staying as they were, until its button,
-  now "Hide contents" or "Hide search", or Back hides it. TalkBack names it, and a keyboard comes
-  into it, at the contents' tabs, which take a keyboard's focus but not a touch's, or at the
-  search's field. The page-turn buttons and volume keys turn pages with it open, and the arrows
-  too, unless it has the keyboard's focus, as the search's field or the sections' filter has once
-  typed in (`panelHasKeys`); a search over the page, in a narrower window, has all the keys. The
-  appearance and the voices still open over the page, and in a narrower window everything opens
-  over the page as before, putting itself and the bars away as the reader goes places.
+  stays open as the reader goes places from it, the bars staying as they were, until its button, now
+  "Hide contents" or "Hide search", or Back hides it. Back's gesture takes it as it goes, as it does
+  Material's navigation drawer: it shrinks toward its side, by as much as 24 dp across and 48 dp
+  down, or stretches 12 dp across when the gesture comes from its own edge, and closes as the
+  gesture ends, or grows back if it's given up; in e-ink it stays still till then
+  (`rememberPanelBack`, `goingBack`). TalkBack names it, and a keyboard comes into it, at the
+  contents' tabs, which take a keyboard's focus but not a touch's, or at the search's field. The
+  page-turn buttons and volume keys turn pages with it open, and the arrows too, unless it has the
+  keyboard's focus, as the search's field or the sections' filter has once typed in
+  (`panelHasKeys`); a search over the page, in a narrower window, has all the keys. The appearance
+  and the voices still open over the page, and in a narrower window everything opens over the page
+  as before, putting itself and the bars away as the reader goes places.
 - **The panel keeps the place.** Opening or closing it narrows or widens the page, which is laid out
-  again. A reflowed book's page is readied for that first, as for the read-aloud bar: the page
-  makes room for the panel, or takes it back, only after `PlaceKeeper.resize`, so where Readium
-  passes through on the way isn't taken for the reader moving, and they're taken back to their
-  place (`rememberPanelRoom`). The two pages, the compact read-aloud bar and Readium's columns go by
-  the room left beside the panel, not by the window, so opening it can show one page where there
-  were two, or one column for two, and the place is kept through that too. Readium says a spread of
-  a fixed-layout book is at its first page, so the book keeps to the page the reader was on while
-  it's still shown, going one page to two and back without moving them to the other, and says
-  nothing while it lays the pages out again (`FixedPlace`). PDFs and comics keep it the same way
-  (`TurningPagesState.placeAmong`).
+  again. A reflowed book's page is readied for that first, as for the read-aloud bar: the page makes
+  room for the panel, or takes it back, only after `PlaceKeeper.resize`, so where Readium passes
+  through on the way isn't taken for the reader moving, and they're taken back to their place
+  (`rememberPanelRoom`). The two pages, the compact read-aloud bar and Readium's columns go by the
+  room left beside the panel, not by the window, so opening it can show one page where there were
+  two, or one column for two, and the place is kept through that too. Readium says a spread of a
+  fixed-layout book is at its first page, so the book keeps to the page the reader was on while it's
+  still shown, going one page to two and back without moving them to the other, and says nothing
+  while it lays the pages out again (`FixedPlace`). Readium drops a turn asked for while it takes
+  the pages back to the reader's page, as its moves only try for the lock that its going to a page
+  holds, so a turn asked for then waits till they're laid out (`TurnsOnceLaidOut`). PDFs and comics
+  keep the place the same way, turned (`TurningPagesState.placeAmong`) or scrolled in rows of two
+  (`ScrollingPagesState.place`).
 - **E-ink mode** is a theme of its own, black on white with no shadows, greys or colour
   (`WashiEink`), where nothing ripples; screens ask `Washi.eink`, and the readers' bars and screens
   come and go at once. Material's own motion, as a sheet rising, a menu opening or a switch sliding,

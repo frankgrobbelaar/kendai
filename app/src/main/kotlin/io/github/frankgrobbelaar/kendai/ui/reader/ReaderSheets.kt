@@ -1,6 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,6 +29,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +46,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.ui.kit.windowAtLeast
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * What's open over a reader's page, one of its sheets [S], or [none]. In a window wide enough, as a
@@ -154,7 +162,7 @@ internal fun panelInsets(): WindowInsets =
 /**
  * The panel beside the page, as on the Tablet guide board: as high as the reader, in the sheets'
  * colour, keeping clear of Android's bars and the camera at its side, which TalkBack calls its
- * [paneTitle]. Back closes it, with [onClose].
+ * [paneTitle]. Back closes it, with [onClose], the panel following Back's gesture as it goes.
  */
 @Composable
 internal fun SidePanel(
@@ -163,10 +171,11 @@ internal fun SidePanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onClose)
+    val back = rememberPanelBack(onClose)
     Column(
         modifier =
             modifier
+                .goingBack(back)
                 .sidePanel()
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .semantics { this.paneTitle = paneTitle }
@@ -193,6 +202,82 @@ internal fun Modifier.sidePanel(): Modifier {
         }
         .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
 }
+
+/**
+ * How far Android's back gesture has taken a panel beside the page, [rightToLeft] or not, as
+ * [rememberPanelBack] follows it.
+ */
+@Stable
+internal class PanelBack(val rightToLeft: Boolean) {
+    /** How far the gesture has gone, from 0 to 1, eased as Material eases it. */
+    val going = Animatable(0f)
+
+    /** Whether the gesture comes from the screen's edge the panel is at, which stretches it. */
+    var fromPanelEdge by mutableStateOf(false)
+        private set
+
+    /** Follows the gesture as it's at [event]. */
+    suspend fun follow(event: BackEventCompat) {
+        fromPanelEdge = (event.swipeEdge == BackEventCompat.EDGE_LEFT) != rightToLeft
+        going.snapTo(BACK_EASING.transform(event.progress))
+    }
+}
+
+/**
+ * Back, which closes a panel beside the page, or a page over it, with [onClose]. As Android's back
+ * gesture goes, a panel that follows it ([goingBack]) shrinks toward its side, as Material's
+ * navigation drawer does, closing as the gesture ends, or growing back if it's given up. In e-ink,
+ * where motion smears, it stays as it is till then.
+ */
+@Composable
+internal fun rememberPanelBack(onClose: () -> Unit): PanelBack {
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val back = remember(rightToLeft) { PanelBack(rightToLeft) }
+    val still = Washi.eink
+    val settle = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val scope = rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    PredictiveBackHandler { gesture ->
+        try {
+            gesture.collect { event -> if (!still) back.follow(event) }
+            close()
+            back.going.snapTo(0f)
+        } catch (givenUp: CancellationException) {
+            scope.launch { back.going.animateTo(0f, settle) }
+            throw givenUp
+        }
+    }
+    return back
+}
+
+/**
+ * A panel as Android's back gesture takes it, by [back]: shrunk toward its side as far as the
+ * gesture has gone, and narrower, or a little wider when the gesture comes from the panel's own
+ * edge, by as much as Material's navigation drawer is.
+ */
+internal fun Modifier.goingBack(back: PanelBack): Modifier = graphicsLayer {
+    val going = back.going.value
+    if (going > 0f && size.minDimension > 0f) {
+        val across = if (back.fromPanelEdge) STRETCH_ACROSS.toPx() else -SHRINK_ACROSS.toPx()
+        scaleX = 1f + across * going / size.width
+        scaleY = 1f - SHRINK_DOWN.toPx() * going / size.height
+        transformOrigin = if (back.rightToLeft) RIGHT_MIDDLE else LEFT_MIDDLE
+    }
+}
+
+/** How much narrower and shorter a panel gets as Back's gesture goes, as Material's drawer does. */
+private val SHRINK_ACROSS = 24.dp
+private val SHRINK_DOWN = 48.dp
+
+/** How much wider a panel gets as Back's gesture comes from its own edge, as Material's drawer. */
+private val STRETCH_ACROSS = 12.dp
+
+/** The middle of a panel's left side, and of its right, which it shrinks toward. */
+private val LEFT_MIDDLE = TransformOrigin(0f, 0.5f)
+private val RIGHT_MIDDLE = TransformOrigin(1f, 0.5f)
+
+/** How Material eases the way Back's gesture goes. */
+private val BACK_EASING = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 /** A window this wide, as a tablet's on its side, has room for a panel beside the page. */
 private val PANEL_FROM = 840.dp

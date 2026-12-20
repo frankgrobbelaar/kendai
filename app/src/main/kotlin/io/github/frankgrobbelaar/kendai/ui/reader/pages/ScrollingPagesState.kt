@@ -58,14 +58,28 @@ internal class ScrollingPagesState(
     /** Where to go once the pages are laid out; after that, the place is the list's. */
     private var pending: PagePlace? = start
 
+    /**
+     * The page being read as the pages were laid out anew, while the row it's in is where the
+     * screen is: a page shown alone that came to be shown with the one beside it is still the
+     * reader's, though a row of two says it's at its first.
+     */
+    private var reading: Int? = null
+
     /** Where the screen is in the book. */
-    fun place(): PagePlace? =
-        pending
-            ?: column?.placeAt(
+    fun place(): PagePlace? = pending ?: column?.let(::placeIn)
+
+    /** Where the screen is in the book, as [column] lays its pages out. */
+    private fun placeIn(column: PageColumn): PagePlace {
+        val at =
+            column.placeAt(
                 Scroll(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset),
                 zoom,
                 panX,
             )
+        val row = column.spreads.pagesOf(column.spreads.indexOf(at.page))
+        reading = reading?.takeIf { it in row }
+        return reading?.let { at.copy(page = it) } ?: at
+    }
 
     /**
      * The pages being read, one or two side by side: those across the middle of the screen, or the
@@ -96,6 +110,7 @@ internal class ScrollingPagesState(
         val place = Snapshot.withoutReadObservation { place() } ?: return
         column = next
         pending = null
+        reading = place.page
         show(place, next)
     }
 

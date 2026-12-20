@@ -1,6 +1,5 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,8 +81,8 @@ import kotlin.math.roundToInt
  * the way back, [closeLabel]; how many were found and how far through the book the search has got,
  * with Cancel, and, once it's done, how much it [searched], if that's to be said; and each find
  * shown by [item], in its chapter amid the words around it unless it says otherwise, scrolled as
- * [finds] says. A find goes there; Back returns to the page. A search of a [guide] says so, as
- * TalkBack reads it, rather than "the book".
+ * [finds] says. A find goes there; Back returns to the page, beside which the panel follows Back's
+ * gesture as it goes. A search of a [guide] says so, as TalkBack reads it, rather than "the book".
  */
 @Composable
 internal fun <P> SearchPage(
@@ -102,12 +101,12 @@ internal fun <P> SearchPage(
         FoundItem(found, onGo = go)
     },
 ) {
-    BackHandler(onBack = onClose)
+    val back = rememberPanelBack(onClose)
     val title = stringResource(R.string.reader_search)
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .then(if (beside) Modifier.sidePanel() else Modifier.fillMaxSize())
+            .then(if (beside) Modifier.goingBack(back).sidePanel() else Modifier.fillMaxSize())
             .background(if (beside) colors.surfaceContainer else colors.background)
             // Touches stop here, short of the page under it, which a screen reader doesn't reach
             // either: a pane covers what's under it.

@@ -1,10 +1,25 @@
+@file:OptIn(ExperimentalReadiumApi::class, ExperimentalCoroutinesApi::class)
+
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.readium.navigator.common.Overflow
+import org.readium.navigator.common.OverflowController
+import org.readium.navigator.common.Selection
+import org.readium.navigator.common.SelectionController
+import org.readium.navigator.common.SelectionLocation
+import org.readium.r2.navigator.preferences.Axis
+import org.readium.r2.navigator.preferences.ReadingProgression
+import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
@@ -48,5 +63,60 @@ class FixedPlaceTest {
         assertEquals(page(6), place.moveTo(page(6), two = true))
         assertEquals(page(7), place.moveTo(page(7), two = false))
         assertEquals(page(6), place.moveTo(page(6), two = false))
+    }
+
+    @Test
+    fun `a turn asked for while the pages are laid out anew waits for them, and then turns them`() =
+        runTest {
+            val turned = mutableListOf<String>()
+            val shown = TurnedPages(turned)
+            val pages = TurnsOnceLaidOut(shown, shown, place)
+            place.layingOut = true
+
+            val forward = launch { pages.moveForward() }
+            val backward = launch { pages.moveBackward() }
+            runCurrent()
+            assertEquals(emptyList<String>(), turned)
+
+            place.layingOut = false
+            Snapshot.sendApplyNotifications()
+            forward.join()
+            backward.join()
+            assertEquals(listOf("forward", "backward"), turned)
+        }
+
+    @Test
+    fun `a turn asked for once the pages are laid out turns them at once`() = runTest {
+        val turned = mutableListOf<String>()
+        val shown = TurnedPages(turned)
+
+        TurnsOnceLaidOut(shown, shown, place).moveForward()
+
+        assertEquals(listOf("forward"), turned)
+    }
+
+    /** Pages as Readium shows them, which keep each turn they're asked for in [turned]. */
+    private class TurnedPages(private val turned: MutableList<String>) :
+        OverflowController, SelectionController<SelectionLocation> {
+        override val overflow =
+            object : Overflow {
+                override val readingProgression = ReadingProgression.LTR
+                override val scroll = false
+                override val axis = Axis.HORIZONTAL
+            }
+        override val canMoveForward = true
+        override val canMoveBackward = true
+
+        override suspend fun moveForward() {
+            turned += "forward"
+        }
+
+        override suspend fun moveBackward() {
+            turned += "backward"
+        }
+
+        override suspend fun currentSelection(): Selection<SelectionLocation>? = null
+
+        override fun clearSelection() = Unit
     }
 }

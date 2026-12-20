@@ -1,7 +1,10 @@
 package io.github.frankgrobbelaar.kendai.ui.reader.pages
 
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -10,6 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import io.github.frankgrobbelaar.kendai.books.OutlineEntry
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import kotlinx.collections.immutable.persistentListOf
@@ -80,6 +86,56 @@ class PagesSidePanelTest : PagesScreenHarness() {
     }
 
     @Test
+    fun `Back's gesture shrinks the contents beside the pages toward their side, and they close as it ends`() {
+        openOutline()
+        val open = panel()
+
+        compose.runOnIdle {
+            back.dispatchOnBackStarted(gesture(progress = 0f))
+            back.dispatchOnBackProgressed(gesture(progress = 1f))
+        }
+        val going = panel()
+
+        assertEquals(open.left.value, going.left.value, EDGE)
+        assertTrue("${open.width} wide went to ${going.width}", going.width < open.width)
+        assertTrue("${open.height} high went to ${going.height}", going.height < open.height)
+        compose.runOnIdle { back.onBackPressed() }
+        compose.onNodeWithText("2. Soil").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the contents beside the pages grow back as Back's gesture is given up, and stay open`() {
+        openOutline()
+        val open = panel()
+
+        compose.runOnIdle {
+            back.dispatchOnBackStarted(gesture(progress = 0f))
+            back.dispatchOnBackProgressed(gesture(progress = 0.5f))
+            back.dispatchOnBackCancelled()
+        }
+
+        val again = panel()
+        assertEquals(open.width.value, again.width.value, EDGE)
+        assertEquals(open.height.value, again.height.value, EDGE)
+        compose.onNodeWithText("2. Soil").assertIsDisplayed()
+    }
+
+    /** Where the panel beside the pages is, as TalkBack finds it by its name. */
+    private fun panel(): DpRect =
+        compose
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Contents"))
+            .getBoundsInRoot()
+
+    /** Back's gesture [progress] of the way, from the screen's right edge, away from the panel. */
+    private fun gesture(progress: Float) =
+        BackEventCompat(
+            touchX = 1200f,
+            touchY = 400f,
+            progress = progress,
+            swipeEdge = BackEventCompat.EDGE_RIGHT,
+        )
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun `on a phone, the contents close as the reader goes to a page`() {
         openOutline()
@@ -94,5 +150,8 @@ class PagesSidePanelTest : PagesScreenHarness() {
     private companion object {
         /** A page's width to its height. */
         const val ASPECT = 0.7f
+
+        /** How far an edge can be out, in dp, as the panel's drawn in whole pixels. */
+        const val EDGE = 0.5f
     }
 }

@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- On a tablet, the contents or the search beside the page shrink toward their side as you swipe
+  back, and close as you let go, or grow back if you don't.
+- A PDF scrolled two pages to a row stays on the page you were on as the panel beside it opens or
+  closes, rather than moving to the other page of its row.
+- A page turned in a fixed-layout book while it's laid out again, as the panel beside it opens or
+  closes, turns once it's ready, rather than being lost.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
   sliding it across; a page zoomed in still pans.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,

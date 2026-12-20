@@ -50,6 +50,7 @@ import org.readium.navigator.web.fixedlayout.FixedWebDecorationLocation
 import org.readium.navigator.web.fixedlayout.FixedWebGoLocation
 import org.readium.navigator.web.fixedlayout.FixedWebRendition
 import org.readium.navigator.web.fixedlayout.FixedWebRenditionController
+import org.readium.navigator.web.fixedlayout.FixedWebSelectionLocation
 import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
@@ -80,7 +81,8 @@ internal fun FixedReading(
     val speech = (state.readAloud as? ReadAloudUi.On)?.speech
     val found = rememberFoundMark<Locator> { controller?.location }
     val place = rememberFixedPlace(controller, rendition)
-    FixedEffects(state, controller, place, found.words, barsShown, leaving, sheets, actions)
+    val turns = remember(controller, place) { controller?.let { FixedTurns(it, it, place) } }
+    FixedEffects(state, controller, turns, place, found.words, barsShown, leaving, sheets, actions)
     // Once the book is read aloud, the page shows with the read-aloud bar under it.
     LaunchedEffect(speech != null) { if (speech != null) barsShown = false }
     val jumps =
@@ -104,6 +106,7 @@ internal fun FixedReading(
                 speech = speech,
                 footShown = !barsShown,
                 taps = remember { BarsToggle { barsShown = !barsShown } },
+                turns = turns,
                 jumps = jumps,
                 actions = actions,
                 onVoices = { sheets.show(Sheet.Voices) },
@@ -381,7 +384,7 @@ internal fun centringAlone(readingOrder: List<Link>, rightToLeft: Boolean): List
  * shows while that's [footShown]: the footer, or the read-aloud bar while the book is read aloud;
  * the way back after a jump, or to the start of a book that opened at its end; and what text
  * selected on them can be done with. A tap that isn't a page turn, a link or on a highlight goes to
- * [taps]; a link goes to the [jumps].
+ * [taps]; a link goes to the [jumps]. The pages are turned by [turns], once they're laid out.
  */
 @Composable
 private fun BoxWithConstraintsScope.FixedPage(
@@ -391,16 +394,17 @@ private fun BoxWithConstraintsScope.FixedPage(
     speech: SpeechState?,
     footShown: Boolean,
     taps: BarsToggle,
+    turns: FixedTurns?,
     jumps: FixedJumps,
     actions: ReaderActions,
     onVoices: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
     val controller = rendition.state.controller
-    val highlighter = rememberHighlighter(controller, taps, jumps.links, state.tapSides)
+    val highlighter = rememberHighlighter(turns, taps, jumps.links, state.tapSides)
     val kept = keptBars()
     val foot = pagesFootRoom(readAloud = speech != null, barHeight, kept)
-    FixedPages(state, rendition, twoPages, kept, foot, highlighter, taps)
+    FixedPages(state, rendition, twoPages, kept, foot, highlighter, taps, turns)
     if (footShown) {
         PageFoot(
             state = state,
@@ -433,8 +437,8 @@ private fun BoxWithConstraintsScope.FixedPage(
 
 /**
  * The [rendition]'s pages as Readium shows them, [twoPages] side by side or not, clear of the bars
- * Android [kept] and of the [foot]: a tap at a side, or TalkBack's actions, turns them, and in
- * e-ink a swipe does at once; a tap that isn't a page turn, a link or on a highlight goes to
+ * Android [kept] and of the [foot]: a tap at a side, or TalkBack's actions, turns them, by [turns],
+ * and in e-ink a swipe does at once; a tap that isn't a page turn, a link or on a highlight goes to
  * [taps], and the [highlighter] takes the rest.
  */
 @Composable
@@ -446,6 +450,7 @@ private fun FixedPages(
     foot: Dp,
     highlighter: Highlighter,
     taps: BarsToggle,
+    turns: FixedTurns?,
 ) {
     val scope = rememberCoroutineScope()
     val screen = LocalView.current
@@ -471,8 +476,8 @@ private fun FixedPages(
                             .union(kept.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     )
                     .padding(bottom = foot)
-                    .einkSwipes(state.eink, screen, controller, scope)
-                    .pageActions(pageActionLabels(), { controller?.turnIn(scope, it) }, taps.toggle)
+                    .einkSwipes(state.eink, screen, turns, scope)
+                    .pageActions(pageActionLabels(), { turns?.turnIn(scope, it) }, taps.toggle)
                     .then(highlighter.taps.placing),
             backgroundColor = state.desk,
             windowInsets = WindowInsets(),
@@ -535,18 +540,19 @@ private fun BoxScope.FixedBars(
 }
 
 /**
- * What the reader does around the pages: turns them with the page-turn buttons, and the volume keys
- * unless Settings says not to, except that they set the volume while the book is read aloud; of the
- * [sheets], the search has the keys while it covers the pages, and a panel beside them the arrows
- * while it has the keys. Says where the reader is as they move, by their [place], unless the book
- * is [leaving]; marks the highlights, the sentence being read aloud and the words [found] that the
- * reader went to; follows the voice; and hides Android's bars with its own, bringing them back as
- * the book is left.
+ * What the reader does around the pages: turns them by [turns] with the page-turn buttons, and the
+ * volume keys unless Settings says not to, except that they set the volume while the book is read
+ * aloud; of the [sheets], the search has the keys while it covers the pages, and a panel beside
+ * them the arrows while it has the keys. Says where the reader is as they move, by their [place],
+ * unless the book is [leaving]; marks the highlights, the sentence being read aloud and the words
+ * [found] that the reader went to; follows the voice; and hides Android's bars with its own,
+ * bringing them back as the book is left.
  */
 @Composable
 private fun FixedEffects(
     state: ReaderUiState.Reading,
     controller: FixedWebRenditionController?,
+    turns: FixedTurns?,
     place: FixedPlace,
     found: Locator?,
     barsShown: Boolean,
@@ -561,7 +567,7 @@ private fun FixedEffects(
             arrowsTurnPages = !barsShown && !sheets.panelHasKeys,
             volumeTurnsPages = state.volumeTurnsPages && sentence == null,
         ) { turn ->
-            controller?.let { scope.launch { it.turn(turn) } }
+            turns?.let { scope.launch { it.turn(turn) } }
         }
     }
     ImmersiveBars(shown = barsShown || leaving)
@@ -671,6 +677,9 @@ private val ReaderUiState.Reading.desk: Color
 
 /** A fixed-layout page, which shows whole: read aloud, it's read from its top. */
 private fun wholePage(href: Url) = PageInView(href, start = 0.0, end = 1.0, scrolls = false)
+
+/** A fixed-layout book's pages, turned once they're laid out. */
+private typealias FixedTurns = TurnsOnceLaidOut<FixedWebSelectionLocation>
 
 /** What Readium calls the side of the spine a page goes on, among a link's properties. */
 private const val PAGE_SIDE = "page"

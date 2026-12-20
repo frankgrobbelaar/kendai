@@ -350,14 +350,6 @@ Tablets and e-ink come in slices, each released on its own:
   three seconds of the book opening, or the phone turning, counts as where it's laid out, so if it's
   the only one, it isn't kept, and an offer can still come after it; a layout slower than that, as a
   long chapter's in e-ink, counts as reading on.
-- **The panel beside the page, the small things**, from the review of the Tablets slice. Back hides
-  it at once, with no predictive back gesture showing it going, as the sheets over the page have; it
-  would want the panel's look as it goes, which no board has. A PDF scrolled in rows of two pages
-  says the row's first page as where the reader is, so the panel opening or closing, which can turn
-  rows of two into one page each, can move the place a page; turned pages keep it. On the tablet
-  emulator, a page-down pressed two seconds after the panel opened beside a fixed-layout book, as
-  two pages became one, didn't turn it, though a second one did: it may land while `LayOutPages`
-  lays the pages out, and be undone as that goes back to the reader's page.
 - **Banners in a guide drawn in other letters** are read aloud: only those drawn in d, P, Y, b, o,
   O and 8, as most are, are known for banners, so a code or a move that looks like one isn't lost.
   Polish, if real guides need it.

@@ -1,9 +1,17 @@
+@file:OptIn(ExperimentalReadiumApi::class)
+
 package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import org.readium.navigator.common.OverflowController
+import org.readium.navigator.common.SelectionController
+import org.readium.navigator.common.SelectionLocation
+import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 
@@ -24,6 +32,11 @@ internal class FixedPlace(private val pages: List<Url>, private val spreads: Lis
      * meanwhile is the layout's, not the reader's.
      */
     var layingOut by mutableStateOf(false)
+
+    /** Waits while the pages are laid out anew. */
+    suspend fun laidOut() {
+        snapshotFlow { layingOut }.first { !it }
+    }
 
     /**
      * Where the reader is as Readium shows [location], with the page beside it if it shows [two]
@@ -47,4 +60,26 @@ internal class FixedPlace(private val pages: List<Url>, private val spreads: Lis
         spreads.takeIf { two }?.firstOrNull { page in it } ?: (page..page)
 
     private fun pageOf(href: Url): Int = pages.indexOfFirst { it.isEquivalent(href) }
+}
+
+/**
+ * The pages Readium shows, turned by [pages] once [place] has them laid out, their text selected
+ * through [selection]: Readium drops a turn asked for while it's taking the pages back to the
+ * reader's page after laying them out anew, so one asked for meanwhile waits, and turns them as it
+ * would have.
+ */
+internal class TurnsOnceLaidOut<L : SelectionLocation>(
+    private val pages: OverflowController,
+    selection: SelectionController<L>,
+    private val place: FixedPlace,
+) : OverflowController by pages, SelectionController<L> by selection {
+    override suspend fun moveForward() {
+        place.laidOut()
+        pages.moveForward()
+    }
+
+    override suspend fun moveBackward() {
+        place.laidOut()
+        pages.moveBackward()
+    }
 }
