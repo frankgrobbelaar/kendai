@@ -2127,7 +2127,9 @@ moving and copying books' files run as jobs.
   `Progress.fetched`). The copy stays open while the job reads it, so the cache can't drop it. One
   changed on its server since the library looked is converted as it is now, and the library looks
   again; the job knows it by the fingerprint of the book it converted, so saving it in its place
-  replaces that book, and its places come from it. Clean up and Convert to UTF-8 aren't done on a
+  replaces that book, and its places come from it. One kept offline is converted from that copy,
+  the book the library and the job knew, even if its server's has changed since, so the book saved
+  from it is kept offline too, and saving it in its place finds the original changed. Clean up and Convert to UTF-8 aren't done on a
   book changed since: what was chosen for it, its pages or its encoding, was chosen for the book as
   their screens found it, which the job's book's fingerprint is, so the job stops, saying the file
   changed since the job was added (`ConvertFailure.Changed`), and the library looks again.

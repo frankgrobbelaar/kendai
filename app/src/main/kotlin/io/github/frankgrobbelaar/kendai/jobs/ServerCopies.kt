@@ -81,7 +81,9 @@ internal class ServerCopies(
     /**
      * Keeps [made], [book] converted or cleaned up and just saved on a server [at] a location
      * there, on the phone too: offline, if the book was kept so, or else with the books fetched to
-     * be read. Either way, or once saved on the device, [made] goes.
+     * be read. Either way, or once saved on the device, [made] goes. A book kept offline is done
+     * from that copy ([onDevice]), which is the book the job knew, so its fingerprint is never
+     * swapped for another's on the way, and the book saved from it is kept offline too.
      */
     suspend fun keep(made: File, at: String, book: JobBook) {
         if (serverIdOf(at) != null) {

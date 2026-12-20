@@ -246,6 +246,27 @@ class ServerJobsTest {
     }
 
     @Test
+    fun `a book kept offline that changed on its server is converted as kept, and stays kept`() =
+        runTest {
+            val jobs = jobs()
+            val kokoro = onNas("Kokoro.fb2")
+            jobs.keepOffline(listOf(kokoro), from = "NAS")
+            advanceUntilIdle()
+            nas.put("/Books/Kokoro.fb2", "Kokoro, revised".toByteArray())
+            val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+            advanceUntilIdle()
+
+            val outcome = jobs.save(id, Saving.NewFiles())
+
+            // Converted from its copy kept offline, the book the library knew, so not taken for
+            // the book as it is now.
+            assertTrue(changed.isEmpty())
+            val saved = (outcome as SaveOutcome.Saved).books.single()
+            assertTrue(saved.fingerprint in offline.fingerprints.value)
+            assertTrue(fetched.fingerprints.value.isEmpty())
+        }
+
+    @Test
     fun `a server's book that changed after it was converted isn't replaced`() = runTest {
         val jobs = jobs()
         val kokoro = onNas("Kokoro.fb2")
