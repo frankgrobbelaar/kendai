@@ -73,9 +73,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   it done.
 - Each book in a list now ends with a More button, as in the design, which opens the actions sheet
   for that book alone. Closing the sheet, or cancelling what it asked, leaves no books chosen.
-- Details shows how many pages a PDF or a comic has before it's ever opened, counted from its file,
-  and a PDF's description, from its subject. On a server, only a CBZ's pages are counted, as the
-  rest would be downloaded each time.
+- Details shows how many pages a PDF or a CBZ comic has before it's ever opened, counted from its
+  file, and a PDF's description, from its subject. A CBR, CB7 or CBT comic's pages, and a PDF's on
+  a server, show once it's been opened, as counting them would unpack or download the whole file
+  each time.
 - A comic's page or a folder whose name starts with a mark that shows nothing, as a direction mark,
   now sorts among the rest by its name, rather than after them.
 - Choose folders and Move or copy ask a server no more than four things at once, the folder opened

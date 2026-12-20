@@ -4,12 +4,16 @@ import io.github.frankgrobbelaar.kendai.books.pdfTitleOf
 import io.github.frankgrobbelaar.kendai.files.CountingSource
 import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.ReadAhead
+import io.github.frankgrobbelaar.kendai.files.Source
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -316,6 +320,55 @@ class BookDetailsTest {
             }
         assertEquals(2, onServer?.pages)
         assertNull(about(broken, BookFormat.Epub))
+    }
+
+    @Test
+    fun `a comic's pages that can't be counted leave its description and language`() {
+        val comic =
+            Samples.cbz(
+                file("nemo.cbz"),
+                more = "<Summary>Dreams.</Summary><LanguageISO>en</LanguageISO>",
+            )
+        var gone = false
+        val file = FileSource(comic)
+        // Its card taken out once its details are read.
+        val source =
+            object : Source by file {
+                override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+                    if (gone) throw IOException("The card was taken out")
+                    return file.read(position, into, at, length)
+                }
+            }
+
+        val about = source.use {
+            BookDetails.aboutOf(it, comic.name, BookFormat.Cbz) { gone = true }
+        }
+
+        assertEquals(About("Dreams.", "en"), about)
+    }
+
+    @Test
+    fun `what a book says of itself stops being read once it's no longer wanted`() {
+        val comic = Samples.cbz(file("nemo.cbz"))
+
+        assertThrows(CancellationException::class.java) {
+            FileSource(comic).use {
+                BookDetails.aboutOf(it, comic.name, BookFormat.Cbz) {
+                    throw CancellationException("Details closed")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a comic in an archive read front to back has its pages counted once it's opened`() {
+        // A tar's header says what it is 257 bytes in.
+        val tar =
+            file("Nemo.cbt").apply {
+                writeBytes(ByteArray(1024).also { "ustar".toByteArray().copyInto(it, 257) })
+            }
+
+        assertNull(FileSource(tar).use { ComicDetails.pagesOf(it) })
     }
 
     @Test

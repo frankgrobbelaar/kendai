@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 import org.jsoup.Jsoup
 import org.xmlpull.v1.XmlPullParserException
 
@@ -205,22 +206,34 @@ object BookDetails {
     /**
      * What the book called [name] that [source] reads says of itself beyond what the library keeps
      * ([About]): its description and language, and a PDF's or a comic's pages, counted as its
-     * reader counts them, unless that takes reading a server's file whole. A PDF's description is
-     * its Subject, as XMP's description is written to it. Null where it can't be read, as from a
-     * damaged file.
+     * reader counts them, unless that takes reading a server's file whole, or unpacking an archive
+     * whole ([ComicDetails.pagesOf]). A PDF's description is its Subject, as XMP's description is
+     * written to it. A comic's pages that can't be counted leave the rest. [checkWanted] throws
+     * once they're no longer wanted, as when Details closes: it's checked before the pages are
+     * counted, and between an archive's entries. Null where nothing can be read, as from a damaged
+     * file.
      */
-    fun aboutOf(source: Source, name: String, format: BookFormat): About? =
-        guarded(name) {
-            if (format == BookFormat.Pdf) {
-                PdfDetails.aboutOf(source)
-            } else {
-                val fallback = Details(title = titleFromName(name))
-                val details = readAs(format, source, name, fallback, cover = false).details
-                val pages =
-                    if (format.kind == BookKind.Comic) ComicDetails.pagesOf(source) else null
-                About(details.description, details.language, pages)
-            }
-        }
+    fun aboutOf(
+        source: Source,
+        name: String,
+        format: BookFormat,
+        checkWanted: () -> Unit = {},
+    ): About? {
+        if (format == BookFormat.Pdf) return guarded(name) { PdfDetails.aboutOf(source) }
+        val fallback = Details(title = titleFromName(name))
+        val details =
+            guarded(name) { readAs(format, source, name, fallback, cover = false, checkWanted) }
+        val pages =
+            if (format.kind != BookKind.Comic) null
+            else
+                guarded(name) {
+                    checkWanted()
+                    ComicDetails.pagesOf(source)
+                }
+        if (details == null && pages == null) return null
+        val said = details?.details
+        return About(said?.description.orEmpty(), said?.language.orEmpty(), pages)
+    }
 
     private fun readOrNull(source: Source, name: String, format: BookFormat, cover: Boolean) =
         guarded(name) { readAs(format, source, name, Details(title = titleFromName(name)), cover) }
@@ -230,6 +243,9 @@ object BookDetails {
     private inline fun <T> guarded(name: String, read: () -> T): T? =
         try {
             read()
+        } catch (e: CancellationException) {
+            // No longer wanted: not a failure to read them.
+            throw e
         } catch (_: IOException) {
             null
         } catch (_: XmlPullParserException) {
@@ -252,6 +268,7 @@ object BookDetails {
         name: String,
         fallback: Details,
         cover: Boolean,
+        checkWanted: () -> Unit = {},
     ): Found =
         when (format) {
             BookFormat.Epub -> Zip.of(source).use { Epub.read(it, fallback, cover) }
@@ -260,7 +277,7 @@ object BookDetails {
             BookFormat.Cbz,
             BookFormat.Cbr,
             BookFormat.Cb7,
-            BookFormat.Cbt -> ComicDetails.read(source, fallback, cover)
+            BookFormat.Cbt -> ComicDetails.read(source, fallback, cover, checkWanted)
             BookFormat.Txt -> Found(fallback.copy(excerpt = PlainText.excerptOf(source)))
             // A document's title as its book has it, read from its start.
             BookFormat.Markdown ->

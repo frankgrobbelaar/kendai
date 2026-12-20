@@ -1101,17 +1101,20 @@ second `FetchedBooks`), until the user frees its room.
   files, turned or mirrored upright as a picture's EXIF says (`Covers`), and shown with Coil. A
   book's description and language (`Details.description`, `Details.language`) are read with the
   rest, but not kept: Details and Edit details read them again from the file when they open
-  (`Library.aboutOf`, on a server a part at a time): an EPUB's `dc:description` and `dc:language`,
+  (`aboutBookAt`, on a server a part at a time): an EPUB's `dc:description` and `dc:language`,
   an FB2's annotation and `lang`, a comic's `Summary` and `LanguageISO`, a Kindle book's EXTH
   description and language, and a PDF's Subject, as XMP's `dc:description` is written to it, with no
   language, as PDFium as kendai has it doesn't read the catalog's `Lang`; with a PDF's and a comic's
   pages, counted as their reader counts them, PDFium's pages and a comic's pictures (`About.pages`,
-  `ComicDetails.pagesOf`): a ZIP's from its list of files, wherever it is, but a PDF's, or a RAR, 7z
-  or tar comic's, on the device alone, as on a server it'd be read for them, whole or in pieces,
-  each time. A description written in HTML, as Calibre writes them, is read for its text, its
-  paragraphs and line breaks each starting a paragraph (`descriptionOf`), and one with HTML's
-  elements in it, which an EPUB's package shouldn't have, is read whole rather than failing the
-  book.
+  `ComicDetails.pagesOf`): a ZIP's from its list of files, wherever it is, but a PDF's on the device
+  alone, as on a server it'd be read for them, whole or in pieces, each time, and a RAR, 7z or tar
+  comic's only once its reader has counted them (`pageCountOf`), as going through one for them
+  would unpack a solid one whole each time. Pages that can't be counted leave the description and
+  language, and the reading stops once Details closes (`checkWanted`: before the pages, and at each
+  of an archive's entries). A description written in HTML, as Calibre writes them, is read for its
+  text, its paragraphs and line breaks each starting a paragraph (`descriptionOf`), and one with
+  HTML's elements in it, which an EPUB's package shouldn't have, is read whole rather than failing
+  the book.
 - **Authors:** every author a book names is kept, in its order (`Details.authors`): an EPUB's
   creators who wrote it, those whose role (EPUB 2's `opf:role`, EPUB 3's `role` refinements) is
   `aut` or who have none, not its translators, illustrators and the rest, or every creator if none
@@ -1157,7 +1160,7 @@ second `FetchedBooks`), until the user frees its room.
 - **Details and Edit details** (`ui/details`) each have a view model of their own. Details reads the
   one book as the library lists it (`LibraryDao.book`, hidden or not), each of its files in the
   library's folders (`copiesOf`), its groups and its edits, and its description and language from
-  its file once as it opens (`Library.aboutOf`). How many pages it has comes from where its reader
+  its file once as it opens (`aboutBookAt`). How many pages it has comes from where its reader
   left it (`pageCountOf`): a PDF's or comic's place is a page, read to its end, so its position over
   how far through says exactly; a reflowed book's place is somewhere on one of Readium's pages, so
   that says only about, once it's ten in. A PDF or comic never opened has the pages its file counts,

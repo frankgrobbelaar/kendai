@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.library.EditEntity
 import io.github.frankgrobbelaar.kendai.library.GroupBookEntity
 import io.github.frankgrobbelaar.kendai.library.GroupEntity
 import io.github.frankgrobbelaar.kendai.library.LibraryBook
+import io.github.frankgrobbelaar.kendai.library.aboutBookAt
 import io.github.frankgrobbelaar.kendai.places.locatorOf
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
@@ -196,7 +197,7 @@ class BookDetailsViewModel(
                     groups = combine(groups.all, groups.members, ::Pair),
                     servers = container.servers.all,
                     coverOf = container.library::coverOf,
-                    about = library::aboutOf,
+                    about = { container.locations.aboutBookAt(it) },
                     root = deviceStorageRoot(),
                 )
             }

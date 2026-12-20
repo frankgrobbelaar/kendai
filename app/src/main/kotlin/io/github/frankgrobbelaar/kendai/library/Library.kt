@@ -47,6 +47,29 @@ import kotlinx.coroutines.withContext
 data class About(val description: String = "", val language: String = "", val pages: Int? = null)
 
 /**
+ * What the file at [path] says of its book beyond what the library keeps, read again
+ * ([BookDetails.aboutOf]): on a server a part at a time. Nothing from a file that can't be read
+ * now, as on a server out of reach, which is for another time.
+ */
+suspend fun FileSystem.aboutBookAt(path: String, io: CoroutineDispatcher = Dispatchers.IO): About =
+    withContext(io) {
+        val format = BookFormat.of(path) ?: return@withContext About()
+        try {
+            val opened = open(path)
+            val source = if (serverIdOf(path) == null) opened else ReadAhead(opened)
+            // Let go of once it's no longer wanted, as when Details closes.
+            source.use { BookDetails.aboutOf(it, nameOf(path), format) { ensureActive() } }
+                ?: About()
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't read a book's description again", e)
+            About()
+        } catch (e: FileSystemException) {
+            Log.w(TAG, "Couldn't read a book's description again", e)
+            About()
+        }
+    }
+
+/**
  * A book as the library shows it: by [author], blank if it doesn't know who, with the [cover] it
  * shows, if it keeps one rather than drawing one.
  */
@@ -279,27 +302,6 @@ class Library(
      */
     suspend fun carryOver(from: String, to: String) =
         withContext(io) { if (from != to) dao.carryOver(from, to) }
-
-    /**
-     * What the file at [path] says of its book beyond what the library keeps, read again
-     * ([BookDetails.aboutOf]): on a server a part at a time. Nothing from a file that can't be read
-     * now, as on a server out of reach, which is for another time.
-     */
-    suspend fun aboutOf(path: String): About =
-        withContext(io) {
-            val format = BookFormat.of(path) ?: return@withContext About()
-            try {
-                val opened = files.open(path)
-                val source = if (serverIdOf(path) == null) opened else ReadAhead(opened)
-                source.use { BookDetails.aboutOf(it, nameOf(path), format) } ?: About()
-            } catch (e: IOException) {
-                Log.w(TAG, "Couldn't read a book's description again", e)
-                About()
-            } catch (e: FileSystemException) {
-                Log.w(TAG, "Couldn't read a book's description again", e)
-                About()
-            }
-        }
 
     /**
      * Completes the book [fingerprint] from [copy], a copy of it fetched whole from its server, if

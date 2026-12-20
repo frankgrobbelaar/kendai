@@ -29,6 +29,7 @@ import io.github.frankgrobbelaar.kendai.library.About
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Edits
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
+import io.github.frankgrobbelaar.kendai.library.aboutBookAt
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -418,7 +419,7 @@ internal constructor(
                     booksAt = library::ownBooksAt,
                     authorsOf = library::ownAuthorsOf,
                     edits = container.edits,
-                    about = library::aboutOf,
+                    about = { container.locations.aboutBookAt(it) },
                     jobs = container.jobs,
                     coverOf = library::coverOf,
                     openPages = { file, format, folder ->

@@ -8,7 +8,6 @@ import io.github.frankgrobbelaar.kendai.books.comicPagesOf
 import io.github.frankgrobbelaar.kendai.books.comicTitleOf
 import io.github.frankgrobbelaar.kendai.books.isComicInfo
 import io.github.frankgrobbelaar.kendai.books.isComicPage
-import io.github.frankgrobbelaar.kendai.files.FileSource
 import io.github.frankgrobbelaar.kendai.files.Source
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -22,9 +21,15 @@ import java.util.zip.ZipException
 internal object ComicDetails {
     /**
      * The details of the comic [source] reads, with its [cover] if it's wanted; if it isn't, an
-     * archive read front to back is read only as far as its ComicInfo.xml.
+     * archive read front to back is read only as far as its ComicInfo.xml. [checkWanted] throws
+     * once they're no longer wanted: it's checked between an archive's entries.
      */
-    fun read(source: Source, fallback: Details, cover: Boolean = true): Found =
+    fun read(
+        source: Source,
+        fallback: Details,
+        cover: Boolean = true,
+        checkWanted: () -> Unit = {},
+    ): Found =
         when (Container.of(source)) {
             Container.Zip ->
                 try {
@@ -32,48 +37,37 @@ internal object ComicDetails {
                 } catch (_: IllegalArgumentException) {
                     // Names that aren't UTF-8, from an old ZIP made on Windows: libarchive reads
                     // them.
-                    fromArchive(source, fallback, cover)
+                    fromArchive(source, fallback, cover, checkWanted)
                 } catch (_: ZipException) {
                     // Names Android refuses, such as "../page.jpg": libarchive reads them too.
-                    fromArchive(source, fallback, cover)
+                    fromArchive(source, fallback, cover, checkWanted)
                 }
             Container.Rar,
             Container.SevenZip,
-            Container.Tar -> fromArchive(source, fallback, cover)
+            Container.Tar -> fromArchive(source, fallback, cover, checkWanted)
             Container.Pdf,
             null -> Found(fallback)
         }
 
     /**
      * How many pages the comic [source] reads has, as its reader counts them, by its pictures: a
-     * ZIP's from its list of files, wherever it is; an archive read front to back's by going
-     * through it, on the device alone, as a server's would be read whole for it, each time.
+     * ZIP's from its list of files, wherever it is. Null for one in an archive read front to back,
+     * as it would be gone through for them, a solid one unpacked whole, each time: its reader
+     * counts them once it's opened, as it does a server's.
      */
     fun pagesOf(source: Source): Int? =
-        when (Container.of(source)) {
-            Container.Zip ->
-                try {
-                    Zip.of(source).use { comicPagesOf(it.names).size }
-                } catch (_: IllegalArgumentException) {
-                    archivePagesOf(source)
-                } catch (_: ZipException) {
-                    archivePagesOf(source)
-                }
-            Container.Rar,
-            Container.SevenZip,
-            Container.Tar -> archivePagesOf(source)
-            Container.Pdf,
-            null -> null
+        if (Container.of(source) != Container.Zip) {
+            null
+        } else {
+            try {
+                Zip.of(source).use { zip -> zip.names.count(::isComicPage) }
+            } catch (_: IllegalArgumentException) {
+                // Read by libarchive, front to back, as an archive is.
+                null
+            } catch (_: ZipException) {
+                null
+            }
         }
-
-    private fun archivePagesOf(source: Source): Int? {
-        if (source !is FileSource) return null
-        var pages = 0
-        Libarchive.Reader.of(source).use { reader ->
-            while (reader.next()) if (reader.isFile && isComicPage(reader.name)) pages++
-        }
-        return pages
-    }
 
     /** A ZIP's comic, its cover the page ComicInfo.xml marks as its front cover, or its first. */
     private fun fromZip(zip: Zip, fallback: Details, cover: Boolean): Found {
@@ -87,14 +81,21 @@ internal object ComicDetails {
 
     /**
      * Goes through the archive once, keeping the first page in page order, wherever it is, if the
-     * [cover] is wanted.
+     * [cover] is wanted, and checking it's still wanted at each entry, as one in a solid archive
+     * takes unpacking those before it.
      */
-    private fun fromArchive(source: Source, fallback: Details, cover: Boolean): Found {
+    private fun fromArchive(
+        source: Source,
+        fallback: Details,
+        cover: Boolean,
+        checkWanted: () -> Unit,
+    ): Found {
         var first: String? = null
         var picture: ByteArray? = null
         var info: ByteArray? = null
         Libarchive.Reader.of(source).use { reader ->
             while ((cover || info == null) && reader.next()) {
+                checkWanted()
                 if (!reader.isFile) continue
                 val name = reader.name
                 if (isComicInfo(name) && info == null) {
