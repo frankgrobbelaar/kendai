@@ -437,9 +437,6 @@ Tablets and e-ink come in slices, each released on its own:
   - A copy drawn again and saved as a new file keeps the original's title, so the library shows
     two books called "Crooked Scan", 1.2 MB and 987 KB; a copy only cropped shows its file's name,
     "Router manual (clean)". A copy saved as a new file should be titled like its file. Polish.
-  - A paused clean-up draws its pages again from the first when it's resumed: Router manual, drawn
-    again, was paused at page 4 of 24 and resumed at page 2. Fine for 24 pages, slow for a
-    500-page scan, though text it read isn't read again. Polish.
   - A blank page with only a three-digit page number on it, "123" at 10 pt, is kept: its digits
     cover just over a page number's worth, 191 pixels against 181 on an A4 page looked at 1,600
     pixels tall. Polish.

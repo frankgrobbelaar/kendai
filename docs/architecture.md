@@ -2134,7 +2134,8 @@ moving and copying books' files run as jobs.
   saved; an EPUB or an FB2, whose details are all Clean up changes, makes none, so its places stay
   as they are. A book saved in its own format, as one whose details alone are written is, keeps its
   page layout too. A picture to be the book's cover is copied into the job's folder as the job is
-  added, so it's there however long the job waits. A pause starts it again from its first page.
+  added, so it's there however long the job waits. A pause carries on from the page it reached,
+  as the pages it made are kept in the job's folder (`MadePages`).
 - **Keeping books offline** is a job for one server's books (`Job.into` is null, `Job.from` names
   the server). Each book downloads into a partial file in the job's folder and is kept as soon as
   it's whole, so cancelling stops what's left and keeps what's kept. How much of each book on its
@@ -3109,7 +3110,7 @@ asks for a language, and fixing details.
     WebP is saved at about its picture's own quality, so a page cropped isn't saved bigger than it
     was: a JPEG's, read from its luminance table against the standard's, as the IJG's encoder scales
     it by quality (`Jpeg.qualityOf`), or 90 for a picture that doesn't say, as a WebP doesn't.
-    say. Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
+    Its ComicInfo.xml stays, saying the new page count, without its list of pages, which no
     longer fits: read as the library reads it (`xmlTextOrWindows`), and written in UTF-8, saying
     so.
   - Shrink never offers a bigger file. When it's all that changed a book, whatever else was chosen,
