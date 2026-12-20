@@ -1844,10 +1844,14 @@ the file's pages as its letters are, or else to the file's end. Until the page s
 none of the places, the file is in its first chapter to its end. The Bookmarks and Highlights tabs
 and the search name a mark's chapter the same way, from the file read through once for all the marks
 in it (`MarkChapters`): where its words are, as a find quotes them, a bookmark's by the first words
-on its screen, or else as far through the file as it is. Words don't know their screen, so the
-file's first screen is taken to hold 800 letters, a little under a phone's at the size books open
-at: words before the file's first line, as a chapter's number before its heading, are in that
-line's chapter within them, and the end of the chapter before further from it (`wordsIn`). A
+on its screen, or else as far through the file as it is, counted in letters, a find's as a mark's,
+so both name the same chapter for the same words (`ChapterText.lettersBefore`). Words don't know
+their screen, so the file's first screen is taken to reach as far as the page last said the
+screen does: to its end, if it's a file's first, or else as far as it holds, as screens hold about
+as many; or, before the page has said, 800 letters, a little under a phone's at the size books
+open at (`firstScreenBy`). Words before the file's first line, as a chapter's number before its
+heading, are in that line's chapter within it, and the end of the chapter before further from it
+(`wordsIn`). A
 highlight just made is named by its own words at once, where the screen's text places the lines,
 rather than by the chapter the bars name, which may be another on the same screen.
 

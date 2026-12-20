@@ -124,10 +124,13 @@ class ReaderWhereaboutsTest : ReaderTests() {
 
     /**
      * The chapters [reader]'s bookmark, highlight and find of "Chapter", at its second file's
-     * start, are listed in.
+     * start, are listed in, once the page has said the [screen] it shows, if it's given one.
      */
-    private suspend fun ReaderViewModel.markedAtTheStart(): List<String?> {
+    private suspend fun ReaderViewModel.markedAtTheStart(
+        screen: TextOnScreen? = null
+    ): List<String?> {
         reading()
+        screen?.let(gauge::shown)
         val start = checkNotNull(locatorAt(0.0))
         // The second file, next to the first.
         val second = checkNotNull(Url(start.href.toString().replace("text.xhtml", "text2.xhtml")))
@@ -169,6 +172,28 @@ class ReaderWhereaboutsTest : ReaderTests() {
             val reader = reader(numbered(opens = "<p>Chapter 2 $tail</p>"))
 
             assertEquals(List(3) { "The Calm" }, reader.markedAtTheStart())
+        }
+
+    @Test
+    fun `a find before a chapter's heading is in the same chapter as a mark, counted in letters`() =
+        readingTest {
+            // Fewer letters before the heading than a phone's screen shows, though more than that
+            // with the spaces between them.
+            val tail = List(450) { "a" }.joinToString(" ")
+            val reader = reader(numbered(opens = "<p>Chapter 2 $tail</p>"))
+
+            assertEquals(List(3) { "The Storm" }, reader.markedAtTheStart())
+        }
+
+    @Test
+    fun `on a screen that holds more, as a tablet's, marks further before a heading are in it`() =
+        readingTest {
+            val tail = List(200) { "Still" }.joinToString(" ")
+            val reader = reader(numbered(opens = "<p>Chapter 2 $tail</p>"))
+            // The page says a file's first screen shows 3,000 letters.
+            val tablet = TextOnScreen(0, first = 0, letters = 5_000, emptyMap(), end = 3_000)
+
+            assertEquals(List(3) { "The Storm" }, reader.markedAtTheStart(screen = tablet))
         }
 
     @Test

@@ -72,8 +72,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A book whose file holds several chapters names the one you're reading in its bars, even straight
   after a jump or on a picture, rather than the file's first throughout, and the time left in it
   runs to the next one. So do its bookmarks, highlights and search finds, by the chapter their
-  words are in, a highlight's as soon as it's made; words just before a chapter's heading, as its
-  number, are in that chapter.
+  words are in, a highlight's as soon as it's made; words just before a chapter's heading on the
+  same screen, as its number, are in that chapter, whether found, bookmarked or highlighted, and on
+  a tablet's bigger screen too.
 - The time left in a chapter, under a book's page, learns how fast you read as you turn its pages,
   rather than going by an average reader's pace. Skimming, putting the book down, jumping about,
   pages the voice turns as it reads aloud and a fixed-layout book's pages don't count, one slow page

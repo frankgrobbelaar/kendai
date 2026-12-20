@@ -25,8 +25,6 @@ internal class ChapterText(
      * before it, as [lettersOf] counts them.
      */
     val places: Map<String, Int> = emptyMap(),
-    /** Where each of those elements starts in the [text]. */
-    val placesInText: Map<String, Int> = emptyMap(),
     /**
      * Where the pages of the printed book or PDF it was made from start in the [text], by their
      * numbers, as the chapter marks their breaks: EPUB's `pagebreak`s and ARIA's `doc-pagebreak`s.
@@ -39,6 +37,20 @@ internal class ChapterText(
     /** How many letters the [raw] text has, as [lettersOf] counts them. */
     val letterCount: Int
         get() = letters.length
+
+    /** How many of the [raw] text's letters come before each of its characters, and its end. */
+    private val lettersUpTo by lazy {
+        IntArray(raw.length + 1).also { upTo ->
+            for (at in raw.indices) upTo[at + 1] = upTo[at] + if (shows(raw[at])) 1 else 0
+        }
+    }
+
+    /**
+     * How many letters of the [raw] text, as [lettersOf] counts them, come before [at] in the
+     * [text], or before its end.
+     */
+    fun lettersBefore(at: Int): Int =
+        lettersUpTo[if (at in text.indices) rawAt[at] else if (at < 0) 0 else raw.length]
 
     /**
      * The words at [range] of the [text], which neither start nor end with a space, as the [raw]
@@ -92,7 +104,6 @@ private class TextReader(private val ids: Set<String>) : NodeVisitor {
     /** The letters of the raw text so far, as [ChapterText.lettersOf] counts them. */
     private var rawLetters = 0
     private val places = mutableMapOf<String, Int>()
-    private val placesInText = mutableMapOf<String, Int>()
 
     override fun head(node: Node, depth: Int) {
         when (node) {
@@ -115,10 +126,7 @@ private class TextReader(private val ids: Set<String>) : NodeVisitor {
         if (ids.isEmpty()) return
         val name = element.attr("name").takeIf { element.normalName() == "a" }
         for (id in listOfNotNull(element.id(), name)) {
-            if (id in ids && id !in places) {
-                places[id] = rawLetters
-                placesInText[id] = text.length
-            }
+            if (id in ids && id !in places) places[id] = rawLetters
         }
     }
 
@@ -158,7 +166,6 @@ private class TextReader(private val ids: Set<String>) : NodeVisitor {
             text.substring(0, length),
             rawAt.copyOf(length),
             places,
-            placesInText,
             pages.toList(),
         )
     }
@@ -178,8 +185,11 @@ private fun Element.pageNumber(): String? {
  * doesn't show.
  */
 private fun lettersIn(text: String): String = buildString {
-    for (c in text) if (!c.isWhitespace() && c !in UNSEEN) append(c.lowercaseChar())
+    for (c in text) if (shows(c)) append(c.lowercaseChar())
 }
+
+/** Whether [c] is a letter as a page shows it: anything but a space and what doesn't show. */
+private fun shows(c: Char): Boolean = !c.isWhitespace() && c !in UNSEEN
 
 /** Whether this element starts a line of its own, as a paragraph and a line break do. */
 private fun Element.breaksLine(): Boolean = isBlock || normalName() == "br"

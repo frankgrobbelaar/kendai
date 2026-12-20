@@ -525,7 +525,7 @@ class ReaderViewModel(
     ) = coroutineScope {
         launch {
             bookmarks.all.collect { bookmarks ->
-                val chapters = MarkChapters(opened, contents)
+                val chapters = MarkChapters(opened, contents, firstScreenBy(gauge.text))
                 val rows = bookmarks.mapNotNull {
                     rowOf(it, opened, resources, bookPages, chapters)
                 }
@@ -533,7 +533,7 @@ class ReaderViewModel(
             }
         }
         highlights.all.collect { highlights ->
-            val chapters = MarkChapters(opened, contents)
+            val chapters = MarkChapters(opened, contents, firstScreenBy(gauge.text))
             val rows = highlights.mapNotNull { rowOf(it, opened, bookPages, chapters) }
             reading { it.copy(highlights = rows.toImmutableList()) }
         }
@@ -655,7 +655,7 @@ class ReaderViewModel(
             if (opened == null || bookPages == null) {
                 emptyList()
             } else {
-                val chapters = MarkChapters(opened, reading.contents)
+                val chapters = MarkChapters(opened, reading.contents, firstScreenBy(gauge.text))
                 highlights.all.first().mapNotNull { rowOf(it, opened, bookPages, chapters) }
             }
         return exportText(application.resources, reading.title, rows)
@@ -744,7 +744,7 @@ class ReaderViewModel(
         val opened = publication ?: return null
         val bookPages = pages ?: return null
         val contents = (state.value as? ReaderUiState.Reading)?.contents ?: return null
-        val chapters = MarkChapters(opened, contents)
+        val chapters = MarkChapters(opened, contents, firstScreenBy(gauge.text))
         return BookSearch(opened)
             .find(words)
             .map { searched ->
