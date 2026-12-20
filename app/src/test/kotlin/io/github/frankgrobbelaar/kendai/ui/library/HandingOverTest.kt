@@ -166,14 +166,16 @@ class HandingOverTest {
         installApp(opens = "application/vnd.comicbook+zip")
         installApp(opens = "application/x-cbz", called = "Older")
         val akira = Handed(File("Akira.cbz"), BookFormat.Cbz)
+        val link = Uri.parse("content://kendai/Akira.cbz")
 
-        openWith(phone, Uri.parse("content://kendai/Akira.cbz"), akira)
+        openWith(phone, link, akira)
 
         val chooser = started.single()
         assertEquals("application/vnd.comicbook+zip", viewIn(chooser).type)
         val older = alternatesIn(chooser)
         assertEquals(listOf("application/x-cbz"), older.map { it.type })
         // The app chosen may read the comic, as by its own type, and no more.
+        assertEquals(listOf(link), older.map { it.data })
         assertTrue(older.all(::readsOnly))
     }
 
