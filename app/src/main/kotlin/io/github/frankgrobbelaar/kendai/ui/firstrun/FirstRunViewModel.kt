@@ -192,10 +192,13 @@ class FirstRunViewModel(
     /**
      * The folders chosen in kendai's chooser for the device, each ticked among the choices, or
      * joining them ticked, counted without the folders [FolderChanges.leftOut] of them, which [add]
-     * leaves out too.
+     * leaves out too, in place of those left out of them when they were chosen before.
      */
     fun chose(changes: FolderChanges) {
-        leftOut = leftOut + changes.leftOut
+        val chosenAgain = { out: String ->
+            changes.added.any { out == it || out.startsWith("$it/") }
+        }
+        leftOut = leftOut.filterNotTo(mutableSetOf(), chosenAgain) + changes.leftOut
         val tree = FolderTree(changes.added, changes.leftOut)
         changes.added.forEach { path ->
             viewModelScope.launch {
@@ -231,7 +234,11 @@ class FirstRunViewModel(
     fun add() {
         val ticked = local.value.choices.orEmpty().filter { it.ticked }
         if (ticked.isEmpty()) return
-        expected = ticked.sumOf { it.count.books }
+        // A folder ticked inside another ticked has its books counted with it, not again.
+        expected =
+            ticked
+                .filter { folder -> ticked.none { folder.path.startsWith("${it.path}/") } }
+                .sumOf { it.count.books }
         val paths = ticked.map { it.path }
         // Left out only inside a folder still ticked.
         val within = leftOut.filter { out -> paths.any { out.startsWith("$it/") } }.toSet()

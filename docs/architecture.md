@@ -1730,7 +1730,8 @@ second `FetchedBooks`), until the user frees its room.
   run's place, its ViewModel kept in a store of its own that goes as it closes
   (`rememberViewModelStoreOwner`), and saving hands what's chosen to the first run
   (`ChooseFoldersViewModel.arrange`), which ticks each among its folders, counted without the
-  folders left out inside it, and leaves those out as it adds them (`Library.addFolders`). The
+  folders left out inside it, and leaves those out as it adds them (`Library.addFolders`), those
+  left out of a folder chosen again giving way to what's left out of it now. The
   chooser shows the folders
   where you are, each counted as it's listed, and, when the folder holds books itself, a first row
   to choose it with everything in it. Counting goes as deep as the library looks, so a folder shows

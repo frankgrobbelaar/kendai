@@ -156,6 +156,27 @@ class FirstRunViewModelTest {
         }
 
     @Test
+    fun `a folder chosen again whole is added whole, with one chosen inside it`() = runTest {
+        granted = true
+        Samples.epub(file("Books/Manuals/Router.epub"), title = "Router")
+        val firstRun = firstRun()
+        firstRun.start()
+        firstRun.state.first { it.choices != null }
+        val manuals = "$root/Books/Manuals"
+
+        // Chosen with Manuals left out, then chosen again whole, with Manuals itself too.
+        firstRun.chose(FolderChanges(added = setOf("$root/Books"), leftOut = setOf(manuals)))
+        firstRun.state.first { s -> s.choices?.first()?.count == BookCount(2, BookKind.Book) }
+        firstRun.chose(FolderChanges(added = setOf("$root/Books", manuals)))
+        firstRun.state.first { s -> s.choices.orEmpty().any { it.path == manuals } }
+        firstRun.state.first { s -> s.choices?.first()?.count == BookCount(3, BookKind.Book) }
+        firstRun.add()
+
+        assertEquals(3, firstRun.state.first { it.progress.done }.progress.found)
+        assertEquals(emptySet<String>(), library.tree.first().leftOut)
+    }
+
+    @Test
     fun `adds the ticked folders, then finds their books`() = runTest {
         granted = true
         val firstRun = firstRun()
