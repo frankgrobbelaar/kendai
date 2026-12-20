@@ -51,10 +51,11 @@ internal fun JobEndings(jobs: Flow<List<Job>>, modifier: Modifier = Modifier) {
 
 /**
  * What [JobEndings] says of the [jobs] that end, in the words [wordsOf] gives: for a few seconds,
- * then nothing, so TalkBack doesn't come on them later. It follows the jobs only while [said] is
- * collected, as it is while kendai is on the screen, and afresh each time, from what they are then:
- * a job that ends while kendai is away is told of by its notification instead, and isn't said as
- * kendai comes back.
+ * then nothing, so TalkBack doesn't come on them later. Jobs that end close together, the next
+ * before the first is said, are said together, in the order they ended. It follows the jobs only
+ * while [said] is collected, as it is while kendai is on the screen, and afresh each time, from
+ * what they are then: a job that ends while kendai is away is told of by its notification instead,
+ * and isn't said as kendai comes back.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class JobEndingWords(
@@ -62,18 +63,24 @@ internal class JobEndingWords(
     scope: CoroutineScope,
     wordsOf: (Job) -> String,
 ) {
-    val said: StateFlow<String?> =
+    val said: StateFlow<String?> = flow {
+        // The jobs that have ended and haven't been said yet, as another can end first.
+        var unsaid = emptyList<Job>()
         endedOf(jobs)
             .transformLatest { ended ->
-                // Compose tells TalkBack of changes 100 ms at a time, so the words showing go for
-                // longer than that first: words the same as those are heard as new, too.
+                unsaid = unsaid.filter { job -> ended.none { it.id == job.id } } + ended
+                // Compose tells TalkBack of changes 100 ms at a time, so the words showing
+                // go for longer than that first: words the same as those are heard as new.
                 emit(null)
                 delay(BETWEEN_MILLIS)
-                emit(ended.joinToString(". ", transform = wordsOf))
+                emit(unsaid.joinToString(". ", transform = wordsOf))
+                unsaid = emptyList()
                 delay(SAID_FOR_MILLIS)
                 emit(null)
             }
-            .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
+            .collect(::emit)
+    }
+        .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 }
 
 /** The jobs that end as [jobs] changes, from the first list it gives. */

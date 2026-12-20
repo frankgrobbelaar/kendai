@@ -3399,7 +3399,8 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
   stopped"), by `JobEndings`: a polite region over every screen, a dot that draws nothing, as
   TalkBack leaves out a node with no size or one under another, whose words go after five seconds.
   Android 16 deprecated `announceForAccessibility`, so a region is the way. What it says, and when,
-  is a plain holder's (`JobEndingWords`), which follows the jobs only while its words are collected,
+  is a plain holder's (`JobEndingWords`), which says jobs that end close together, the next before
+  the first is said, together, and follows the jobs only while its words are collected,
   as they are while kendai is on the screen, and afresh each time: jobs that ended while kendai was
   away, which their notification told of, aren't said as it comes back, nor a cancelled one, nor a
   save the user made. Before new words the region is empty for 200 ms, longer than the 100 ms over

@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- When two jobs end at almost the same moment, TalkBack says how each of them ended, rather than
+  only the later.
 - In e-ink, a swipe turns a reflowed book's page at once, as it does a fixed-layout book's, rather
   than sliding it across, and Back closes a sheet at once rather than shrinking it as you swipe.
 - An old DOS guide shows the boxes and rules it was drawn in, rather than rows of accented letters,
