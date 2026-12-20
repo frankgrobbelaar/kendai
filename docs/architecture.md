@@ -1449,12 +1449,14 @@ second `FetchedBooks`), until the user frees its room.
   had it open: a look keeps no file kendai took away while it ran (`Look.takeAway`, noted by its
   path and its book's fingerprint, and checked as the look keeps a file, `Look.keep`, under the
   look's one lock), as kept, it'd be back, and the next look would find it gone. Another book found
-  at that path, as one cleaned up and saved in its own place, is kept, so it shows as soon as the
-  look finds it, rather than after the next; one saved with the very same bytes has the same
-  fingerprint, so it shows after the next look. A file of it put in the library again, by a look or
-  by kendai, finds it (`putCopy`). One last seen where the library doesn't look any more, its folder
-  taken out or left out, as with its server, isn't missing, as it isn't looked for there
-  (`FoldersDao.forgetMissingOutside`); one last seen in a hidden folder is hidden with it. A group
+  at that path, as one cleaned up and saved in its own place, is kept if the file's still there, so
+  it shows as soon as the look finds it, rather than after the next, while one kendai took away by
+  the book it knew there before, as one replaced outside a look, isn't; one saved with the very
+  same bytes has the same fingerprint, so it shows after the next look. A file of it put in the
+  library again, by a look or by kendai, finds it (`putCopy`). One last seen where the library
+  doesn't look any more, its folder taken out or left out, as with its server, isn't missing, as it
+  isn't looked for there (`FoldersDao.forgetMissingOutside`); one last seen in a hidden folder is
+  hidden with it. A group
   lists its own books missing after its others, by title, dimmed with a Missing badge and not
   counted, as on the design's board 10.5 (`MissingBooks.kt`); in e-ink they aren't dimmed, as a grey
   ghosts, and the badge has a rule round it. A row keeps the badge's room, so a long title ends

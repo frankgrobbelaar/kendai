@@ -635,6 +635,7 @@ class Library(
                 serversOf(folders),
                 dao.rereads().toMutableSet(),
                 tree.leftOut,
+                there = { path -> files.find(path) != null },
             )
         underWay = look
         try {
@@ -932,6 +933,8 @@ class Library(
         val rereads: MutableSet<String>,
         /** The folders left out of the library's folders, which aren't walked. */
         val leftOut: Set<String>,
+        /** Whether there's a file at a path now. */
+        val there: suspend (String) -> Boolean,
     ) {
         val seen = mutableSetOf<String>()
         val unread = mutableSetOf<String>()
@@ -974,11 +977,20 @@ class Library(
         /**
          * Keeps the [copy] found, by [putting] it, unless kendai took its file away since, deleted,
          * moved or written over, as the look may have read it through what still had it open: kept,
-         * it'd be back, and the next look would find it gone, and its book missing.
+         * it'd be back, and the next look would find it gone, and its book missing. A file taken
+         * away as another book's, as kendai knows one replaced in its own place till a look reads
+         * it, is kept only if it's still there.
          */
         suspend fun keep(copy: CopyEntity, putting: suspend (CopyEntity) -> Unit) =
             keeping.withLock {
-                if ((copy.path to copy.fingerprint) !in takenAway) putting(copy)
+                val taken = takenAway.filter { it.first == copy.path }
+                val keeps =
+                    when {
+                        taken.isEmpty() -> true
+                        taken.any { it.second == copy.fingerprint } -> false
+                        else -> there(copy.path)
+                    }
+                if (keeps) putting(copy)
             }
     }
 
