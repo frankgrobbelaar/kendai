@@ -92,11 +92,14 @@ What changed in each version of kendai, newest first, in plain words. A release 
   only while the job needs it, never saved, so a conversion carried on after kendai was closed says
   the PDF is locked.
 - A PDF written top to bottom, as Japanese and Chinese often are, converts: its columns are read
-  right to left, and its lines join without spaces, as those languages are written.
+  right to left, and its lines join without spaces, as those languages are written. A paragraph in
+  a script without capitals, as those and Hindi, Urdu and Arabic are, ends at its full stop, on its
+  page and over it, rather than running on into the next.
 - A drop cap that's a word of its own, such as "I", keeps its space in a converted PDF, so it no
   longer runs into the next word.
 - A PDF's table becomes a table in the converted book when its cells line up in columns, and
-  read-aloud reads it a row at a time.
+  read-aloud reads it a row at a time. A list, its bullets or numbers set apart from its words, and
+  a list of contents without dots to its page numbers, stay text, an item or a line each.
 - A PDF's figures, such as charts, diagrams and photos beside the text, are pictures in the
   converted book, with their labels and their small parts, such as a legend's swatches, rather than
   lost, and an equation set on its own is a picture of it, which read-aloud still reads. A scene

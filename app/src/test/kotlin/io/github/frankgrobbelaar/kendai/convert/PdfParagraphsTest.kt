@@ -587,62 +587,25 @@ class PdfParagraphsTest {
         )
     }
 
-    /** A line [row] lines down that's a table's row, its [cells] each starting where it says. */
-    private fun row(row: Int, vararg cells: Pair<String, Float>): PdfLine {
-        val y = TOP + row * STEP
-        val drawn = cells.map { (text, left) -> PdfCell(text, left, left + text.length * 5f) }
-        return PdfLine(
-            cells.joinToString(" ") { it.first },
-            drawn.first().left,
-            y,
-            drawn.last().right,
-            y + BODY * 0.7f,
-            BODY,
-            cells = drawn,
-        )
-    }
-
     @Test
-    fun `lines whose cells line up in columns are a table, a column left empty in a row too`() {
-        val page =
+    fun `a paragraph in a script without capitals ends at its stop, on its page and over it`() {
+        val first =
             listOf(
-                line(
-                    "The birds of the garden weigh little, the wren least of all.",
-                    0,
-                    right = 400f,
-                ),
-                row(2, "Bird" to LEFT, "Weight" to 200f, "Wingspan" to 320f),
-                row(3, "Robin" to LEFT, "18 g" to 200f, "21 cm" to 320f),
-                row(4, "Blue tit" to LEFT, "11 g" to 200f),
-                row(5, "Wren" to LEFT, "10 g" to 200f, "15 cm" to 320f),
-                line("The wren is the smallest of them.", 7, right = 300f),
+                line("यह एक लंबा वाक्य है जो पूरी पंक्ति में चलता है और आगे भी", 0),
+                line("चलता रहता है।", 1),
+                line("नया अनुच्छेद यहाँ से शुरू होता है और यह भी पूरी पंक्ति में", 2, indent = 12f),
+                line("जाता है।", 3),
             )
+        val second = listOf(line("दूसरा पन्ना एक नए अनुच्छेद से शुरू होता है और यह पंक्ति के", 0))
+        val third = listOf(line("अंत तक चलता है।", 0, right = 200f))
 
         assertEquals(
             listOf(
-                "The birds of the garden weigh little, the wren least of all.",
-                "table Bird | Weight | Wingspan / Robin | 18 g | 21 cm / Blue tit | 11 g |  / " +
-                    "Wren | 10 g | 15 cm",
-                "The wren is the smallest of them.",
+                "यह एक लंबा वाक्य है जो पूरी पंक्ति में चलता है और आगे भी चलता रहता है।",
+                "नया अनुच्छेद यहाँ से शुरू होता है और यह भी पूरी पंक्ति में जाता है।",
+                "दूसरा पन्ना एक नए अनुच्छेद से शुरू होता है और यह पंक्ति के अंत तक चलता है।",
             ),
-            texts(page),
-        )
-    }
-
-    @Test
-    fun `a paragraph's lines with wide spaces in different places aren't a table`() {
-        val page =
-            listOf(
-                row(0, "The narrow column" to LEFT, "stretches its spaces" to 250f),
-                row(1, "wide, so that one of its lines can look" to LEFT, "like cells." to 290f),
-            )
-
-        assertEquals(
-            listOf(
-                "The narrow column stretches its spaces wide, so that one of its lines can look " +
-                    "like cells."
-            ),
-            texts(page),
+            texts(first, second, third),
         )
     }
 

@@ -210,7 +210,10 @@ second `FetchedBooks`), until the user frees its room.
     aloud, it's split where its page ends). A page's columns are found from where its lines start
     and end, on pages of up to 500 lines. Words broken at the end of a line are made whole, and
     Chinese, Japanese and Thai lines join without spaces, their own stops ending sentences and a
-    line starting in letters without capitals carrying one on. Drop caps go back to the start of
+    line starting in letters without capitals carrying one on, unless the one before ended a
+    sentence: their stops end sentences, as Hindi's danda, Urdu's full stop and Arabic's question
+    mark do, and a paragraph in such a script carries on over a page or column only if its
+    sentence does, as its letters can't say a new one starts. Drop caps go back to the start of
     their paragraphs, with a space after one that's a word of its own, as "I" is, which a PDF
     doesn't say: when the text has the letter as a word, hasn't the word it would make with the
     paragraph's first, and has that first word elsewhere, as "was" but not "nother" for "A".
@@ -227,7 +230,11 @@ second `FetchedBooks`), until the user frees its room.
     to columns (`tablesIn`): each in the column of the full rows' it's centred in, at most one a
     column, and every column's cells ending before the next column's start, which a paragraph's
     wide spaces don't do. The book has it as a table, a cell left empty where a row has nothing in
-    its column, and read-aloud reads it a row at a time.
+    its column, and read-aloud reads it a row at a time. A list, its markers in a column of their
+    own as a word processor sets them (a bullet, a symbol font's that says nothing, or a number or
+    letter with its stop), and a list of contents without leaders, three lines or more of words
+    and page numbers going up, aren't tables but text (`isListMarker`, `isContentsLine`): each
+    item, and each line of contents, is a paragraph of its own.
   - **`PdfLayout`** starts chapters where the outline's top lines point, and the lines under them
     too when there are fewer than four, as when a book's title is at the top; without an outline, or
     with one that points at one place at most, at the biggest headings that come more than once. A

@@ -59,7 +59,8 @@ private fun rowsOf(above: PdfLine, below: PdfLine, rowGap: Float): Boolean =
 /**
  * The table lines [first] to [last] of [lines] make, if their cells keep to columns: each in the
  * column of the full rows' it's centred in, at most one a column, and every column's cells ending
- * before the next column's start.
+ * before the next column's start. A list, its markers in a column of their own, as a word processor
+ * sets them, and a list of contents without leaders, its page numbers in one, are text, not tables.
  */
 private fun tableOf(lines: List<PdfLine>, first: Int, last: Int): PdfTable? {
     val rows = lines.subList(first, last + 1).map { it.cells }
@@ -85,7 +86,9 @@ private fun tableOf(lines: List<PdfLine>, first: Int, last: Int): PdfTable? {
             end != null && start != null && end < start
         }
     val inTurn = placed.all { row -> row.zipWithNext().all { (a, b) -> a.first < b.first } }
-    if (full.size < 2 || !apart || !inTurn) return null
+    val list = count == 2 && columns.first().all { isListMarker(it.text) }
+    val table = full.size >= 2 && apart && inTurn && !list && !isContents(rows)
+    if (!table) return null
     return PdfTable(
         first,
         last,
@@ -94,6 +97,40 @@ private fun tableOf(lines: List<PdfLine>, first: Int, last: Int): PdfTable? {
         },
     )
 }
+
+/**
+ * Whether [rows] of cells are a list of contents', each its title in words, then its page number,
+ * the numbers going up.
+ */
+private fun isContents(rows: List<List<PdfCell>>): Boolean {
+    val numbers = rows.map { it.last().text }
+    val pages = numbers.mapNotNull { it.toIntOrNull() }
+    return rows.size >= CONTENTS_LINES &&
+        rows.all { row -> isContentsLine(row) } &&
+        pages.zipWithNext().all { (page, next) -> page <= next }
+}
+
+/** Whether [cells], a line's, are a line of a list of contents: words, then a page number. */
+internal fun isContentsLine(cells: List<PdfCell>): Boolean =
+    cells.size > 1 &&
+        PAGE.matches(cells.last().text) &&
+        cells.dropLast(1).any { cell -> cell.text.any { it.isLetter() } }
+
+/**
+ * Whether [text], the first of a line's cells, is a list's marker: a bullet, or a number or letter
+ * with a stop or a bracket after it. A symbol font's bullet, which says nothing, has no text.
+ */
+internal fun isListMarker(text: String): Boolean = text.isEmpty() || LIST_MARKER.matches(text)
+
+/** A list's marker: a bullet, a dash, a star, or a number or a letter with its stop or bracket. */
+private val LIST_MARKER =
+    Regex("""[•◦▪▫‣⁃∙·○●■□◆◇►▸▹➢➤✓✔→*o\-–—]|\(?(?:\d{1,3}|[A-Za-z]|[ivxlcdm]{1,6})[.)]""")
+
+/** A page number in a list of contents: in figures, or small Roman numerals. */
+private val PAGE = Regex("""\d{1,4}|[ivxlcdm]{1,7}""")
+
+/** How many lines a list of contents has, at least, to tell it from a small table. */
+private const val CONTENTS_LINES = 3
 
 /** How much wider than its letters' size a gap is between a table's cells, at least. */
 private const val CELL_GAP = 1.2f

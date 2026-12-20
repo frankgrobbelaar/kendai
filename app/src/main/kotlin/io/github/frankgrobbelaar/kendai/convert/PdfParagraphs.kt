@@ -320,7 +320,9 @@ internal class PdfParagraphs(
      * lower case. A line on [above]'s row, as a footnote's mark makes one, carries on, and so does
      * a sentence that runs to the right edge and on into a line in lower case, past a picture or a
      * hanging indent. A heading's lines, short or centred, and often farther apart than the text's,
-     * go together unless they're more than a line and a half apart.
+     * go together unless they're more than a line and a half apart. A list's item, its marker set
+     * apart from its words, and a list of contents' line after another, its page number set apart,
+     * start their own.
      */
     private fun breaks(
         above: PdfLine,
@@ -332,6 +334,9 @@ internal class PdfParagraphs(
         if (isHeadingSize(above.size)) {
             return below.top - above.bottom > (above.bottom - above.top) * HEADING_GAP
         }
+        // A list's item, and a list of contents' line, is a line of its own.
+        val listed = below.cells.size > 1 && isListMarker(below.cells.first().text)
+        if (listed || isContentsLine(above.cells) && isContentsLine(below.cells)) return true
         val width = column.endInclusive - column.start
         val full = above.right >= column.endInclusive - width * SHORT
         val runsOn = !endsSentence(above.text) && startsMidSentence(below.text)
@@ -414,15 +419,16 @@ internal class PdfParagraphs(
     /**
      * Whether [block], starting a page or column, carries on the paragraph that ended at [above]:
      * not if its first line is further in than its others, as a new paragraph's is, if [above]
-     * ended a sentence and [block] starts one, or if [above] says nothing in words, as a scene
-     * break's stars don't.
+     * ended a sentence and [block] doesn't carry it on in lower case, which a script without
+     * capitals can't say, or if [above] says nothing in words, as a scene break's stars don't.
      */
     private fun carriesOn(above: PdfLine, block: Lines): Boolean {
         val below = block.lines.first()
+        val lower = below.text.firstOrNull { it.isLetter() }?.isLowerCase() == true
         return sameSize(above.size, below.size) &&
             below.left - block.left <= height * INDENT &&
             says(above) &&
-            (!endsSentence(above.text) || startsMidSentence(below.text))
+            (!endsSentence(above.text) || lower)
     }
 
     /**
@@ -651,7 +657,12 @@ internal class PdfParagraphs(
 
         /** What can open a paragraph before its first letter, such as quotes. */
         const val OPENERS = "\"'(\u2018\u201C\u00AB\u2039「『（【〈《〔"
-        const val STOPS = ".!?:\u2026。！？"
+        /**
+         * What ends a sentence, Chinese and Japanese stops too, and those of scripts without
+         * capitals that have their own: Devanagari's dandas, Urdu's full stop, Arabic's question
+         * mark, Armenian's, Ethiopic's, Myanmar's, Khmer's and Tibetan's full stops.
+         */
+        const val STOPS = ".!?:\u2026。！？।॥۔؟։።။។།"
 
         /** The scripts written without spaces between words, and the blocks of their marks. */
         val UNSPACED =
