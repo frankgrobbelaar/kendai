@@ -275,7 +275,8 @@ second `FetchedBooks`), until the user frees its room.
   - **A job asks** for the password of a PDF it has none for, once the PDF is on the phone: a
     server's, which only its copy, fetched by the job, says is locked, or one in a job carried on
     after kendai was closed, which forgot the passwords given. The job waits, its card and its
-    notification saying it waits for the PDF's password (`Progress.locked`), and the Jobs screen
+    notification saying it waits for the PDF's password (`Progress.locked`), the time it waits left
+    out of the pace its time left is guessed from (`ProgressClock.waiting`), and the Jobs screen
     asks in the same sheet, with the same words; a password is tried on the copy before the job
     carries on with it, and is then kept as one given is. Back leaves the PDF unconverted, saying
     it's locked with a password, and the job goes on with the rest; a pause stops the asking, and

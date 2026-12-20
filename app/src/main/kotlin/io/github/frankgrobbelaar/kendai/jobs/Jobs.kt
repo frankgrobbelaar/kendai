@@ -748,7 +748,7 @@ class Jobs(
             val encoding = job.encoding
             val fingerprint =
                 onDevice(job, index, clock, chosen = encoding != null) { file, fingerprint ->
-                    val password = passwords.of(job, index, file, ::show)
+                    val password = clock.waiting { passwords.of(job, index, file, ::show) }
                     if (encoding != null) converter.recode(file, encoding, made, converted)
                     else converter.convert(file, into, made, password, converted)
                     fingerprint

@@ -4,7 +4,8 @@ import io.github.frankgrobbelaar.kendai.cleanup.Reading
 
 /**
  * Works out how far a running [job] has got, at most once each whole percent so a slow e-ink screen
- * isn't redrawn for every step, and guesses the time left from the pace so far.
+ * isn't redrawn for every step, and guesses the time left from the pace so far, the time it waited
+ * for someone left out.
  */
 internal class ProgressClock(job: Job, private val clock: () -> Long) {
     private val books = job.books.size
@@ -29,6 +30,22 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
     private var shown = -1
     private var shownReading: Reading? = null
     private var shownFetched = -1
+
+    /** How long the job has waited for someone, as for a PDF's password, in milliseconds. */
+    private var waited = 0L
+
+    /**
+     * Does [block], which waits for someone, as asking for a PDF's password does, leaving the time
+     * it takes out of the pace, so a job that waited doesn't guess it has long left.
+     */
+    suspend fun <T> waiting(block: suspend () -> T): T {
+        val from = clock()
+        try {
+            return block()
+        } finally {
+            waited += clock() - from
+        }
+    }
 
     /**
      * How far it is [fraction] of the way through the book at [index], [reading] the text on one of
@@ -67,7 +84,7 @@ internal class ProgressClock(job: Job, private val clock: () -> Long) {
 
     /** The time left at the pace so far, once there's been enough of it to go on. */
     private fun secondsLeft(whole: Float): Long? {
-        val spent = clock() - startedAt
+        val spent = clock() - startedAt - waited
         val done = whole - startedFrom
         if (spent < SETTLING_MILLIS || done < SETTLING_SHARE) return null
         return ((1 - whole) / done * spent / MILLIS).toLong()

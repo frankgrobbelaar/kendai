@@ -2,6 +2,7 @@ package io.github.frankgrobbelaar.kendai.jobs
 
 import io.github.frankgrobbelaar.kendai.cleanup.Reading
 import io.github.frankgrobbelaar.kendai.library.BookFormat
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -37,6 +38,19 @@ class ProgressClockTest {
         assertEquals(Progress(1, 0.5f, 10L), clock.done(0))
         time = 20_000
         assertEquals(Progress(1, 0.75f, 6L), clock.at(1, 0.5f))
+    }
+
+    @Test
+    fun `the time a job waits for a password isn't counted in its pace`() = runTest {
+        var time = 0L
+        val books = (1..4).map { JobBook("$it.pdf", "$it", "$it") }
+        val clock = ProgressClock(Job(1, BookFormat.Epub, books), clock = { time })
+
+        // Twenty minutes waiting for the first book's password.
+        clock.waiting { time += 20 * 60_000L }
+        time += 15_000
+        // A book took fifteen seconds, so the three left take forty-five more.
+        assertEquals(Progress(1, 0.25f, 45L), clock.done(0))
     }
 
     @Test
