@@ -73,7 +73,75 @@ class ShrunkFaxTest {
         }
     }
 
+    @Test
+    fun `a halftone's grey and a dither's keep their tone, scaled down`() {
+        // A 25% grey as print has it, a dot 2 pixels across in every 4, and as a scanner dithers
+        // it.
+        val halftone =
+            Plane(SIDE, SIDE).apply {
+                for (y in 0 until SIDE) {
+                    for (x in 0 until SIDE) this[x, y] = if (x % 4 < 2 && y % 4 < 2) 0 else WHITE
+                }
+            }
+
+        for (grey in listOf(halftone, dithered(QUARTER))) {
+            val shrunk = shrunkFax(bitsOf(grey), SIDE, SIDE, SIDE / 2, SIDE / 2)
+            assertEquals(QUARTER, blackShare(shrunk), 0.03f)
+        }
+    }
+
+    @Test
+    fun `a line a pixel wide is kept across a grey, which keeps its tone`() {
+        val grey = dithered(QUARTER).apply { for (i in 0 until SIDE) this[ACROSS, i] = 0 }
+
+        val shrunk = shrunkFax(bitsOf(grey), SIDE, SIDE, SIDE / 2, SIDE / 2)
+
+        assertTrue((0 until SIDE / 2).all { shrunk[ACROSS / 2, it] == 0 })
+        assertEquals(QUARTER, blackShare(shrunk), 0.03f)
+    }
+
+    /** A [SIDE] pixels square of [share] black, dithered as Floyd and Steinberg do. */
+    private fun dithered(share: Float): Plane {
+        val plane = Plane(SIDE, SIDE)
+        var errors = FloatArray(SIDE + 2)
+        var below = FloatArray(SIDE + 2)
+        for (y in 0 until SIDE) {
+            for (x in 0 until SIDE) {
+                val dark = share + errors[x + 1]
+                val black = dark >= 0.5f
+                plane[x, y] = if (black) 0 else WHITE
+                val off = if (black) dark - 1 else dark
+                errors[x + 2] += off * 7 / 16
+                below[x] += off * 3 / 16
+                below[x + 1] += off * 5 / 16
+                below[x + 2] += off / 16
+            }
+            errors = below
+            below = FloatArray(SIDE + 2)
+        }
+        return plane
+    }
+
+    /** [plane]'s pixels as a black and white picture's bits, a bit each, 0 for black. */
+    private fun bitsOf(plane: Plane): ByteArray {
+        val rowBytes = (plane.width + 7) / 8
+        val bits = ByteArray(rowBytes * plane.height)
+        for (y in 0 until plane.height) {
+            for (x in 0 until plane.width) {
+                if (plane[x, y] != 0) {
+                    val at = y * rowBytes + x / 8
+                    bits[at] = (bits[at].toInt() or (0x80 ushr (x % 8))).toByte()
+                }
+            }
+        }
+        return bits
+    }
+
+    private fun blackShare(plane: Plane): Float =
+        plane.levels.count { (it.toInt() and 0xFF) < WHITE / 2 }.toFloat() / plane.levels.size
+
     private companion object {
+        const val QUARTER = 0.25f
         const val SIDE = 600
         const val ACROSS = 301
         const val DOWN = 151

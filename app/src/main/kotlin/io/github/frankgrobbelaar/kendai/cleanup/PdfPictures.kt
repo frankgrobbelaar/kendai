@@ -164,26 +164,14 @@ internal object PdfPictures {
         image.width.toLong() * image.height <= mostPixels.toLong() * Int.SIZE_BYTES * Byte.SIZE_BITS
 
     /**
-     * Black and white [image], read whole, scaled down to [width] by [height]: each pixel black if
-     * any of those it stands for is, so a line a pixel wide in a fax scanned finer is kept, which
-     * taking one pixel in every few, as PDFBox does, could lose. Its bits are read as its filters
-     * leave them, with 0 for black, as grey has it; a picture whose Decode array turns them about
-     * isn't shrunk.
+     * Black and white [image], read whole, scaled down to [width] by [height] as [shrunkFax] does:
+     * its lines kept, and its greys, a halftone's or a dither's, as grey as they were. Its bits are
+     * read as its filters leave them, with 0 for black, as grey has it; a picture whose Decode
+     * array turns them about isn't shrunk.
      */
     private fun blackAndWhite(image: PDImageXObject, width: Int, height: Int): Picture {
         val bits = image.createInputStream().use { it.readBytes() }
-        val rowBytes = (image.width + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS
-        // The column of the scaled down picture each of the picture's columns falls in.
-        val across = IntArray(image.width) { (it.toLong() * width / image.width).toInt() }
-        val plane = Plane(width, height).apply { levels.fill(WHITE.toByte()) }
-        for (row in 0 until image.height) {
-            val y = (row.toLong() * height / image.height).toInt()
-            for (x in 0 until image.width) {
-                val byte = bits[row * rowBytes + x / Byte.SIZE_BITS].toInt()
-                if (byte and (HIGH_BIT ushr (x % Byte.SIZE_BITS)) == 0) plane[across[x], y] = 0
-            }
-        }
-        return Picture(listOf(plane))
+        return Picture(listOf(shrunkFax(bits, image.width, image.height, width, height)))
     }
 
     /** How many of [image]'s pixels PDFBox reads one of, across and down, to give enough. */
@@ -292,9 +280,6 @@ internal object PdfPictures {
 
     /** What makes a picture's look depend on more than its own pixels. */
     private val UNSHRINKABLE = listOf(COSName.SMASK, COSName.MASK, COSName.DECODE, COSName.F)
-
-    /** The first pixel's bit in a byte of a picture of a bit a pixel. */
-    private const val HIGH_BIT = 0x80
 
     private val READABLE =
         setOf(

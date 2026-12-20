@@ -3158,9 +3158,12 @@ asks for a language, and fixing details.
     where it's drawn largest says how many pixels 300 dpi gives it. One with more is scaled down to
     that, decoded by Android if it's a JPEG, at half its size or less where that still gives enough,
     or by PDFBox, taking one pixel in every few; a black and white one is read whole, a bit a pixel,
-    and a pixel scaled down is black if any of those it stands for is, so a line a pixel wide in a
-    fax scanned finer isn't lost, unless its bits would take more memory than a picture decoded
-    whole may. Each is saved again in its place: a fax if it was black and white, or a JPEG at 75 or
+    unless its bits would take more memory than a picture decoded whole may (`shrunkFax`): a run of
+    black along a row or a column at least two of its new pixels long, a line, stays black wherever
+    it goes, so a line a pixel wide in a fax scanned finer isn't lost, and the rest keeps its tone,
+    each new pixel as dark as the share of black among those it stands for, made black or white by
+    Floyd and Steinberg's error diffusion, so a halftone's or a dither's grey stays grey; were each
+    pixel with any black in it black, a 25% halftone would come out solid black. Each is saved again in its place: a fax if it was black and white, or a JPEG at 75 or
     its own quality if that's lower, grey only if it was grey or every pixel is, so a signature or
     an icon keeps its colour, and with its ICC profile, if it has one, and as many components, so
     its colours stay as they were. One that wouldn't come out smaller keeps its bytes, and so does
