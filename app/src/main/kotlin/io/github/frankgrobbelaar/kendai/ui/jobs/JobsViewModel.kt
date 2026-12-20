@@ -131,11 +131,25 @@ class JobsViewModel(
 
     fun pause(id: Long) = jobs.pause(id)
 
-    fun resume(id: Long) = jobs.resume(id)
+    fun resume(id: Long) {
+        forgetTried(id)
+        jobs.resume(id)
+    }
 
     fun cancel(id: Long) = jobs.cancel(id)
 
-    fun retry(id: Long) = jobs.retry(id)
+    fun retry(id: Long) {
+        forgetTried(id)
+        jobs.retry(id)
+    }
+
+    /**
+     * Forgets the password tried for the job with this [id], as it starts again, so the sheet that
+     * asks for it afresh doesn't say it's wrong before anything's typed.
+     */
+    private fun forgetTried(id: Long) {
+        if (tried.value?.job == id) tried.value = null
+    }
 
     /**
      * Tries [password] on the PDF a job waits for: the job carries on with it if it's the PDF's,

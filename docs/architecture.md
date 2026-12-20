@@ -279,7 +279,8 @@ second `FetchedBooks`), until the user frees its room.
     asks in the same sheet, with the same words; a password is tried on the copy before the job
     carries on with it, and is then kept as one given is. Back leaves the PDF unconverted, saying
     it's locked with a password, and the job goes on with the rest; a pause stops the asking, and
-    the job asks again as it carries on. The password opens the PDF and its outline, as in the
+    the job asks again as it carries on, or is tried again, the sheet saying nothing of a password
+    tried before. The password opens the PDF and its outline, as in the
     reader, and isn't logged.
   - **Figures and equations** are pictures in the book. Each page with text is drawn small, a cell
     to 3 points, or bigger on a page more than 600 cells across, as a poster's is, and ink that

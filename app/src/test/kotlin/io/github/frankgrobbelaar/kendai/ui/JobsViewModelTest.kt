@@ -159,6 +159,28 @@ class JobsViewModelTest {
         }
 
     @Test
+    fun `a password tried wrong is forgotten once the job's paused and carried on`() = runTest {
+        val locks = PdfLocks { path, password ->
+            File(path).readText().removePrefix(FakeConverter.LOCKED) == password
+        }
+        val jobs = jobs(passwords = JobPasswords(locks))
+        val id = jobs.convert(listOf(book("Ledger.pdf", "locked:open sesame")), BookFormat.Epub)
+        val screen = JobsViewModel(jobs, SavedStateHandle())
+        screen.state.first { it.password != null }
+        screen.unlock("open sez me")
+        screen.state.first { it.password?.ask?.wrong == true }
+
+        screen.pause(id)
+        jobs.all.first { all -> all.single().status == Job.Status.Paused }
+        screen.resume(id)
+
+        assertEquals(
+            PasswordAsk("Ledger"),
+            screen.state.first { it.password != null }.password?.ask,
+        )
+    }
+
+    @Test
     fun `a PDF left without its password isn't converted`() = runTest {
         val locks = PdfLocks { _, password -> password == "open sesame" }
         val jobs = jobs(passwords = JobPasswords(locks))
