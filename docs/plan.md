@@ -504,6 +504,11 @@ Tablets and e-ink come in slices, each released on its own:
     elsewhere all of a book's files, but one in the folder already, which stays. Its foot no longer
     says other copies stay, and its size is every file's. A book's copies moved or copied into one
     folder keep apart by number, "Kokoro (1).epub", as any name that's taken does.
+  - Details shows a book's description and language as built, where the board has room for them,
+    read from its file each time it opens, with no change to the database. A PDF's language isn't
+    read: Details reads a PDF with PDFium, which, as kendai has it, doesn't read the catalog's
+    `Lang`, and kendai's PDFBox is in Clean up and the reader's links, not the library, so reading
+    it would open each PDF a second time, whole, in Java, each time Details opens, for one row.
 - **Share and Open with, if it's seen:** a book on a server is fetched for Share and Open with
   while the library waits, not as a job in Jobs, as it's wanted only while the user waits, and a
   job would wait behind long ones, such as a Clean up; its copy is kept a day for the other app, so
@@ -521,9 +526,8 @@ Tablets and e-ink come in slices, each released on its own:
 - **Details, the rest:**
   - A book's description and language are read from its file each time Details or Edit details
     opens, not kept: a book on a server out of reach shows neither, and a PDF on a server no
-    description, as it would be read for it each time. A PDF's language isn't read, as
-    PDFium, as kendai has it, doesn't read the catalog's `Lang`. Keeping them with the book would
-    answer both. Polish.
+    description, as it would be read for it each time. Keeping them with the book, which changes
+    the database, would answer both, and a PDF's language with them. Polish.
   - A reflowed book's pages show once it's ten pages in, as counting them means laying it out as
     its reader does; a PDF's on a server, or a RAR, 7z or tar comic's, once it's opened, as
     counting them would read the file, whole or in pieces, each time. Polish.
