@@ -557,10 +557,12 @@ second `FetchedBooks`), until the user frees its room.
     pair before it either way; a book turned the other way while it's open keeps those pages in the
     centre until it opens again.
   - Its pager follows a finger across, which an e-ink screen can't show smoothly, so in e-ink a
-    swipe turns the page at once, as a comic's does: once a finger alone has gone further across
-    than the touch slop, its touch is kendai's, so the page under it lets go, and the page turns as
-    the finger lifts (`swipesTurnAtOnce`). A page zoomed in pans as before while it can go the way
-    the finger heads, as its web view says (`pagePans`), and a finger held first is choosing words.
+    swipe turns the page at once, as a comic's does: once a finger alone has gone further than the
+    touch slop, its touch is kendai's, so the page under it lets go, and if it went mostly across,
+    the page turns as the finger lifts (`swipesTurnAtOnce`). A drag mostly up or down turns nothing,
+    and is kendai's all the same, so the pager doesn't slide by however far a finger drifts across.
+    A page zoomed in pans as before while it can go the way the finger heads, across or up and down,
+    as its web view says (`pagePans`), and a finger held first is choosing words.
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
   ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
   names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,

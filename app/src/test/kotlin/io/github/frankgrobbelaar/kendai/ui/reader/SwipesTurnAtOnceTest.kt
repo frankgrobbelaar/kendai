@@ -1,6 +1,6 @@
 package io.github.frankgrobbelaar.kendai.ui.reader
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,18 +30,20 @@ class SwipesTurnAtOnceTest {
 
     private val turns = mutableListOf<PageTurn>()
 
-    /** How far what's under the swipes was dragged across, as Readium's pager would be. */
-    private var dragged = 0f
+    /**
+     * How far what's under the swipes was dragged, as Readium's pager or a page zoomed in would be.
+     */
+    private var dragged = Offset.Zero
 
     /** Pages, on a page that can pan as [canPan] says, as a page zoomed in can. */
-    private fun show(canPan: (Boolean) -> Boolean = { false }) {
+    private fun show(canPan: (Offset) -> Boolean = { false }) {
         compose.setContent {
             Box(
                 Modifier.size(300.dp).testTag(PAGES).swipesTurnAtOnce(Unit, canPan) { turns += it }
             ) {
                 Box(
                     Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectHorizontalDragGestures { _, across -> dragged += across }
+                        detectDragGestures { _, drag -> dragged += drag }
                     }
                 )
             }
@@ -55,20 +59,52 @@ class SwipesTurnAtOnceTest {
 
         // Swiping left brings the page on the right, as a tap on the right does.
         assertEquals(listOf(PageTurn.Right, PageTurn.Left), turns)
-        assertEquals(0f, dragged)
+        assertEquals(Offset.Zero, dragged)
     }
 
     @Test
     fun `a page zoomed in pans the way it can, and turns once it can't`() {
-        // Zoomed in at its left edge, it can pan right but not left.
-        show(canPan = { toRight -> toRight })
+        // Zoomed in at its left edge, it can pan right, up and down, but not left: a finger moving
+        // left pans it to its right.
+        show(canPan = { moved -> abs(moved.y) >= abs(moved.x) || moved.x < 0 })
 
         compose.onNodeWithTag(PAGES).performTouchInput { swipeLeft() }
         val panned = dragged
         compose.onNodeWithTag(PAGES).performTouchInput { swipeRight() }
 
-        assertEquals(true, panned < 0f)
+        assertEquals(true, panned.x < 0f)
         assertEquals(listOf(PageTurn.Left), turns)
+    }
+
+    @Test
+    fun `a drag down a page zoomed in pans it, though it drifts the way it can't pan`() {
+        show(canPan = { moved -> abs(moved.y) >= abs(moved.x) || moved.x < 0 })
+
+        compose.onNodeWithTag(PAGES).performTouchInput { drifting(down = 1f) }
+
+        assertEquals(emptyList<PageTurn>(), turns)
+        assertEquals(true, dragged.y > 0f)
+    }
+
+    @Test
+    fun `a drag up or down drifting across turns nothing, and the page under it doesn't move`() {
+        show()
+
+        compose.onNodeWithTag(PAGES).performTouchInput { drifting(down = -1f) }
+        compose.onNodeWithTag(PAGES).performTouchInput { drifting(down = 1f) }
+
+        assertEquals(emptyList<PageTurn>(), turns)
+        assertEquals(Offset.Zero, dragged)
+    }
+
+    /**
+     * A finger dragged from the middle a third of the way up or [down] the page, drifting right by
+     * a tenth of that, further than the touch slop, as a finger seldom goes straight.
+     */
+    private fun TouchInjectionScope.drifting(down: Float) {
+        down(center)
+        repeat(STEPS) { moveBy(Offset(height / 30f / STEPS, down * height / 3f / STEPS)) }
+        up()
     }
 
     @Test

@@ -12,7 +12,7 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A page turned in a fixed-layout book while it's laid out again, as the panel beside it opens or
   closes, turns once it's ready, rather than being lost.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
-  sliding it across; a page zoomed in still pans.
+  sliding it across; a page zoomed in still pans, and a drag up or down never turns it.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,
   is in the middle of the screen, as a comic's is, rather than on its side of the spine beside an
   empty page.

@@ -4,16 +4,25 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.compose.ui.geometry.Offset
 import androidx.core.net.toUri
 import androidx.core.view.children
+import kotlin.math.abs
 import org.readium.r2.shared.util.Url
 
 /**
- * Whether the page on the screen among this view's is zoomed in and can pan further [toRight], or
- * else to its left, as Readium pans a page zoomed in that a finger drags.
+ * Whether the page on the screen among this view's is zoomed in and can pan the way a finger that's
+ * [moved] so far heads, mostly across or mostly up or down, as Readium pans a page zoomed in that a
+ * finger drags: a finger moving left pans it to its right, and one moving up pans it down.
  */
-internal fun View.pagePans(toRight: Boolean): Boolean =
-    pageOnScreen()?.canScrollHorizontally(if (toRight) 1 else -1) == true
+internal fun View.pagePans(moved: Offset): Boolean {
+    val page = pageOnScreen() ?: return false
+    return if (abs(moved.x) > abs(moved.y)) {
+        page.canScrollHorizontally(if (moved.x < 0) 1 else -1)
+    } else {
+        page.canScrollVertically(if (moved.y < 0) 1 else -1)
+    }
+}
 
 /** The web view among this view's that's on the screen, showing the page. */
 internal fun View.pageOnScreen(): WebView? = pagesOnScreen().firstOrNull()
