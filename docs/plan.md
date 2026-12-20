@@ -432,6 +432,10 @@ Tablets and e-ink come in slices, each released on its own:
 - **Clean up, from slice 1's review:**
   - A two-page scan's halves overlap by a pixel where it's split. Polish.
   - PDFBox needs about three times a PDF's size free while it writes one. Polish.
+  - A Clean up's pages, kept in its folder so a pause carries on (`MadePages`), add about the
+    book's size to the room it needs, and stay while a job that stopped waits to be tried again,
+    so a big scan that fitted before can now stop with no room near its end. Nothing checks for
+    room before a job starts, so there's no check to count them in. Polish.
   - A blank scanned page whose spine shadow runs wider than the edge band, 8% of the page, is
     kept. Polish.
   - A copy drawn again and saved as a new file keeps the original's title, so the library shows

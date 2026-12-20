@@ -3096,7 +3096,8 @@ asks for a language, and fixing details.
     are kept as they are is rearranged from its first page again, which is quick, but the text
     already read on its pages isn't read again: each picture's text is kept as JSON beside the
     pages, in `texts` (`Work.keep`), in the order the pictures are read, as it is for a page drawn
-    again that a pause cut short. Both are let go once the book is whole.
+    again that a pause cut short. Both are let go once the book is whole. They add about the book's
+    size to the room the job needs, and stay while a job that stopped waits to be tried again.
   - A comic is zipped again as a CBZ (`CbzWriter`), its pages numbered in order, with at least four
     digits, and stored, as pictures are compressed already, but for a BMP, which is deflated, and a
     picture whose first 64 KB deflate a tenth smaller or more, at the quickest level, which is then
