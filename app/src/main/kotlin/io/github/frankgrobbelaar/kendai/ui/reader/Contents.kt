@@ -197,6 +197,12 @@ data class TextOnScreen(
      * isn't known, as then this is where the screen is.
      */
     val at: Double? = null,
+    /**
+     * How far the file's first screen reaches, in letters, for words that aren't on the screen, as
+     * a bookmark's or a highlight's aren't, so a screen's is taken; null for the screen itself,
+     * which is the first if it starts the file.
+     */
+    val firstScreen: Int? = null,
 )
 
 /**
@@ -213,7 +219,9 @@ class WhereaboutsGauge(
 ) {
     private var pace = Pace()
     private val timer = PageTimer(now)
-    private var text: TextOnScreen? = null
+    /** Where the screen is in its chapter's text, as the page last said it. */
+    var text: TextOnScreen? = null
+        private set
 
     /** How many times the voice had been skipped as the reader last came to a page. */
     private var skipsSeen = 0
@@ -372,8 +380,9 @@ fun chapterAt(resource: Int, contents: List<ContentsItem>, text: TextOnScreen? =
  * the screen has reached, the deepest of those that start together. A screen that's reached none is
  * in the chapter before, as the end of a chapter split across files by size is; but the file's
  * first screen is in its first line if that's on it, as a chapter whose number comes before its
- * heading's place is. Till then, it's the resource's last line that points at its start, else its
- * first line. A resource without lines of its own is still in the chapter before it.
+ * heading's place is, and so are words before the line on it. Till then, it's the resource's last
+ * line that points at its start, else its first line. A resource without lines of its own is still
+ * in the chapter before it.
  */
 private fun chapterOf(resource: Int, contents: List<ContentsItem>, shown: TextOnScreen?): Int {
     val own = contents.indices.filter { contents[it].resource == resource }
@@ -393,10 +402,11 @@ private fun chapterOf(resource: Int, contents: List<ContentsItem>, shown: TextOn
                     .filter { (_, letter) -> letter <= shown.first }
                     .maxWithOrNull(compareBy({ it.second }, { it.first }))
             // The file's first line, the deepest of those that start together, on its first screen.
+            val firstScreen = shown.firstScreen ?: shown.end.takeIf { shown.first == 0 }
             val opening =
                 placed.minWithOrNull(compareBy({ it.second }, { -it.first }))?.takeIf { (_, letter)
                     ->
-                    shown.first == 0 && letter < shown.end
+                    firstScreen != null && letter < firstScreen
                 }
             (reached ?: opening)?.first ?: before
         }

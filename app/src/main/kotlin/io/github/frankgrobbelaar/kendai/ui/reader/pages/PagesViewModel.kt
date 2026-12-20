@@ -413,7 +413,8 @@ class PagesViewModel(
             fingerprint = book.fingerprint,
             scope = appScope,
             documents = application.contentResolver,
-            rowOf = ::rowOf,
+            // A PDF's highlight is in the outline's entry its page is in, whatever words it takes.
+            rowOf = { highlight, _ -> rowOf(highlight) },
             text = ::highlightsText,
         )
 

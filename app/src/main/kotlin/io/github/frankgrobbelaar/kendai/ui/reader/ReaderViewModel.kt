@@ -626,17 +626,18 @@ class ReaderViewModel(
     }
 
     /**
-     * [highlight], of words selected on the screen, as the Highlights tab will list it: in the
-     * chapter the bars name, if the screen is in its file; null until the book is open.
+     * [highlight], of words selected on the screen, which take [letters] of their chapter's text if
+     * that's known, as the Highlights tab will list it, in the chapter its words are in
+     * ([chapterOfSelected]); null until the book is open.
      */
-    private fun draftRowOf(highlight: Highlight): HighlightRow? {
+    private fun draftRowOf(highlight: Highlight, letters: IntRange?): HighlightRow? {
         val reading = state.value as? ReaderUiState.Reading ?: return null
         val publication = publication ?: return null
         val bookPages = pages ?: return null
         val resource = publication.indexOf(highlight.locator) ?: return null
         val shown = latest.value?.let { publication.indexOf(it) } == resource
-        val chapter =
-            if (shown) reading.whereabouts.chapter else chapterAt(resource, reading.contents)
+        val bars = reading.whereabouts.chapter.takeIf { shown }
+        val chapter = chapterOfSelected(resource, reading.contents, letters, gauge.text, bars)
         return highlightRow(highlight, resource, bookPages, chapter)
     }
 
@@ -1060,7 +1061,8 @@ private suspend fun foundRowOf(found: Found, pages: Pages, chapters: MarkChapter
         key = "${found.chapter}:${found.at}",
         at = found.locator,
         page = pages.pageIn(found.chapter, found.locator.locations.progression ?: 0.0),
-        chapter = chapters.ofFind(found.chapter, found.locator, found.at),
+        chapter =
+            chapters.ofFind(found.chapter, found.locator, found.at, found.snippet.words.length),
         snippet = found.snippet,
     )
 

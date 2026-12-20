@@ -102,9 +102,9 @@ data class HighlightRow(
  * The reader's highlights in the book with [fingerprint], for its reader to change, as
  * [Bookmarking] changes bookmarks: each change is made in [scope], the app's, in the order they're
  * asked for. Words are placed by [place] first, as finely as the book allows, and [rowOf] says
- * where a highlight is. [text] is the book's highlights as exported, which are written through
- * [documents]; and [lettersOf] finds the letters of a fixed-layout page's text that quoted words
- * take.
+ * where a highlight is, from the letters of its chapter's text its words take, if they're known.
+ * [text] is the book's highlights as exported, which are written through [documents]; and
+ * [lettersOf] finds the letters of a fixed-layout page's text that quoted words take.
  */
 class Highlighting(
     private val marks: Marks,
@@ -112,7 +112,7 @@ class Highlighting(
     private val scope: CoroutineScope,
     private val documents: ContentResolver,
     private val place: (Locator) -> Locator = { it },
-    private val rowOf: (Highlight) -> HighlightRow? = { null },
+    private val rowOf: (Highlight, letters: IntRange?) -> HighlightRow? = { _, _ -> null },
     private val text: suspend () -> String = { "" },
     private val lettersOf: suspend (Locator) -> IntRange? = { null },
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -141,7 +141,10 @@ class Highlighting(
      * null until the book is open.
      */
     fun draft(selected: Selected): HighlightRow? =
-        rowOf(Highlight(NEW_HIGHLIGHT, place(selected.locator), HighlightColour.Seal, note = ""))
+        rowOf(
+            Highlight(NEW_HIGHLIGHT, place(selected.locator), HighlightColour.Seal, note = ""),
+            selected.letters,
+        )
 
     /**
      * The highlight the [selected] words are, or lie within, if there's one, found as highlighting

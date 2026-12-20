@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.places.HighlightColour
 import io.github.frankgrobbelaar.kendai.savedSoon
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderUiState
 import io.github.frankgrobbelaar.kendai.ui.reader.ReaderViewModel
+import io.github.frankgrobbelaar.kendai.ui.reader.Selected
 import io.github.frankgrobbelaar.kendai.ui.reader.TextOnScreen
 import java.io.File
 import kotlin.math.abs
@@ -22,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
 import org.robolectric.RobolectricTestRunner
 
 /** Where the reader is in a book, as the bars and the footer say it. */
@@ -86,8 +88,9 @@ class ReaderWhereaboutsTest : ReaderTests() {
             val shirt =
                 Locator.Text(before = "I stuffed a ", highlight = "shirt", after = " or two.")
 
-            // A bookmark further down, which starts with the second chapter's words.
-            reader.bookmarks.add(start.at(progression = 0.9), "I stuffed a shirt or two.")
+            // A bookmark where Readium's place is in the first chapter, but whose words, which it
+            // starts with, are the second's.
+            reader.bookmarks.add(start.at(progression = 0.1), "I stuffed a shirt or two.")
             marks.highlight("fingerprint", start.copy(text = shirt), HighlightColour.Sage, "")
             reader.search.start("stuffed")
 
@@ -102,6 +105,91 @@ class ReaderWhereaboutsTest : ReaderTests() {
             assertEquals("The Carpet-Bag", listed.bookmarks.single().chapter)
             assertEquals("The Carpet-Bag", listed.highlights.orEmpty().single().chapter)
             assertEquals("The Carpet-Bag", listed.search.found.single().chapter)
+        }
+
+    /**
+     * A book whose second file has what [opens] it, a chapter's number, before the place its line
+     * in the contents points to.
+     */
+    private fun numbered(opens: String = "<p>Chapter 2</p>"): File =
+        Samples.epub(
+            File(folder.root, "Storm.epub"),
+            chapters =
+                listOf(
+                    "<h1>The Calm</h1><p>All was still.</p>",
+                    "$opens<h2 id='c2'>The Storm</h2><p>It was a dark night.</p>",
+                ),
+            contents = listOf("text.xhtml" to "The Calm", "text2.xhtml#c2" to "The Storm"),
+        )
+
+    /**
+     * The chapters [reader]'s bookmark, highlight and find of "Chapter", at its second file's
+     * start, are listed in.
+     */
+    private suspend fun ReaderViewModel.markedAtTheStart(): List<String?> {
+        reading()
+        val start = checkNotNull(locatorAt(0.0))
+        // The second file, next to the first.
+        val second = checkNotNull(Url(start.href.toString().replace("text.xhtml", "text2.xhtml")))
+        val opening = start.copy(href = second, locations = Locator.Locations(progression = 0.0))
+        bookmarks.add(opening, "Chapter 2 The Storm It was a dark night.")
+        this@ReaderWhereaboutsTest.marks.highlight(
+            "fingerprint",
+            opening.copy(text = Locator.Text(highlight = "Chapter 2", after = "The Storm")),
+            HighlightColour.Sage,
+            "",
+        )
+        search.start("Chapter")
+        val listed =
+            state.first { state ->
+                val reading = state as? ReaderUiState.Reading
+                reading != null &&
+                    reading.bookmarks.size == 1 &&
+                    reading.highlights.orEmpty().size == 1 &&
+                    reading.search.found.size == 1
+            } as ReaderUiState.Reading
+        return listOf(
+            listed.bookmarks.single().chapter,
+            listed.highlights.orEmpty().single().chapter,
+            listed.search.found.single().chapter,
+        )
+    }
+
+    @Test
+    fun `marks before a chapter's heading, on its file's first screen, are in that chapter`() =
+        readingTest {
+            assertEquals(List(3) { "The Storm" }, reader(numbered()).markedAtTheStart())
+        }
+
+    @Test
+    fun `marks further before a chapter's heading than a screen are in the chapter before`() =
+        readingTest {
+            // The end of the chapter before, split from it by size, more than a screen long.
+            val tail = List(200) { "Still" }.joinToString(" ")
+            val reader = reader(numbered(opens = "<p>Chapter 2 $tail</p>"))
+
+            assertEquals(List(3) { "The Calm" }, reader.markedAtTheStart())
+        }
+
+    @Test
+    fun `words just highlighted are in the chapter they're in at once, not the screen's`() =
+        readingTest {
+            val reader = reader(twoChapters())
+            reader.reading()
+            val start = checkNotNull(reader.locatorAt(0.0))
+            reader.onLocation(start)
+            // The screen starts in the first chapter and shows the start of the second, where the
+            // page counts the letters "shirt" takes.
+            reader.gauge.shown(
+                TextOnScreen(0, first = 0, letters = 55, mapOf("one" to 0, "two" to 22), end = 55)
+            )
+            val shirt =
+                Locator.Text(before = "I stuffed a ", highlight = "shirt", after = " or two.")
+
+            val draft = reader.highlights.draft(Selected(start.copy(text = shirt), 44..48))
+
+            assertEquals("Loomings", reading(reader).whereabouts.chapter)
+            assertEquals("The Carpet-Bag", draft?.chapter)
         }
 
     @Test
