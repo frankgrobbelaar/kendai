@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -86,11 +87,13 @@ data class MoveBooksUiState(
  * Move or copy, as on the design's board: [books], each by its files, go into a folder chosen on
  * the device or a server, a level at a time through [files], each folder with the books it holds.
  * [start] hands one file of each book to a job, as [pickedFor] picks it; a book with a copy in the
- * folder already is there, and stays as it is, as do the other copies, so two copies of a book
- * never go into one folder. The device's storage starts at [root].
+ * folder already, among its files or those the library knows ([copiesOf], by fingerprint), is
+ * there, and stays as it is, as do the other copies, so two copies of a book never go into one of
+ * the library's folders. The device's storage starts at [root].
  */
 class MoveBooksViewModel(
     books: suspend () -> List<List<JobBook>>,
+    copiesOf: suspend (fingerprint: String) -> List<String>,
     servers: Flow<List<Server>>,
     tree: Flow<FolderTree>,
     private val files: FileSystem,
@@ -103,6 +106,12 @@ class MoveBooksViewModel(
 
     /** The books to move or copy, each by its files, once they're read. */
     private var moving: List<List<JobBook>> = emptyList()
+
+    /**
+     * Where each book's files are, as the library knows them, by its fingerprint: in Folders, a
+     * book chosen is the file chosen alone, but it's there already where any of them is.
+     */
+    private var copies: Map<String, List<String>> = emptyMap()
 
     /** Kendai's servers, by their ids. */
     private var known: Map<String, Server> = emptyMap()
@@ -123,6 +132,7 @@ class MoveBooksViewModel(
     init {
         viewModelScope.launch {
             moving = books().filter { it.isNotEmpty() }
+            copies = moving.map { it.first().fingerprint }.associateWith { copiesOf(it) }
             mutableState.update { it.copy(count = moving.size) }
             servers.collect { all ->
                 known = all.associateBy { it.id }
@@ -199,7 +209,7 @@ class MoveBooksViewModel(
                 failure = if (top == null) ListingFailure.Gone else null,
                 from = picked.map { file -> file.path },
                 size = picked.sumOf { file -> file.size },
-                others = going.count { files -> files.size > 1 },
+                others = going.count { files -> everyCopy(files).size > 1 },
                 here = moving.isNotEmpty() && going.isEmpty(),
                 inLibrary = inLibrary(Crumb("", location)),
             )
@@ -230,8 +240,12 @@ class MoveBooksViewModel(
      * which are where they're to go.
      */
     private fun goingInto(into: String): List<List<JobBook>> = moving.filter { files ->
-        files.none { parentOf(it.path) == into }
+        everyCopy(files).none { parentOf(it) == into }
     }
+
+    /** Where every copy of the book whose [files] were handed over is, as far as it's known. */
+    private fun everyCopy(files: List<JobBook>): Set<String> =
+        files.mapTo(HashSet()) { it.path } + copies[files.first().fingerprint].orEmpty()
 
     /**
      * The one of a book's [files] to move or copy [into] a folder: one on the same file system, as
@@ -315,6 +329,7 @@ class MoveBooksViewModel(
                             }
                         }
                     },
+                    copiesOf = { container.library.copiesOf(it).first() },
                     servers = container.servers.all,
                     tree = container.library.tree,
                     files = container.locations,

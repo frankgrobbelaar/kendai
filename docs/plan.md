@@ -532,9 +532,10 @@ Tablets and e-ink come in slices, each released on its own:
     writing on, as for details edited before. A cover from a comic's or PDF's page isn't written
     later, as the edit keeps the picture, not the page.
   - Move or copy takes one copy of each book and leaves its other copies where they are, as its
-    foot says; a book with a copy in the folder already counts as there already, so two copies of
-    one book never go into one folder. Delete takes every copy. The foot names where the books
-    come from, as Delete names places, and its size is what goes into the folder open.
+    foot says; a book with a copy in the folder already, the library's copies of a file chosen in
+    Folders included, counts as there already, so two copies of one book never go into one of the
+    library's folders. Delete takes every copy. The foot names where the books come from, as
+    Delete names places, and its size is what goes into the folder open.
   - A book saved in its own place while a look runs, as a server's comic cleaned up, or a book
     whose details are written into it, shows as soon as the look finds it; one saved with the very
     same bytes, its fingerprint the same as the file's taken away, shows after the next look.

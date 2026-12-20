@@ -1891,12 +1891,13 @@ the top of the device's storage, or where kendai starts on a server: each folder
 with the books it holds, counted as Choose folders counts them, the folder opened listed in its
 turn among the counts (`FolderSuggestions.listAfresh`), and the way back up, each step at least 48
 dp. Its foot says what goes into the folder open, and from where, as Delete names places
-(`placesNamed`), with how much it holds; that the books with a copy there already stay as they are,
-as do the other copies of those going; and that the library doesn't look there, if it doesn't, as
-outside its folders or in one left out of them (`Library.tree`). Copy here and Move here start one
-job for them all, a file of each book going, or nothing if they're all there already. The folder
-open is its saved state, and the paths go with its key, as Edit details' do. Convert to UTF-8
-opened from the guide reader takes the reader's place, as there's nothing to go back to there.
+(`placesNamed`), with how much it holds; that the books with a copy there already, among their
+files chosen or those the library knows, stay as they are, as do the other copies of those going;
+and that the library doesn't look there, if it doesn't, as outside its folders or in one left out
+of them (`Library.tree`). Copy here and Move here start one job for them all, a file of each book
+going, or nothing if they're all there already. The folder open is its saved state, and the paths
+go with its key, as Edit details' do. Convert to UTF-8 opened from the guide reader takes the
+reader's place, as there's nothing to go back to there.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
@@ -2297,7 +2298,9 @@ moving and copying books' files run as jobs.
   its place, and Move or copy takes one (`MoveBooksViewModel.pickedFor`): one on the file system
   it's going to, as a move there is a rename, or else the one on the device, or else the first; the
   others stay where they are, as the screen's foot says. A book with a copy in the folder already
-  is there, and stays as it is, so two copies of a book never go into one folder.
+  is there, and stays as it is, so two copies of a book never go into one of the library's folders:
+  in Folders, where a book chosen is the file chosen alone, the copies the library knows count too
+  (`Library.copiesOf`).
   `FileChanger` changes one file at a time through `Locations`, and never writes over a
   file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename whose new name
   differs from the old only in case passes through a hidden name, as storage that doesn't tell cases

@@ -75,6 +75,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   several books at once or, with Name it with its series too, for one.
 - Move or copy says where the books come from, as Delete does, and its size is only what goes
   into the folder you're in: a book with a copy there already stays as it is.
+- Move or copy from the Folders view leaves a book with another copy in the folder you choose
+  where it is, rather than putting a second there, as "Kokoro (1).epub".
 - A server folder taken out of the library and added back before Undo runs out, or before kendai
   next starts, keeps its books kept offline, rather than letting them go.
 - A book cleaned up or given new details and saved in its own place while the library is looking

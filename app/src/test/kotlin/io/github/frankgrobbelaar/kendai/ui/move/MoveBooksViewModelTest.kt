@@ -91,14 +91,16 @@ class MoveBooksViewModelTest {
         saved: SavedStateHandle = SavedStateHandle(),
     ): MoveBooksViewModel = screenOf(books.map(::listOf), saved)
 
-    /** The screen for [books], each by its files. */
+    /** The screen for [books], each by its files, with the library knowing the [copies] of each. */
     private fun TestScope.screenOf(
         books: List<List<JobBook>>,
         saved: SavedStateHandle = SavedStateHandle(),
+        copies: Map<String, List<String>> = emptyMap(),
     ): MoveBooksViewModel {
         val io = StandardTestDispatcher(testScheduler)
         return MoveBooksViewModel(
             books = { books },
+            copiesOf = { copies[it].orEmpty() },
             servers = servers,
             tree = tree,
             files =
@@ -283,6 +285,33 @@ class MoveBooksViewModelTest {
             screen.start(copies = false, named = "Download")
             advanceUntilIdle()
             assertEquals(listOf(emma), started.single().first)
+        }
+
+    @Test
+    fun `a file chosen in Folders is there already where another of its book's copies is`() =
+        runTest {
+            File(root, "Books/Classics").mkdirs()
+            val kokoro = onDevice("Download/Kokoro.epub")
+            val inBooks = onDevice("Books/Kokoro.epub").path
+            val copies = mapOf(kokoro.fingerprint to listOf(kokoro.path, inBooks))
+            val screen = screenOf(listOf(listOf(kokoro)), copies = copies)
+            advanceUntilIdle()
+
+            // Into Books, where the library has another copy: nothing goes.
+            screen.open("$root/Books")
+            advanceUntilIdle()
+            assertTrue(screen.state.value.here)
+            assertEquals(emptyList<String>(), screen.state.value.from)
+            assertFalse(screen.state.value.canStart)
+            screen.start(copies = false, named = "Books")
+            advanceUntilIdle()
+            assertEquals(emptyList<Triple<List<JobBook>, FileChange, String>>(), started)
+
+            // Elsewhere, the file chosen goes, and the copy in Books stays where it is.
+            screen.open("$root/Books/Classics")
+            advanceUntilIdle()
+            assertEquals(listOf(kokoro.path), screen.state.value.from)
+            assertEquals(1, screen.state.value.others)
         }
 
     @Test
