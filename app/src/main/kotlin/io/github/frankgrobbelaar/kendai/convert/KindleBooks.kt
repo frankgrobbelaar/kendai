@@ -206,7 +206,8 @@ internal object KindleFont {
     private const val ZLIB = 1L
     private const val MIXED = 2L
     private const val MIXED_BYTES = 1040
-    private const val MAX_FONT = 32L * 1024 * 1024
+    /** The largest font a font record holds, unpacked; no book's is near it. */
+    const val MAX_FONT = 32L * 1024 * 1024
     private const val HEADER = 24
     private const val BUFFER = 8192
     private val MAGIC = "FONT".toByteArray(Charsets.ISO_8859_1)

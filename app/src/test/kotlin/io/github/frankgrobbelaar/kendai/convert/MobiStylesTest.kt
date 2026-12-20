@@ -286,6 +286,23 @@ class MobiStylesTest {
         assertEquals("none", styles.of(fancy).display)
     }
 
+    @Test
+    fun `amzn-mobi's blocks nested deeper than any book's are left out, and read once`() {
+        val page = Jsoup.parse("<p class='near'>a</p><p class='deep'>b</p>")
+        val nested = 5_000
+        val css =
+            "@media amzn-mobi { .near { display: none; } " +
+                "@media amzn-mobi { ".repeat(nested) +
+                ".deep { display: none; }" +
+                " }".repeat(nested) +
+                " }"
+        val styles = MobiStyles(listOf(MobiSheet(css)))
+        val (near, deep) = page.select("p")
+
+        assertEquals("none", styles.of(near).display)
+        assertEquals(null, styles.of(deep).display)
+    }
+
     /** The MOBI made from a book of one chapter, [body], with [css] for its styles. */
     private fun mobiOf(body: String, css: String, contents: String? = null): File {
         val epub =

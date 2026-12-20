@@ -296,8 +296,10 @@ second `FetchedBooks`), until the user frees its room.
     and with letters or numbers for it to be about (`isMathematics`), set in from both edges of
     the paragraph beside them, or ending in their number, are a displayed equation, its lines
     together, as a fraction's are; sums alone, as "HP +10" is, a scene break's "+ + +" and a line
-    of code, as `x = x + 1;` is, aren't. It's a picture of them, described by their words, which read-aloud says. Figures are drawn 2.5 pixels to a point,
-    1,600 pixels wide at most.
+    of code, as `x = x + 1;` is, aren't. It's a picture of them, described by their words, which
+    read-aloud says. Figures are drawn 2.5 pixels to a point, 1,600 pixels wide and three times
+    that tall at most (`figureScale`), as pages are drawn no taller, so a chart filling a page as
+    long as a scroll is a picture a phone holds.
   - A table whose cells run over two lines, or with fewer than two rows full, comes out as pieces
     of text, as does mathematics within a paragraph, and a drop cap drawn as a picture is a
     picture of its own before its paragraph, which lacks the letter.
@@ -3275,7 +3277,8 @@ UTF-8.
     conversion has got every 64 elements, so a long chapter stops when the job does. A
     pseudo-element, such as `::first-line`, a state, such as `:hover`, and at-rules' blocks,
     `@media`'s included, are passed over, but for `@media amzn-mobi`'s, whose rules are those a
-    Kindle reading a MOBI follows, read in their places. A shorthand (`margin`, `padding`,
+    Kindle reading a MOBI follows, read in their places, four of them deep at most, so a sheet
+    nested over and over isn't read again at every depth. A shorthand (`margin`, `padding`,
     `list-style`, `text-decoration`, `border`, `font-variant` and the older `page-break-before`
     and `-after`) is read as the longhands it sets, so whichever
     declaration CSS picks wins. HTML's own attributes and tags for a look count as the
@@ -3402,10 +3405,13 @@ UTF-8.
     1.0 says: each table inflated with zlib where it's smaller than it was, the tables laid out as
     the font's, in their tags' order on 4-byte bounds, and the `head` table's checksum adjustment
     worked out again. Before any table is unpacked its directory is checked: a table outside the
-    file or over another, one packed larger than it is, or tables that come to more than 64 MB
-    together, more than a book's font, make the font damaged, and it's left out; a sheet's
-    `format()` after a font goes, as it says WOFF. A WOFF 2 font, compressed with Brotli, which
-    Android can't undo, is left out, as any font a Kindle can't show is (see [plan.md](plan.md)).
+    file or over another, or one packed larger than it is, makes the font damaged, and a font that
+    would be larger than a font record holds (32 MB, `KindleFont.MAX_FONT`) is too big; either is
+    left out, rather than failing the book. The font is laid out from the directory's sizes and
+    each table unpacked straight into its place, so making it takes no more memory than it does;
+    a sheet's `format()` after a font goes, as it says WOFF. A WOFF 2 font, compressed with
+    Brotli, which Android can't undo, is left out, as any font a Kindle can't show is (see
+    [plan.md](plan.md)).
   - `MobiWriter` writes it as a MOBI 6, with what KF8 has more: version 8 in a 264-byte header,
     the FDST's record and how many flows there are where MOBI 6 says which records hold content,
     the indexes of fragments and of skeletons after the text and before the contents' (their

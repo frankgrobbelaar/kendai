@@ -146,6 +146,19 @@ class PdfFiguresTest {
         assertFalse(isMathematics("i += 1"))
     }
 
+    @Test
+    fun `a figure is drawn sharp, and one as big as a page as long as a scroll is drawn smaller`() {
+        // A chart on an ordinary page: two and a half pixels to a point.
+        assertEquals(2.5f, figureScale(PdfBox(60f, 60f, 306f, 300f)), 0f)
+        // As wide as a poster: 1,600 pixels wide.
+        assertEquals(1600f, 2000f * figureScale(PdfBox(0f, 0f, 2000f, 500f)), 0.5f)
+        // A chart filling a page 612 by 7,920 points: no more than three times 1,600 tall, as a
+        // page is drawn, so about 2 megapixels rather than 30.
+        val scale = figureScale(PdfBox(0f, 0f, 612f, 7920f))
+        assertEquals(4800f, 7920f * scale, 0.5f)
+        assertTrue(612f * scale * 7920f * scale < 2_000_000f)
+    }
+
     private companion object {
         const val WIDTH = 200
         const val HEIGHT = 260

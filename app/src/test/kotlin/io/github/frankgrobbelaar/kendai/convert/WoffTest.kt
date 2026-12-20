@@ -110,13 +110,14 @@ class WoffTest {
     }
 
     @Test
-    fun `tables that together are larger than a book's font are refused before any is unpacked`() {
-        val blank = ByteArray(24 * 1024 * 1024)
+    fun `a font larger than a Kindle book's is left out before any table is unpacked`() {
+        val blank = ByteArray(12 * 1024 * 1024)
         val head = tables.getValue("head")
         val two = mapOf("glyf" to blank, "head" to head, "loca" to blank)
         val three = two + ("cmap" to blank)
 
-        assertNotNull(Woff.fontOf(woffOf(two, packed = setOf("glyf", "loca"))))
+        val font = Woff.fontOf(woffOf(two, packed = setOf("glyf", "loca")))
+        assertEquals(12 + 3 * 16 + 2 * blank.size + 56, font?.size)
         assertNull(Woff.fontOf(woffOf(three, packed = setOf("cmap", "glyf", "loca"))))
     }
 

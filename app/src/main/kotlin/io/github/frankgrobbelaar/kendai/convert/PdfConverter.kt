@@ -24,7 +24,6 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.ceil
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -167,7 +166,7 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
     fun figure(page: Int, box: PdfBox): ByteArray {
         val opened = document.openPage(page) ?: throw IOException("A page that can't be drawn")
         return opened.use {
-            val scale = min(FIGURE_SCALE, FIGURE_WIDTH / box.width.coerceAtLeast(1f))
+            val scale = figureScale(box)
             val picture =
                 createBitmap(
                     (box.width * scale).roundToInt().coerceAtLeast(1),
@@ -260,9 +259,6 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
          */
         private const val MOST_CELLS = 600
 
-        /** How many pixels a figure is drawn to a point, and how wide it's drawn, at most. */
-        private const val FIGURE_SCALE = 2.5f
-        private const val FIGURE_WIDTH = 1600f
         private const val FIGURE_QUALITY = 85
         private const val MARGIN = 0.1f
 
@@ -271,3 +267,19 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
         private const val INK = 224
     }
 }
+
+/**
+ * How many pixels to a point the figure in [box] is drawn at: two and a half, or fewer for a figure
+ * that would be more than 1,600 pixels wide, or more than three times that tall, as a page is drawn
+ * no taller, so a chart filling a page as long as a scroll is drawn as a picture a phone holds.
+ */
+internal fun figureScale(box: PdfBox): Float =
+    minOf(
+        FIGURE_SCALE,
+        FIGURE_WIDTH / box.width.coerceAtLeast(1f),
+        FIGURE_WIDTH * FIGURE_MOST_TALL / box.height.coerceAtLeast(1f),
+    )
+
+private const val FIGURE_SCALE = 2.5f
+private const val FIGURE_WIDTH = 1600f
+private const val FIGURE_MOST_TALL = 3

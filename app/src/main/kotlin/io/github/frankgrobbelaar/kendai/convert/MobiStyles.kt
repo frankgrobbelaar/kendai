@@ -138,12 +138,15 @@ internal class MobiSheet(css: String) {
     /**
      * The rules in [css], those in an `@media` block for Kindles reading MOBIs (`amzn-mobi`) among
      * them, in their places, as a Kindle reads them; other at-rules' blocks, as `@font-face` and
-     * `@media` for other readers have, hold no rules for a MOBI's elements.
+     * `@media` for other readers have, hold no rules for a MOBI's elements. Such a block inside
+     * [MOST_NESTED] others, [depth] of them so far, is left out, as no book's is, so a stylesheet
+     * nested over and over isn't read again at every depth.
      */
-    private fun rulesIn(css: String): List<Rule> =
+    private fun rulesIn(css: String, depth: Int = 0): List<Rule> =
         blocksOf(css).flatMap { (prelude, body) ->
             when {
-                isForMobi(prelude) -> rulesIn(body)
+                isForMobi(prelude) ->
+                    if (depth < MOST_NESTED) rulesIn(body, depth + 1) else emptyList()
                 prelude.startsWith("@") -> emptyList()
                 else -> {
                     val declarations = declarationsIn(body)
@@ -314,6 +317,9 @@ internal class MobiSheet(css: String) {
 
         private const val ID = 10_000
         private const val CLASS = 100
+
+        /** How many `@media` blocks for MOBIs deep rules are followed: more than any book has. */
+        private const val MOST_NESTED = 4
 
         /** The most letters a selector kendai follows has; real books' are far shorter. */
         private const val LONGEST = 256
