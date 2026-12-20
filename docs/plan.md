@@ -455,7 +455,8 @@ Tablets and e-ink come in slices, each released on its own:
   never both. Decided on 2026-12-20.
 - **EPUB to MOBI and AZW3, the rest:** a try on a real Kindle, which has never been done.
 - **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
-  two rows full, comes out as pieces of text. Polish, if real books need it.
+  two rows full, comes out as pieces of text. Decided on 2026-12-20 to mend, rather than wait for
+  real books to need it, and left for later with the rest of that day's queue.
 - **Conversions, as decided:** each leaves out what its format can't hold, or what the format's
   pages don't describe. Decided on 2026-12-20.
   - In a MOBI, what MOBI 6 can't show, or the format pages don't say how it would: colours, fonts,
@@ -579,14 +580,15 @@ Tablets and e-ink come in slices, each released on its own:
   device, so they never mix with the guide reader's, and the library's progress follows the guide
   reader alone. Decided on 2026-12-20.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
-  so a page that begins mid-paragraph is read from the page before. Starting at the page's first
-  sentence needs a change to Readium's speech reader. Polish.
+  so a page that begins mid-paragraph is read from the page before. Left for later, with the two
+  notes on jumps below, the way decided on 2026-12-20 (the last of them).
 - **Read-aloud's first mark** can hide under the picture of the page while the page makes room for
-  the bar, about a second on the emulator; the voice starts at once. Polish, if it shows on a
-  phone.
-- **Reading aloud with the screen off** carried on without a wake lock on the emulator; the S24
-  decides whether one is needed. A sleep timer that stops at the end of a chapter can come with
-  polish.
+  the bar, about a second on the emulator; the voice starts at once. Decided on 2026-12-20 to
+  mend, rather than wait for it to show on a phone, and left for later.
+- **Reading aloud with the screen off** carried on without a wake lock on the emulator. Decided on
+  2026-12-20, and left for later: read-aloud takes a partial wake lock while it plays, letting go
+  as it pauses or stops, rather than waiting for the S24 to show whether it needs one; and the
+  sleep timer can stop at the end of the chapter being read ("End of chapter").
 - **Read-aloud in a book written top to bottom, scrolling,** follows the voice with Readium's own
   jumps, which hide the page a moment, and making room for the bar can lose the place: kendai
   treats scrolling as up and down. Readium scrolls such a book sideways; following its axis rather
@@ -594,7 +596,8 @@ Tablets and e-ink come in slices, each released on its own:
   to try.
 - **A book read aloud, after a jump while paused,** keeps marking the sentence it was on until it
   plays again, as Readium's speech reader says where it is only once it speaks. A PDF's mark moves
-  at once, as kendai knows the sentence it reads first there; a book's could too. Polish.
+  at once, as kendai knows the sentence it reads first there; a book's could too. Left for later,
+  the way decided on 2026-12-20 (the next note).
 - **A book read aloud, after a jump while it plays,** can be taken back, rarely, to the sentence
   after the one it was reading, until it has read the first sentence where it jumped: Readium's
   speech reader can say the sentence it read on to after the jump is made. A PDF tells that one
@@ -603,7 +606,14 @@ Tablets and e-ink come in slices, each released on its own:
   (`TtsPlayer`'s `resetContext` leaves its utterance as it was), so until that sentence ends it
   says the one before, then the second sentence there; marking the first itself, here and after a
   jump while paused, would mean kendai splitting the text where it jumped as the speech reader
-  does, with its own `sentencesIn` over Readium's content iterator. Polish.
+  does, with its own `sentencesIn` over Readium's content iterator. Decided on 2026-12-20, with
+  the two notes above, and left for later: a content service of kendai's own, set as a book
+  opens, starts Readium's content iterator part-way through a paragraph, at the page's first
+  letter on the screen, which the page finds letter by letter, and tags each element it gives
+  with a turn of that start's own; kendai splits the first sentence there with `sentencesIn` and
+  marks it at once, and takes the speech reader's word for where it is only from a sentence of
+  that turn. A sentence begun on the page before is then read from the page's first letter, as a
+  PDF's is.
 - **Read-aloud and converting PDFs, as decided:** what the review fixes for 0.40.0 leave. Decided
   on 2026-12-20.
   - A highlight or place carried from a PDF to the book it's converted into can land about a
