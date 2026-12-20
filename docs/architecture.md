@@ -255,8 +255,9 @@ second `FetchedBooks`), until the user frees its room.
     password is tried before the next is asked for, and one that isn't it says so, as in the
     reader; Back leaves that PDF out, and a conversion left with no books doesn't start. The job is
     handed the passwords by their books' paths, and `Jobs` keeps them in memory only
-    (`JobPasswords`), never in its journal: each goes once its book is converted, and the rest once
-    the job is forgotten, so a stopped job keeps them for Try again.
+    (`JobPasswords`), never in its journal: each goes once its book is converted, and the rest as
+    the job ends, unless it stopped, as only a stopped job offers Try again, which they're kept for
+    until the job is forgotten.
   - **A job asks** for the password of a PDF it has none for, once the PDF is on the phone: a
     server's, which only its copy, fetched by the job, says is locked, or one in a job carried on
     after kendai was closed, which forgot the passwords given. The job waits, its card and its

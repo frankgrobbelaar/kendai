@@ -177,6 +177,22 @@ class LockedPdfJobsTest {
     }
 
     @Test
+    fun `a password whose book failed goes as its job ends, when there's no Try again`() = runTest {
+        val jobs = jobs()
+        val first = locked("Ledger.pdf", "open sesame")
+        val second = locked("Accounts.pdf", "hunter2")
+        File(second.path).delete()
+        val passwords = mapOf(first.path to "open sesame", second.path to "hunter2")
+
+        val id = jobs.convert(listOf(first, second), BookFormat.Epub, passwords)
+        advanceUntilIdle()
+
+        assertEquals(Job.Status.Ready, jobs.job(id).status)
+        assertEquals(mapOf(second.path to ConvertFailure.Missing), jobs.job(id).failures)
+        assertEquals(emptySet<String>(), jobs.passwords.keptFor(id))
+    }
+
+    @Test
     fun `a password given is kept for Try again while kendai runs`() = runTest {
         val jobs = jobs()
         val book = locked("Ledger.pdf", "open sesame")
@@ -186,6 +202,7 @@ class LockedPdfJobsTest {
         val id = jobs.convert(listOf(book), BookFormat.Epub, mapOf(book.path to "open sesame"))
         advanceUntilIdle()
         assertEquals(mapOf(book.path to ConvertFailure.Missing), jobs.job(id).failures)
+        assertEquals(setOf(book.path), jobs.passwords.keptFor(id))
 
         File(books, "Away.pdf").renameTo(file)
         jobs.retry(id)

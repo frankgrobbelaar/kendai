@@ -13,8 +13,9 @@ import kotlinx.coroutines.CompletableDeferred
  * The passwords of the PDFs conversions open, by job and by the books' paths: given as a job
  * starts, or asked for once it has a PDF locked with one on the phone that it has none for, as a
  * server's it fetched, or one in a job carried on after kendai was closed, tried with [locks]. In
- * memory only, never written down. Each goes once its book is converted, and the rest of a job's
- * once the job is forgotten; a stopped job keeps them for Try again.
+ * memory only, never written down. Each goes once its book is converted, and the rest of a job's as
+ * it ends, unless it stopped, as a stopped job offers Try again, which they're kept for until the
+ * job is forgotten.
  */
 class JobPasswords(private val locks: PdfLocks = PdfiumLocks) {
     private val given = ConcurrentHashMap<Long, Map<String, String>>()
@@ -80,6 +81,9 @@ class JobPasswords(private val locks: PdfLocks = PdfiumLocks) {
     internal fun forget(job: Long) {
         given -= job
     }
+
+    /** The paths of the books in [job] whose passwords are kept. */
+    internal fun keptFor(job: Long): Set<String> = given[job]?.keys.orEmpty()
 
     /** A PDF on the phone, [file], waiting for the [answer]: its password, or null if it's left. */
     private class Asked(val file: File) {

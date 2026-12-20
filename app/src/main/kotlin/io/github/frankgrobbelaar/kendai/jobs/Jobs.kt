@@ -643,6 +643,8 @@ class Jobs(
             keep()
         }
         val status = if (job.made.isEmpty()) Job.Status.Stopped else Job.Status.Ready
+        // Only a stopped job offers Try again, which a failed book's password is kept for.
+        if (status == Job.Status.Ready) passwords.forget(start.id)
         return job.copy(status = status, finishedAt = clock(), progress = Progress())
     }
 
