@@ -33,6 +33,32 @@ class SentencesTest {
     }
 
     @Test
+    fun `other languages' titles, and saints' and streets' St, don't end a sentence`() {
+        assertEquals(
+            listOf("M. Poirot entra.", "Il s'assit."),
+            split("M. Poirot entra. Il s'assit."),
+        )
+        assertEquals(listOf("Sr. Silva chegou."), split("Sr. Silva chegou."))
+        assertEquals(listOf("Hr. Müller kam."), split("Hr. Müller kam."))
+        assertEquals(
+            listOf("They sailed to St. Helena.", "It was far."),
+            split("They sailed to St. Helena. It was far."),
+        )
+    }
+
+    @Test
+    fun `an initial doesn't end a sentence, but the last letter of one written with stops can`() {
+        assertEquals(
+            listOf("J. R. R. Tolkien wrote it.", "He taught."),
+            split("J. R. R. Tolkien wrote it. He taught."),
+        )
+        assertEquals(
+            listOf("She moved to the U.S.", "Then she wrote."),
+            split("She moved to the U.S. Then she wrote."),
+        )
+    }
+
+    @Test
     fun `other sentences end where they did`() {
         assertEquals(
             listOf("It was late.", "Who came?", "Mrs. Hudson did."),

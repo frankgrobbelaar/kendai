@@ -2406,8 +2406,12 @@ phone's media controls can then show as "null".
   and a jump reads on from where it lands, as at its end the speech reader reads from where it's
   sent only once it's played; paused since, as by headphones unplugged, a call or the sleep timer,
   it waits there to be played. The speech reader is played before it's sent somewhere, as sent
-  first it would start the sentence there twice. The
-  speech reader splits the sentences itself, ending one at "Mr." too. The speech engine, another
+  first it would start the sentence there twice.
+  Readium's sentences end at titles and initials too, as at "Mr." in "Mr. Holmes"; kendai joins
+  those to the next (`sentencesIn`): English's titles and French's, German's, Spanish's,
+  Portuguese's, Italian's and Dutch's, and a capital on its own, but not the last of letters with
+  stops, as in "U.S.". Other abbreviations, as "etc.", end a sentence before a capital, as they
+  mostly do there; before a small letter, Readium reads on. The speech engine, another
   app, has half a minute to answer, as after a while unused it can take more than 10 seconds to
   start; read-aloud shows it's starting meanwhile (`Voices.open`). Starting it isn't cancelled
   part-way, even if the reader stops it, as it wouldn't let go of the speech engine; it's closed

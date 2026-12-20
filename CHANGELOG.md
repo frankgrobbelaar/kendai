@@ -125,6 +125,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   Gaiman and Terry Pratchett" has two authors in both.
 - Choosing a server's folders, and Move or copy, count the books in four folders at once, so a
   folder of many small folders on a server far away fills in its counts sooner.
+- Read-aloud reads on past other languages' titles, as French "M.", Portuguese "Sr." and German
+  "Hr.", past "St." and past initials, as in "J. R. R. Tolkien", rather than stopping after each.
 
 ## 0.39.1 - 2026-12-19
 
