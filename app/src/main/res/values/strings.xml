@@ -1339,6 +1339,8 @@
     <string name="hand_gone_all_one">%1$s isn\'t on the %2$s any more.</string>
     <string name="hand_gone_all">%1$s aren\'t on the %2$s any more.</string>
     <string name="open_with_none">No app on this %2$s opens %1$s files.</string>
+    <!-- The title of Android's chooser, which Open with shows every time. -->
+    <string name="open_with_title">Open with</string>
     <plurals name="edit_books">
         <item quantity="one">Edit %d book</item>
         <item quantity="other">Edit %d books</item>

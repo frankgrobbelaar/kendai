@@ -486,17 +486,14 @@ Tablets and e-ink come in slices, each released on its own:
     only an equation set on its own is a picture of it; and a drop cap drawn as a picture, which
     is a picture of its own before its paragraph, without the letter, as only text says what a
     letter is, and reading it would take OCR.
-- **Share and Open with, if it's seen:**
-  - A book on a server is fetched for Share and Open with while the library waits, not as a job in
-    Jobs, as it's wanted only while the user waits, and a job would wait behind long ones, such as
-    a Clean up; its copy is kept a day for the other app, so one that reads it later may find it
-    gone. A job, if that's seen.
-  - Open with asks for a CBZ or CBR by its older type, `application/x-cbz` or `x-cbr`, only when no
-    app opens it by its own, so an app that takes any file, `*/*`, or any `application/*`, as a
-    file manager may, answers first, and a comic reader that knows only the older type isn't
-    offered. Polish, if it's seen.
-  - For the owner: Open with opens the file in the app set for its kind of file without asking,
-    and Android offers a choice only when none is set. A choice every time, if that suits better.
+- **Decided on 2026-12-20, each with what it shows for the owner to check:**
+  - Open with always offers a choice, in Android's chooser, titled "Open with", even with an app
+    set to open the book's kind of file; a comic's offers the apps that know it only by its older
+    type too.
+- **Share and Open with, if it's seen:** a book on a server is fetched for Share and Open with
+  while the library waits, not as a job in Jobs, as it's wanted only while the user waits, and a
+  job would wait behind long ones, such as a Clean up; its copy is kept a day for the other app, so
+  one that reads it later may find it gone. A job, if that's seen.
 - **Delete, rename, and move or copy, the rest:**
   - For the owner: naming several books with their series and numbers too, beside "Author – Title"
     and the title alone; and whether Move or copy, which takes one of a book's files and leaves the

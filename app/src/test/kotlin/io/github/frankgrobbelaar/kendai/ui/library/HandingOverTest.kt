@@ -1,9 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
-import android.content.ActivityNotFoundException
-import android.content.Context
+import android.content.ComponentName
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.TransactionTooLargeException
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -37,6 +37,17 @@ class HandingOverTest {
     private val nas =
         Server(id = "nas", name = "NAS", kind = Server.Kind.Sftp, host = "nas", port = 22)
     private val done = mutableListOf<String>()
+
+    /** What's started from [phone]. */
+    private val started = mutableListOf<Intent>()
+
+    /** The phone, as kendai's screen hands books over from it, keeping what's started. */
+    private val phone =
+        object : ContextWrapper(application) {
+            override fun startActivity(intent: Intent?) {
+                started += checkNotNull(intent)
+            }
+        }
 
     /** The phone, with Android turning away whatever's started from it. */
     private val refusing =
@@ -131,40 +142,75 @@ class HandingOverTest {
     }
 
     @Test
-    fun `a comic no app opens as its type is opened as the older type comic readers know`() {
-        val phone = OneAppPhone(application, opens = "application/x-cbz")
-        val akira = Handed(File("Akira.cbz"), BookFormat.Cbz)
+    fun `Open with offers the apps that open a book in Android's chooser, every time`() {
+        installApp(opens = "application/epub+zip")
+        val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
+        val link = Uri.parse("content://kendai/Kokoro.epub")
 
-        openWith(phone, Uri.parse("content://kendai/Akira.cbz"), akira)
+        openWith(phone, link, kokoro)
 
-        assertEquals(listOf("application/vnd.comicbook+zip", "application/x-cbz"), phone.asked)
+        val chooser = started.single()
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertEquals("Open with", chooser.getCharSequenceExtra(Intent.EXTRA_TITLE))
+        val view = viewIn(chooser)
+        assertEquals(Intent.ACTION_VIEW, view.action)
+        assertEquals(link, view.data)
+        assertEquals("application/epub+zip", view.type)
+        assertTrue(view.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals(emptyList<String>(), alternatesIn(chooser))
         assertNull(ShadowToast.getTextOfLatestToast())
     }
 
     @Test
+    fun `a comic is offered to the apps that open it as its type, and as the older type`() {
+        installApp(opens = "application/vnd.comicbook+zip")
+        installApp(opens = "application/x-cbz", called = "Older")
+        val akira = Handed(File("Akira.cbz"), BookFormat.Cbz)
+
+        openWith(phone, Uri.parse("content://kendai/Akira.cbz"), akira)
+
+        val chooser = started.single()
+        assertEquals("application/vnd.comicbook+zip", viewIn(chooser).type)
+        assertEquals(listOf("application/x-cbz"), alternatesIn(chooser))
+    }
+
+    @Test
+    fun `a comic only the older type's apps open is offered to them as that`() {
+        installApp(opens = "application/x-cbz")
+        val akira = Handed(File("Akira.cbz"), BookFormat.Cbz)
+
+        openWith(phone, Uri.parse("content://kendai/Akira.cbz"), akira)
+
+        val chooser = started.single()
+        assertEquals("application/x-cbz", viewIn(chooser).type)
+        assertEquals(emptyList<String>(), alternatesIn(chooser))
+    }
+
+    @Test
     fun `a comic no app opens either way is said to have no app`() {
-        val phone = OneAppPhone(application, opens = "application/epub+zip")
+        installApp(opens = "application/epub+zip")
         val akira = Handed(File("Akira.cbr"), BookFormat.Cbr)
 
         openWith(phone, Uri.parse("content://kendai/Akira.cbr"), akira)
 
-        assertEquals(listOf("application/vnd.comicbook-rar", "application/x-cbr"), phone.asked)
+        assertEquals(emptyList<Intent>(), started)
         assertEquals("No app on this phone opens CBR files.", ShadowToast.getTextOfLatestToast())
     }
 
     @Test
-    fun `a book no app opens is asked about once, as only comics have older types`() {
-        val phone = OneAppPhone(application, opens = "application/x-cbz")
+    fun `a book no app opens is said to have no app, as only comics have older types`() {
+        installApp(opens = "application/x-cbz")
         val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
 
         openWith(phone, Uri.parse("content://kendai/Kokoro.epub"), kokoro)
 
-        assertEquals(listOf("application/epub+zip"), phone.asked)
+        assertEquals(emptyList<Intent>(), started)
         assertEquals("No app on this phone opens EPUB files.", ShadowToast.getTextOfLatestToast())
     }
 
     @Test
     fun `a book Android won't hand to another app to open is said plainly`() {
+        installApp(opens = "application/epub+zip")
         val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
 
         openWith(refusing, Uri.parse("content://kendai/Kokoro.epub"), kokoro)
@@ -200,20 +246,37 @@ class HandingOverTest {
 
     /** Opens Kokoro, an EPUB, on a device whose one app opens only comics. */
     private fun openKokoro() {
-        val phone = OneAppPhone(application, opens = "application/x-cbz")
+        installApp(opens = "application/x-cbz")
         val kokoro = Handed(File("Kokoro.epub"), BookFormat.Epub)
         openWith(phone, Uri.parse("content://kendai/Kokoro.epub"), kokoro)
     }
 
-    /** A phone with one app, which opens files of the type it [opens], and the types [asked]. */
-    private class OneAppPhone(base: Context, private val opens: String) : ContextWrapper(base) {
-        val asked = mutableListOf<String?>()
-
-        override fun startActivity(intent: Intent?) {
-            asked += intent?.type
-            if (intent?.type != opens) throw ActivityNotFoundException()
+    /** Puts an app [called] so on the device, which opens files of the type it [opens]. */
+    private fun installApp(opens: String, called: String = "Reader") {
+        val app = ComponentName("org.example.${called.lowercase()}", "org.example.$called")
+        shadowOf(application.packageManager).run {
+            addActivityIfNotPresent(app)
+            addIntentFilterForActivity(
+                app,
+                IntentFilter(Intent.ACTION_VIEW).apply {
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    addDataScheme("content")
+                    addDataType(opens)
+                },
+            )
         }
     }
+
+    /** What the [chooser] asks the app picked to do. */
+    private fun viewIn(chooser: Intent): Intent =
+        checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+
+    /** The types the [chooser] offers the apps for besides its own. */
+    private fun alternatesIn(chooser: Intent): List<String?> =
+        chooser
+            .getParcelableArrayExtra(Intent.EXTRA_ALTERNATE_INTENTS, Intent::class.java)
+            .orEmpty()
+            .map { it.type }
 
     private companion object {
         const val WAIT_MILLIS = 5_000L

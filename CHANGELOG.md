@@ -24,6 +24,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   closes, rather than moving to the other page of its row.
 - A page turned in a fixed-layout book while it's laid out again, as the panel beside it opens or
   closes, turns once it's ready, rather than being lost.
+- Open with always lets you choose the app, in Android's chooser, even when one is set to open that
+  kind of book, and offers comic readers that know CBZ and CBR comics only by their older types
+  too.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
   sliding it across; a page zoomed in still pans, and a drag up or down never turns it.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,

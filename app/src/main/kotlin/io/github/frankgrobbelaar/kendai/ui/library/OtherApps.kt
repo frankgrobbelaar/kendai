@@ -1,9 +1,9 @@
 package io.github.frankgrobbelaar.kendai.ui.library
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -548,38 +548,46 @@ internal fun share(context: Context, uris: List<Uri>, files: List<Handed>) {
 }
 
 /**
- * Opens the [file] at [uri] in another app: the one set to open its kind of file, or else the one
- * the user picks from those that can, in Android's own Open with; or says no app can, or that
- * Android wouldn't hand it over. A comic no app opens as its type is asked about again as the older
- * type many comic readers know it by.
+ * Opens the [file] at [uri] in the app the user picks, every time, in Android's chooser, even with
+ * an app set to open its kind of file: from those that open it as its type, and a comic's from
+ * those that open it as the older type many comic readers know it by too. Or says no app can, or
+ * that Android wouldn't hand it over.
  */
 internal fun openWith(context: Context, uri: Uri, file: Handed) {
-    val types = listOfNotNull(file.type, OLDER_COMIC_TYPES[file.format])
+    val views =
+        listOfNotNull(file.type, OLDER_COMIC_TYPES[file.format])
+            .map { type ->
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, type)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            .filter { opensAny(context, it) }
+    if (views.isEmpty()) {
+        val kind = file.format?.label ?: file.file.extension.uppercase()
+        val said = context.getString(R.string.open_with_none, kind, deviceWord(context))
+        Toast.makeText(context, said, LENGTH).show()
+        return
+    }
+    val chooser = Intent.createChooser(views.first(), context.getString(R.string.open_with_title))
+    if (views.size > 1) {
+        chooser.putExtra(Intent.EXTRA_ALTERNATE_INTENTS, views.drop(1).toTypedArray())
+    }
     try {
-        if (types.none { opens(context, uri, it) }) {
-            val kind = file.format?.label ?: file.file.extension.uppercase()
-            val said = context.getString(R.string.open_with_none, kind, deviceWord(context))
-            Toast.makeText(context, said, LENGTH).show()
-        }
+        context.startActivity(chooser)
     } catch (_: RuntimeException) {
         val said = context.getString(R.string.hand_failed, file.file.name)
         Toast.makeText(context, said, LENGTH).show()
     }
 }
 
-/** Whether an app on the phone took [uri] to open as a [type]: false if none can. */
-private fun opens(context: Context, uri: Uri, type: String): Boolean {
-    val view =
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, type)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    return try {
-        context.startActivity(view)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-}
+/**
+ * Whether an app on the phone opens what [view] asks to, as the chooser would offer it: Android
+ * shows kendai the apps that view files, as its manifest asks.
+ */
+private fun opensAny(context: Context, view: Intent): Boolean =
+    context.packageManager
+        .queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)
+        .isNotEmpty()
 
 /** What a file of a kind kendai doesn't know is to another app. */
 private const val ANY_FILE = "application/octet-stream"
