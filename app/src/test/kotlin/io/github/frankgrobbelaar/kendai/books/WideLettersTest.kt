@@ -19,5 +19,12 @@ class WideLettersTest {
         for (letter in narrow) assertFalse(Integer.toHexString(letter), isWide(letter))
         assertEquals(2, columnsOf(0x4E00))
         assertEquals(1, columnsOf(0x41))
+        // A combining acute accent, a combining enclosing circle, a zero-width joiner and a soft
+        // hyphen take none, as wcwidth counts them, so a tab after "é" spelled with one stops
+        // where it would after "é" itself.
+        for (letter in listOf(0x0301, 0x20DD, 0x200D, 0x00AD)) {
+            assertEquals(Integer.toHexString(letter), 0, columnsOf(letter))
+        }
+        assertEquals("e\u0301" + " ".repeat(7) + "x", shownLine("e\u0301\tx"))
     }
 }

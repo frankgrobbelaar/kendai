@@ -679,8 +679,10 @@ second `FetchedBooks`), until the user frees its room.
   the width its widest lines reach but for a stray few (the third widest line's, or in a long guide
   the width one line in five hundred reaches), counted in columns as its encoding reads its letters,
   a wide letter, as Chinese, Japanese and Korean are written, taking two, as Unicode's East Asian
-  Width table says (Wide and Fullwidth, `isWide`), tabs counted so too, between 20 and 100
-  columns; and its sections and headings. It's kept in `cache/guides`, by fingerprint, for the
+  Width table says (Wide and Fullwidth, `isWide`), and a mark that combines with the letter before
+  it, or a format character, as a joiner is, none, as wcwidth counts them (`columnsOf`), tabs
+  counted so too, between 20 and 100 columns; and its sections and headings. It's kept in
+  `cache/guides`, by fingerprint, for the
   twenty guides read last, and used while the file's size and modified time are the same, which are
   read first; one that's damaged, doesn't fit the file, or was made by a kendai that read guides
   otherwise, as before long lines were split between words, or before wide letters took two columns
@@ -720,7 +722,7 @@ second `FetchedBooks`), until the user frees its room.
   screen whatever the phone's font size, up to 15 sp, as large as the design's tablet board sets it;
   a longer line wraps. Plex Mono has no wide letters, and the phone's font draws them narrower than
   two of its columns, so each is drawn wider, to fill its two, by as much as a Han letter is drawn
-  narrower at the guide's size (`wideScale`), and a guide's tables line up. They're stretched rather
+  narrower at the guide's size (`wideScale`), so text after them lines up. They're stretched rather
   than spaced, as Android trims a run's letter spacing at its ends, by how much depending on its
   version. It's sized again as the window changes, as in split screen. Every row of text
   is as tall as the others, so a screen turned with a tap at the side or a key brings the first row
@@ -750,7 +752,10 @@ second `FetchedBooks`), until the user frees its room.
   one that starts with a Hebrew or Arabic letter runs right to left in a guide that's otherwise left
   to right, and is set against the guide's right edge, where its columns end, as the first of its
   letters that has a direction says, as Android finds it (`startsRightToLeft`): its box is as wide
-  as the columns, where the others' are as wide as their words. The bars and sheets follow the app, but what they quote from the guide runs as the guide
+  as the columns, where the others' are as wide as their words. A line that holds box drawing, or
+  ASCII's rules, a "|" or three or more of "=-~*#_" in a row, as a table's rows do, runs left to
+  right from the guide's left whatever its letters, as the table's borders do (`drawsLines`). The
+  bars and sheets follow the app, but what they quote from the guide runs as the guide
   does: a find's lines as on the page, and sections' titles and bookmarks' words as their letters
   run (`TextDirection.Content`). A bookmark's words run so in every reader: as the first of their
   letters that has a direction says, which suits a book in a language other than the app's, as most

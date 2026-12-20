@@ -109,6 +109,12 @@ internal class GuideLayout(
     /** The largest the type is zoomed to, in pixels. */
     val largest: Float,
 ) {
+    /**
+     * [style] set left to right whatever its letters, for a line drawn in box drawing or ASCII's
+     * rules, as a table's rows are.
+     */
+    val drawnStyle: TextStyle = style.copy(textDirection = TextDirection.Ltr)
+
     /** How far the block pans: how much wider than the screen it is, in pixels. */
     val reach: Float
         get() = (width - screen).coerceAtLeast(0).toFloat()
@@ -374,9 +380,10 @@ private fun Modifier.panned(zoom: GuideZoom, width: Int): Modifier = layout { li
  * sections in the rest as links, with words [found] and the sentence [spoken] aloud marked. A line
  * whose first strong letter runs right to left, as a Hebrew heading's does, is set against the
  * guide's right edge, where its columns end, as Android sets such a paragraph; the rest start at
- * its left. TalkBack reads it, offering [actions], if it has words in it. Words [landing] on it
- * hear, through [onLanding], how it's set once it's set with its text, as [set] does while it's on
- * the screen.
+ * its left. A line drawn in box drawing or ASCII's rules, as a table's rows are, runs left to right
+ * from the guide's left, as the table's borders do, whatever its letters. TalkBack reads it,
+ * offering [actions], if it has words in it. Words [landing] on it hear, through [onLanding], how
+ * it's set once it's set with its text, as [set] does while it's on the screen.
  */
 @Composable
 private fun GuideLine(
@@ -410,7 +417,8 @@ private fun GuideLine(
             shownLine(line, text.orEmpty(), lines.index, marked, styles, onLink)
         }
     val read = text?.let(::hasWords) == true
-    val rightToLeft = remember(text) { text?.let(::startsRightToLeft) == true }
+    val drawn = remember(text) { text?.let(::drawsLines) == true }
+    val rightToLeft = remember(text) { !drawn && text?.let(::startsRightToLeft) == true }
     val density = LocalDensity.current
     // How the line was last set, for words found in it to land where wrapping put them.
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -427,7 +435,7 @@ private fun GuideLine(
     DisposableEffect(set, line) { onDispose { set.remove(line) } }
     Text(
         shown,
-        style = layout.style,
+        style = if (drawn) layout.drawnStyle else layout.style,
         onTextLayout = {
             laidOut = it
             if (text != null) set.put(line, it)
@@ -452,6 +460,26 @@ private fun GuideLine(
 /** Whether [text]'s first strong letter, as Android finds it, runs right to left. */
 private fun startsRightToLeft(text: String): Boolean =
     TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
+
+/**
+ * Whether [text] is drawn, in part at least: it holds box drawing, or ASCII's rules, a "|" or three
+ * or more of "=-~*#_" in a row, as a table's rows and borders do.
+ */
+private fun drawsLines(text: String): Boolean {
+    var run = 0
+    for (letter in text) {
+        run = if (letter in RULES) run + 1 else 0
+        if (letter in BOX_DRAWING || letter == '|' || run >= SHORTEST_RULE) return true
+    }
+    return false
+}
+
+/** Box drawing, and its shading and blocks. */
+private val BOX_DRAWING = '\u2500'..'\u259F'
+
+/** What ASCII draws rules with, three or more in a row. */
+private const val RULES = "=-~*#_"
+private const val SHORTEST_RULE = 3
 
 /**
  * How a line's parts are marked: a section's first line in the [seal], words found or spoken with

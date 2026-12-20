@@ -381,6 +381,15 @@ class GuideScreenTest : GuideScreenTesting() {
         // English, and English before Hebrew, start where those lines start.
         assertEquals(full.start, across(ENGLISH_LINE).start, column)
         assertEquals(full.start, across(ENGLISH_THEN_HEBREW).start, column)
+        // A table's rows, Hebrew and all, run left to right from there, as its borders do.
+        assertEquals(full.start, firstAt(TABLE_ROW), column)
+        assertEquals(full.start, firstAt(RULED_ROW), column)
+    }
+
+    /** Where the first letter of [text], a line of the guide, starts across the screen. */
+    private fun firstAt(text: String): Float {
+        val node = compose.onNodeWithText(text).fetchSemanticsNode()
+        return node.positionInRoot.x + layoutOf(node).getBoundingBox(0).left
     }
 
     @Test
@@ -597,13 +606,28 @@ class GuideScreenTest : GuideScreenTesting() {
             (listOf(WIDE_ROW, NARROW_ROW) + List(30) { "Line ${it + 1} ".padEnd(40, '.') })
                 .joinToString("\n")
 
+        /** A table's row drawn in boxes, of "shalom", in Hebrew, and a number. */
+        const val TABLE_ROW = "│ \u05E9\u05DC\u05D5\u05DD │ 12 │"
+
+        /** A table's row ruled in ASCII, of "boker", in Hebrew, and a number. */
+        const val RULED_ROW = "| \u05D1\u05D5\u05E7\u05E8 | 34 |"
+
         /** One of [RIGHT_TO_LEFT_GUIDE]'s widest lines, which set its width. */
         val FULL_LINE = "Line 1 ".padEnd(40, '.')
 
-        /** A guide of English lines 40 letters wide, after lines in English and Hebrew. */
+        /**
+         * A guide of English lines 40 letters wide, after lines in English and Hebrew and a
+         * table's.
+         */
         val RIGHT_TO_LEFT_GUIDE =
-            (listOf(ENGLISH_LINE, HEBREW_LINE, NUMBERED_HEBREW, ENGLISH_THEN_HEBREW) +
-                    List(30) { "Line ${it + 1} ".padEnd(40, '.') })
+            (listOf(
+                    ENGLISH_LINE,
+                    HEBREW_LINE,
+                    NUMBERED_HEBREW,
+                    ENGLISH_THEN_HEBREW,
+                    TABLE_ROW,
+                    RULED_ROW,
+                ) + List(30) { "Line ${it + 1} ".padEnd(40, '.') })
                 .joinToString("\n")
 
         /** A moment, after which a guide being read through says how far it's got. */

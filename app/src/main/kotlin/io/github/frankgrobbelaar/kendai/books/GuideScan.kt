@@ -252,8 +252,9 @@ private class Utf8Count {
     private var highest = LAST_CONTINUATION
 
     /**
-     * Byte [byte] of the text: how many columns the letters beyond ASCII it ends take, marks among
-     * them, a wide letter, as Chinese, Japanese and Korean are written, taking two ([columnsOf]).
+     * Byte [byte] of the text: how many columns the letters beyond ASCII it ends take, a wide
+     * letter, as Chinese, Japanese and Korean are written, taking two, and a mark that combines
+     * with the letter before it none ([columnsOf]).
      */
     fun feed(byte: Int): Int {
         if (expected == 0) return start(byte)

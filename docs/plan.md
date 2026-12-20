@@ -576,8 +576,9 @@ Tablets and e-ink come in slices, each released on its own:
   were, the guide itself is never changed, and Convert to UTF-8 stays, to make a guide UTF-8
   itself. Chinese, Japanese and Korean letters take two columns, as Unicode's East Asian Width
   table says (Wide and Fullwidth), and a line whose first strong letter runs right to left is set
-  against the guide's right edge, as Android's first-strong direction sets it. Decided on
-  2026-12-20.
+  against the guide's right edge, as Android's first-strong direction sets it. Emoji and half-width
+  katakana can drift off the columns, as their fonts draw them wider or narrower than the columns
+  counted for them; they're left so. Decided on 2026-12-20.
 - **Read-aloud starts at a paragraph:** Readium's speech reader can't start part-way through one,
   so a page that begins mid-paragraph is read from the page before. Starting at the page's first
   sentence needs a change to Readium's speech reader. Polish.

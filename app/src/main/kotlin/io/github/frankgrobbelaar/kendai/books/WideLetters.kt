@@ -47,5 +47,18 @@ internal fun isWide(codePoint: Int): Boolean {
     return at >= 0 || (-at - 1) % 2 == 1
 }
 
-/** How many columns [codePoint] takes in a guide: two if it's wide, as Unicode says, else one. */
-internal fun columnsOf(codePoint: Int): Int = if (isWide(codePoint)) 2 else 1
+/**
+ * How many columns [codePoint] takes in a guide: two if it's wide, as Unicode says; none if it's a
+ * mark that combines with the letter before it (Mn, Me), or a format character (Cf), as a joiner
+ * is, as wcwidth counts them; else one.
+ */
+internal fun columnsOf(codePoint: Int): Int {
+    val type = Character.getType(codePoint).toByte()
+    return when {
+        isWide(codePoint) -> 2
+        type == Character.NON_SPACING_MARK ||
+            type == Character.ENCLOSING_MARK ||
+            type == Character.FORMAT -> 0
+        else -> 1
+    }
+}
