@@ -121,26 +121,38 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
     /**
      * [page]'s lines of text, measured from its top left corner, and its figures, their labels no
      * longer among the lines; a page written top to bottom has none. PdfiumAndroidKt doesn't take
-     * PDFium's turn for everything that reads text, so the page takes it for all its reading.
+     * PDFium's turn for everything that reads text, so the page takes it for all its reading, and
+     * gives it back before what it read is laid out, so the reader isn't kept waiting meanwhile.
      */
-    fun read(page: Int): PageRead =
-        PdfiumCoreU.lock.withLockBlocking {
-            document.openPage(page)?.use { opened ->
-                val width = opened.getPageWidthPoint().toFloat()
-                val height = opened.getPageHeightPoint().toFloat()
-                val drawn = opened.openTextPage().use { text -> drawnLinesOf(text, height) }
-                val lines = laidOut(drawn, width)
-                val figures =
-                    if (lines.isEmpty() || readDown(drawn)) emptyList()
-                    else figuresOn(inkOf(opened, width), lines, textSizeOf(lines))
-                val labels = figures.flatMap { it.labels }.toSet()
-                PageRead(lines.filter { it !in labels }, figures.map { it.box })
-            } ?: PageRead(emptyList(), emptyList())
-        }
+    fun read(page: Int): PageRead {
+        val drawn =
+            PdfiumCoreU.lock.withLockBlocking {
+                document.openPage(page)?.use { opened ->
+                    val width = opened.getPageWidthPoint().toFloat()
+                    val height = opened.getPageHeightPoint().toFloat()
+                    val lines = opened.openTextPage().use { text -> drawnLinesOf(text, height) }
+                    val inked = lines.isNotEmpty() && !readDown(lines)
+                    PageDrawn(width, lines, if (inked) inkOf(opened, width) else null)
+                }
+            } ?: return PageRead(emptyList(), emptyList())
+        val lines = laidOut(drawn.lines, drawn.width)
+        val figures =
+            if (lines.isEmpty() || drawn.ink == null) emptyList()
+            else figuresOn(drawn.ink, lines, textSizeOf(lines))
+        val labels = figures.flatMap { it.labels }.toSet()
+        return PageRead(lines.filter { it !in labels }, figures.map { it.box })
+    }
 
-    /** [page], [width] points wide, drawn small, as which of its cells are inked. */
+    /** A page's width, its lines as PDFium draws them, and its [ink], if it's to be looked at. */
+    private class PageDrawn(val width: Float, val lines: List<DrawnLine>, val ink: PdfInk?)
+
+    /**
+     * [page], [width] points wide, drawn small, as which of its cells are inked: a cell is a few
+     * points square, or more on a page so big it would be more than [MOST_CELLS] across.
+     */
     private fun inkOf(page: PdfPage, width: Float): PdfInk {
-        val picture = drawPdfPage(page, ceil(width / INK_CELL).toInt().coerceAtLeast(1))
+        val across = ceil(width / INK_CELL).toInt().coerceIn(1, MOST_CELLS)
+        val picture = drawPdfPage(page, across)
         try {
             val pixels = IntArray(picture.width * picture.height)
             picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
@@ -241,6 +253,12 @@ private class PdfPages(private val document: PdfDocument) : Closeable {
 
         /** How many points square a cell of a page drawn to find its figures is. */
         private const val INK_CELL = 3f
+
+        /**
+         * How many cells across a page is drawn in, at most, to find its figures: three times as
+         * many as an A4 page's.
+         */
+        private const val MOST_CELLS = 600
 
         /** How many pixels a figure is drawn to a point, and how wide it's drawn, at most. */
         private const val FIGURE_SCALE = 2.5f

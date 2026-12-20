@@ -66,8 +66,10 @@ internal class PdfFigure(val box: PdfBox, val labels: List<PdfLine>)
  */
 internal fun figuresOn(ink: PdfInk, lines: List<PdfLine>, size: Float): List<PdfFigure> {
     val page = PdfBox(0f, 0f, ink.width * ink.scale, ink.height * ink.scale)
-    val drawn = inkBoxes(ink, lines).filter { it.width >= SMALLEST && it.height >= SMALLEST }
-    return merged(drawn).mapNotNull { box ->
+    // A figure's small parts, as a legend's swatches and an arrow's head are, go with it first.
+    val drawn =
+        merged(inkBoxes(ink, lines)).filter { it.width >= SMALLEST && it.height >= SMALLEST }
+    return drawn.mapNotNull { box ->
         figureAt(box, lines, size)?.let { PdfFigure(it.box.within(page), it.labels) }
     }
 }
@@ -85,8 +87,10 @@ internal fun textSizeOf(lines: List<PdfLine>): Float =
         .key
 
 /**
- * Whether [text] is mathematics, as a displayed equation is: a sign such as "=" or "∑" among
- * letters that are names, as "x" and "sin" are, more than words.
+ * Whether [text] is mathematics, as a displayed equation is: a relation such as "=" or "≤", or a
+ * sign such as "∑" or "√", among letters that are names, as "x" and "sin" are, more than words, and
+ * letters or numbers for it to be about. Sums alone, as "HP +10" is, and a scene break's signs
+ * aren't, and nor is a line of code, as `x = x + 1;` is, which says what a program does.
  */
 internal fun isMathematics(text: String): Boolean {
     val worded =
@@ -94,7 +98,10 @@ internal fun isMathematics(text: String): Boolean {
             .map { it.value }
             .filter { it.length >= WORD_LETTERS && it.lowercase() !in FUNCTIONS }
             .sumOf { it.length }
-    return MATHS.containsMatchIn(text) && worded < text.count { !it.isWhitespace() } * WORDY
+    return MATHS.containsMatchIn(text) &&
+        text.any { it.isLetterOrDigit() } &&
+        !CODE.containsMatchIn(text) &&
+        worded < text.count { !it.isWhitespace() } * WORDY
 }
 
 /** The figure at [box], with its labels among [lines], unless there's more than labels in it. */
@@ -132,60 +139,83 @@ private fun inkBoxes(ink: PdfInk, lines: List<PdfLine>): List<PdfBox> {
         }
     }
     val seen = BooleanArray(marks.size)
-    return marks.indices
-        .filter { marks[it] }
-        .mapNotNull { start -> if (seen[start]) null else groupAt(ink, marks, seen, start) }
+    // The cells waiting to be looked round, shared by the groups, as each is found in turn.
+    val queue = IntArray(marks.size)
+    val boxes = mutableListOf<PdfBox>()
+    for (start in marks.indices) {
+        if (marks[start] && !seen[start]) boxes += groupAt(ink, marks, seen, queue, start)
+    }
+    return boxes
 }
 
-/** The box round the group of [marks] [start] is in, each of them [seen] once it's in it. */
-private fun groupAt(ink: PdfInk, marks: BooleanArray, seen: BooleanArray, start: Int): PdfBox {
+/**
+ * The box round the group of [marks] [start] is in, each of them [seen] once it's in it, those yet
+ * to be looked round in [queue].
+ */
+private fun groupAt(
+    ink: PdfInk,
+    marks: BooleanArray,
+    seen: BooleanArray,
+    queue: IntArray,
+    start: Int,
+): PdfBox {
     var left = ink.width
     var top = ink.height
     var right = 0
     var bottom = 0
-    val queue = ArrayDeque(listOf(start))
+    var next = 0
+    var end = 0
+    queue[end++] = start
     seen[start] = true
-    while (queue.isNotEmpty()) {
-        val at = queue.removeFirst()
+    while (next < end) {
+        val at = queue[next++]
         val x = at % ink.width
         val y = at / ink.width
         left = min(left, x)
         top = min(top, y)
         right = max(right, x + 1)
         bottom = max(bottom, y + 1)
-        for (near in nearby(ink, x, y)) {
-            if (marks[near] && !seen[near]) {
-                seen[near] = true
-                queue += near
+        for (ny in max(0, y - GROUP)..min(ink.height - 1, y + GROUP)) {
+            for (nx in max(0, x - GROUP)..min(ink.width - 1, x + GROUP)) {
+                val near = ny * ink.width + nx
+                if (marks[near] && !seen[near]) {
+                    seen[near] = true
+                    queue[end++] = near
+                }
             }
         }
     }
     return PdfBox(left * ink.scale, top * ink.scale, right * ink.scale, bottom * ink.scale)
 }
 
-/** The cells of [ink] within [GROUP] of the one at [x] and [y]. */
-private fun nearby(ink: PdfInk, x: Int, y: Int): Sequence<Int> =
-    (max(0, y - GROUP)..min(ink.height - 1, y + GROUP)).asSequence().flatMap { ny ->
-        (max(0, x - GROUP)..min(ink.width - 1, x + GROUP)).asSequence().map { ny * ink.width + it }
-    }
-
-/** [boxes] with those that overlap made one, as a figure's parts are. */
+/**
+ * [boxes] with those that overlap made one, as a figure's parts are, until none overlap: a box
+ * grown by another is looked at again beside all the rest, those before it too.
+ */
 private fun merged(boxes: List<PdfBox>): List<PdfBox> {
     val out = boxes.toMutableList()
     var i = 0
     while (i < out.size) {
-        val other = (i + 1 until out.size).firstOrNull { out[i].meets(out[it]) }
+        val other = out.indices.firstOrNull { it != i && out[i].meets(out[it]) }
         if (other == null) {
             i++
         } else {
-            out[i] = out[i].and(out.removeAt(other))
+            out[i] = out[i].and(out[other])
+            out.removeAt(other)
+            if (other < i) i--
         }
     }
     return out
 }
 
-/** Signs of mathematics, which a line of words seldom has. */
-private val MATHS = Regex("[=+<>±∓×÷−∑∏∫∮√∂∆∇∞≤≥≠≈≡∝∈∉⊂⊃⊆⊇∪∩∀∃→←↔⇒⇔]")
+/**
+ * Signs of mathematics, which a line of words seldom has: relations, and signs that only it has.
+ * "+" and "−" aren't, as a game's points or a list of changes have them too.
+ */
+private val MATHS = Regex("[=<>∑∏∫∮√∂∆∇∞≤≥≠≈≡∝∈∉⊂⊃⊆⊇∪∩∀∃→←↔⇒⇔]")
+
+/** What a line of code has and mathematics hasn't: a statement's end, or a program's signs. */
+private val CODE = Regex(""";\s*$|==|!=|\+=|-=|\*=|/=|&&|\|\||\+\+|//|\{\s*$""")
 private val WORDS = Regex("""\p{L}+""")
 
 /** Mathematics' names that are as long as words. */

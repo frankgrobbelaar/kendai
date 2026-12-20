@@ -75,6 +75,35 @@ class PdfParagraphFiguresTest {
         )
     }
 
+    @Test
+    fun `a scene break, a game's points and a line of code set in stay text`() {
+        val page =
+            listOf(
+                line("The battle was won, though at a cost the party felt for days, and", 0),
+                line("the bard said so.", 1, right = 200f),
+                line("+ + +", 3, indent = 200f, right = 260f),
+                line("The party rested, and their wounds healed:", 5, right = 300f),
+                line("HP +10 / MP +5", 6, indent = 180f, right = 300f),
+                line("And the counter went up by one:", 8, right = 300f),
+                line("x = x + 1;", 9, indent = 180f, right = 280f),
+                line("And so on it goes.", 11, right = 200f),
+            )
+
+        assertEquals(
+            listOf(
+                "The battle was won, though at a cost the party felt for days, and the bard said " +
+                    "so.",
+                "+ + +",
+                "The party rested, and their wounds healed:",
+                "HP +10 / MP +5",
+                "And the counter went up by one:",
+                "x = x + 1;",
+                "And so on it goes.",
+            ),
+            texts(page),
+        )
+    }
+
     private companion object {
         const val LEFT = 72f
         const val RIGHT = 540f

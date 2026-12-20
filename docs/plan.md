@@ -487,8 +487,8 @@ Tablets and e-ink come in slices, each released on its own:
   doesn't describe either; and a try on a real Kindle, which has never been done.
 - **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
   two rows full, comes out as pieces of text, as does mathematics within a paragraph; and a drop
-  cap drawn as a picture loses its letter, as only text says what a letter is (reading it would
-  take OCR). Polish, if real books need it.
+  cap drawn as a picture is a picture of its own before its paragraph, which lacks the letter, as
+  only text says what a letter is (reading it would take OCR). Polish, if real books need it.
 - **A server's PDF locked with a password** isn't asked about as its conversion starts, as only a
   PDF on the phone is opened first, so its job fetches it and says it's locked. Opening the copy
   kept on the phone, if there's one, or asking once the job has fetched it, can come with polish,

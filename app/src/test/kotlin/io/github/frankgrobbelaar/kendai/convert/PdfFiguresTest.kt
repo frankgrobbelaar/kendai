@@ -103,12 +103,47 @@ class PdfFiguresTest {
     }
 
     @Test
+    fun `a figure's parts are one figure, however they overlap, a part grown checked again`() {
+        // A legend first, then an axis and a band, whose boxes overlap though their ink doesn't,
+        // and which, made one, take in the legend.
+        val legend = PdfBox(402f, 30f, 456f, 84f)
+        val axis = listOf(PdfBox(60f, 60f, 66f, 402f), PdfBox(60f, 396f, 201f, 402f))
+        val band = listOf(PdfBox(180f, 351f, 561f, 357f), PdfBox(555f, 351f, 561f, 450f))
+
+        val figure = figuresOn(ink(listOf(legend) + axis + band), emptyList(), 10f).single()
+
+        assertEquals(PdfBox(60f, 30f, 561f, 450f), figure.box)
+    }
+
+    @Test
+    fun `a figure's small parts, as a legend's swatches are, are in its picture`() {
+        val chart = listOf(PdfBox(60f, 60f, 66f, 300f), PdfBox(60f, 294f, 300f, 300f))
+        val swatch = PdfBox(294f, 150f, 306f, 162f)
+
+        val figure = figuresOn(ink(chart + swatch), emptyList(), 10f).single()
+
+        assertEquals(PdfBox(60f, 60f, 306f, 300f), figure.box)
+    }
+
+    @Test
     fun `an equation is mathematics, and a sentence with a sign in it isn't`() {
         assertTrue(isMathematics("E = mc 2"))
         assertTrue(isMathematics("f(x) = sin x + cos x"))
         assertTrue(isMathematics("∑ xi"))
         assertFalse(isMathematics("Let the total be more than x + 2 for now."))
         assertFalse(isMathematics("The heron weighs 1.5 kg."))
+    }
+
+    @Test
+    fun `a scene break's signs, a game's points and a line of code aren't mathematics`() {
+        assertTrue(isMathematics("a2 + b2 = c2"))
+        assertTrue(isMathematics("x ≤ 1"))
+        assertTrue(isMathematics("∫ f dx"))
+        assertFalse(isMathematics("+ + +"))
+        assertFalse(isMathematics("HP +10 / MP +5"))
+        assertFalse(isMathematics("x = x + 1;"))
+        assertFalse(isMathematics("if (a == b) {"))
+        assertFalse(isMathematics("i += 1"))
     }
 
     private companion object {

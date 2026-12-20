@@ -11,7 +11,9 @@ import kotlin.math.min
  * A page's lines of text, as PDFium has them in its [text], measured from the top left corner of
  * the page, which is [width] points wide and [height] tall, in the order they're read ([laidOut]).
  * The converter reads a PDF's pages this way, and read-aloud the pages it reads, so both find the
- * same paragraphs ([PdfParagraphs]). It's called while the page is open, in PDFium's turn.
+ * same paragraphs ([PdfParagraphs]), but for the labels of a page's figures, which only the
+ * converter finds and takes out, as only it makes pictures of figures. It's called while the page
+ * is open, in PDFium's turn.
  */
 internal fun pdfLinesOf(text: PdfTextPage, width: Float, height: Float): List<PdfLine> =
     laidOut(drawnLinesOf(text, height), width)
@@ -68,10 +70,18 @@ private fun turned(columns: List<PdfLine>, width: Float): List<PdfLine> {
             tiers += column.top..column.bottom
         }
     }
-    val tierOf = { column: PdfLine -> tiers.indexOfFirst { column.top in it } }
-    return columns.sortedWith(compareBy(tierOf).thenByDescending { it.right }).map {
-        it.copy(left = it.top, top = width - it.right, right = it.bottom, bottom = width - it.left)
-    }
+    // Each column's tier is found once, not each time the sort compares it.
+    val tiered = columns.map { column -> tiers.indexOfFirst { column.top in it } to column }
+    return tiered
+        .sortedWith(compareBy<Pair<Int, PdfLine>> { it.first }.thenByDescending { it.second.right })
+        .map { (_, it) ->
+            it.copy(
+                left = it.top,
+                top = width - it.right,
+                right = it.bottom,
+                bottom = width - it.left,
+            )
+        }
 }
 
 /**
