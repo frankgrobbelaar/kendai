@@ -1159,7 +1159,7 @@
     <string name="convert_opening_title">Opening PDFs</string>
     <string name="convert_opening">Opening the PDFs to convert, to find any locked with a password…</string>
     <!-- How many of the PDFs to convert are opened so far: "2 of 5 opened". -->
-    <string name="convert_opened">%1$d of %2$d opened</string>
+    <string name="convert_opened">Opened %1$d of %2$d</string>
     <!-- Convert to UTF-8, for a guide written in an older encoding. -->
     <string name="convert_guide_written_in">Written in</string>
     <!-- "Japanese · Shift-JIS": what an encoding was for, and its name. -->
