@@ -2,6 +2,9 @@
 
 package io.github.frankgrobbelaar.kendai.speech
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.readium.navigator.media.tts.TtsEngine
 import org.readium.navigator.media.tts.TtsEngineProvider
 import org.readium.navigator.media.tts.android.AndroidTtsEngine
@@ -21,7 +24,16 @@ import org.readium.r2.shared.util.Try
  * since ([Speech.readOn]).
  */
 internal class LastSentence {
-    @Volatile var failed = false
+    private val failedNow = MutableStateFlow(false)
+
+    /** Whether it failed, as that changes. */
+    val failing: StateFlow<Boolean> = failedNow.asStateFlow()
+
+    var failed: Boolean
+        get() = failedNow.value
+        set(value) {
+            failedNow.value = value
+        }
 }
 
 /**

@@ -127,6 +127,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   folder of many small folders on a server far away fills in its counts sooner.
 - Read-aloud reads on past other languages' titles, as French "M.", Portuguese "Sr." and German
   "Hr.", past "St." and past initials, as in "J. R. R. Tolkien", rather than stopping after each.
+- Read-aloud, paused, keeps a jump for when it plays, so its first sentence there is read once
+  however soon Play comes, from kendai, the notification, the lock screen or a headset; and a
+  voice that failed on the last sentence no longer shows it failed once you jump away.
 
 ## 0.39.1 - 2026-12-19
 

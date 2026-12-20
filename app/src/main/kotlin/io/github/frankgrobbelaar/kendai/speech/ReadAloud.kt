@@ -185,7 +185,7 @@ class ReadAloud(
         return navigatorFor(publication, from, preferences, lastSentence, shown).map { navigator ->
             Speech(
                 publication = publication,
-                navigator = navigator,
+                reader = readerOf(navigator),
                 voices = voices,
                 language = language,
                 voice = voice,

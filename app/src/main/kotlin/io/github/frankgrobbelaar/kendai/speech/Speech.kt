@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.readium.navigator.media.tts.AndroidTtsNavigator
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.android.AndroidTtsEngine
 import org.readium.navigator.media.tts.android.AndroidTtsPreferences
@@ -61,7 +60,7 @@ class Speech
 internal constructor(
     /** The book being read, which must stay open while it's read. */
     internal val publication: Publication,
-    private val navigator: AndroidTtsNavigator,
+    private val reader: SpeechReader,
     private val voices: Voices,
     /** The book's language, whose voices are offered. */
     private val language: Locale,
@@ -100,7 +99,7 @@ internal constructor(
 
     /** Whether the book is being read. */
     private val playingNow: Boolean
-        get() = navigator.playback.value.playing
+        get() = reader.playback.value.playing
 
     /** Whether a voice's sample paused the book, which then reads on once the samples stop. */
     private var pausedForSample = false
@@ -109,18 +108,27 @@ internal constructor(
     private var heldForJump = false
 
     /**
-     * The speech reader as a media player, for the media session, its notification and headsets.
+     * Where the reader jumped to while the book was paused, sent to the speech reader as it plays
+     * or skips a sentence ([sendJump]): sent while it's paused, the speech reader starts the first
+     * sentence there twice if Play comes while it's still finding it, as both start it.
      */
-    val player: Player = SentencePlayer(navigator.asMedia3Player(), cover, ::previous, ::next)
+    private var jumpedTo: Locator? = null
+
+    /**
+     * The speech reader as a media player, for the media session, its notification and headsets,
+     * whose Play is the reader's ([play]).
+     */
+    val player: Player = SentencePlayer(reader.asMedia3Player(), cover, ::previous, ::next, ::play)
 
     val state: StateFlow<SpeechState> =
         combine(
-                navigator.playback,
-                navigator.location,
+                reader.playback,
+                reader.location,
                 tuning,
-                combine(minutesLeft, skipCount, ::Pair),
+                // The voice's failure on the last sentence shows until it's passed over.
+                combine(minutesLeft, skipCount, lastSentence.failing, ::Triple),
                 choices,
-            ) { playback, location, tuning, (minutes, skipped), choices ->
+            ) { playback, location, tuning, (minutes, skipped, _), choices ->
                 SpeechState(
                     playing = playback.playing,
                     sentence = location.utteranceLocator,
@@ -140,7 +148,7 @@ internal constructor(
         // which is a failure. Only as the speech reader gets there: it stays there, even sent
         // elsewhere, until it plays again.
         scope.launch {
-            navigator.playback
+            reader.playback
                 .distinctUntilChangedBy { it.state }
                 .collect {
                     if (it.state is TtsNavigator.State.Ended && !lastSentence.failed) {
@@ -168,8 +176,8 @@ internal constructor(
 
     private fun now() =
         SpeechState(
-            playing = navigator.playback.value.playing,
-            sentence = navigator.location.value.utteranceLocator,
+            playing = reader.playback.value.playing,
+            sentence = reader.location.value.utteranceLocator,
             voice = tuning.value.voice,
             speed = tuning.value.speed,
             minutesLeft = null,
@@ -180,24 +188,30 @@ internal constructor(
         )
 
     fun playOrPause() {
-        if (playingNow) navigator.pause() else play()
+        if (playingNow) reader.pause() else play()
     }
 
+    /** Plays the book, from where the reader jumped to while it was paused, if it did. */
     fun play() {
         voices.stopSample()
         pausedForSample = false
         heldForJump = false
-        navigator.play()
+        reader.play()
+        // Played before it's sent, the speech reader starts where it's sent once, rather than
+        // starting there and then again as it's played.
+        sendJump()
     }
 
     fun previous() {
         skipCount.update { it + 1 }
-        navigator.skipToPreviousUtterance()
+        sendJump()
+        reader.skipToPreviousUtterance()
     }
 
     fun next() {
         skipCount.update { it + 1 }
-        navigator.skipToNextUtterance()
+        sendJump()
+        reader.skipToNextUtterance()
     }
 
     /**
@@ -207,27 +221,35 @@ internal constructor(
     fun hold() {
         if (playingNow) {
             heldForJump = true
-            navigator.pause()
+            reader.pause()
         }
     }
 
     /**
-     * Reads on from [start], where the reader jumped to, or where it was for null; it plays again
-     * if the jump paused it, or if the voice had failed on the last sentence and still means to
-     * play, as at its end the speech reader plays from where it's sent only once it's played.
-     * Paused there since, it reads from where it's sent once it's played.
+     * Reads on from [start], where the reader jumped to, or where it was for null: at once if it's
+     * playing, or if the jump paused it, or if the voice had failed on the last sentence and still
+     * means to play, as at its end the speech reader plays from where it's sent only once it's
+     * played; and otherwise once it plays or skips a sentence ([jumpedTo]). A failure on the last
+     * sentence stops showing then, as that's no longer the last the voice said.
      */
     fun readOn(start: Locator?) {
-        val playback = navigator.playback.value
+        val playback = reader.playback.value
         val failedAtEnd = start != null && playback.playWhenReady && playback.failedAtEnd
-        // Played before it's sent, the speech reader starts where it's sent once, rather than
-        // starting there and then again as it's played.
-        if (heldForJump || failedAtEnd) play()
         if (start != null) {
-            // The sentence the voice failed on is no longer the last it said.
+            jumpedTo = start
             lastSentence.failed = false
-            navigator.go(start)
         }
+        when {
+            heldForJump || failedAtEnd -> play()
+            playingNow -> sendJump()
+        }
+    }
+
+    /** Sends the speech reader where the reader jumped to while the book was paused, if it did. */
+    private fun sendJump() {
+        val start = jumpedTo ?: return
+        jumpedTo = null
+        reader.go(start)
     }
 
     fun setSpeed(speed: Double) {
@@ -247,9 +269,9 @@ internal constructor(
     fun sample(voice: VoiceChoice) {
         if (playingNow) {
             pausedForSample = true
-            navigator.pause()
+            reader.pause()
         }
-        voices.sample(voice, navigator.location.value.utterance)
+        voices.sample(voice, reader.location.value.utterance)
     }
 
     /** Stops a voice's sample, and the book reads on if a sample paused it. */
@@ -277,19 +299,19 @@ internal constructor(
                 left = end - SystemClock.elapsedRealtime()
             }
             minutesLeft.value = null
-            navigator.pause()
+            reader.pause()
         }
     }
 
     internal fun close() {
         scope.cancel()
         voices.close()
-        navigator.close()
+        reader.close()
     }
 
     private fun submit() {
         val now = tuning.value
-        navigator.submitPreferences(preferencesOf(now.voice, now.speed))
+        reader.submitPreferences(preferencesOf(now.voice, now.speed))
     }
 
     private data class Tuning(val voice: VoiceChoice, val speed: Double)

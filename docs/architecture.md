@@ -2153,9 +2153,10 @@ at a time, and PDFs and guides through books made of their text (below). Comics 
 read. `ReadAloud` keeps the one book being read (`Speech`) for all of kendai, and
 `ReadAloudService`, Media3's session service around the speech reader, keeps it going while kendai
 is out of sight, with its controls in a notification, on the lock screen and on headphones, where
-previous and next go a sentence back or on (`SentencePlayer`). The notification says who the book is
-by, as it names its author, or no one: Readium leaves out an author a book doesn't name, which the
-phone's media controls can then show as "null".
+previous and next go a sentence back or on, and Play plays as the reader's does (`SentencePlayer`).
+`Speech` drives the speech reader through `SpeechReader`, which tests stand in for. The
+notification says who the book is by, as it names its author, or no one: Readium leaves out an
+author a book doesn't name, which the phone's media controls can then show as "null".
 
 - **Voices** are the device's own (`Voices`): those that read the book's language on the phone
   itself. A voice that needs the internet, or whose data isn't on the phone yet, is left out, so a
@@ -2402,11 +2403,13 @@ phone's media controls can then show as "null".
   on the last sentence, which Readium's speech reader says has ended at once after it says it
   failed: the speech engine kendai gives it says whether the sentence it said last failed
   (`WatchedEngines`). Read-aloud shows it failed for as long as the speech reader stays at that
-  end, however it's played again, from kendai, the notification, the lock screen or a headset,
-  and a jump reads on from where it lands, as at its end the speech reader reads from where it's
-  sent only once it's played; paused since, as by headphones unplugged, a call or the sleep timer,
-  it waits there to be played. The speech reader is played before it's sent somewhere, as sent
-  first it would start the sentence there twice.
+  end, however it's played again, from kendai, the notification, the lock screen or a headset, or
+  until a jump passes over it (`LastSentence.failing`); a jump while it still means to play reads
+  on from where it lands, as at its end the speech reader reads from where it's sent only once
+  it's played. A jump while the book is paused, as by headphones unplugged, a call or the sleep
+  timer, is kept until it plays or skips a sentence, from kendai or outside it (`Speech.jumpedTo`),
+  and only then sent: the speech reader is played before it's sent somewhere, as sent first, and
+  played while it's still finding where it was sent, it would start the sentence there twice.
   Readium's sentences end at titles and initials too, as at "Mr." in "Mr. Holmes"; kendai joins
   those to the next (`sentencesIn`): English's titles and French's, German's, Spanish's,
   Portuguese's, Italian's and Dutch's, and a capital on its own, but not the last of letters with

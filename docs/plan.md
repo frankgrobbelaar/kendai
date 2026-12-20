@@ -596,11 +596,6 @@ Tablets and e-ink come in slices, each released on its own:
   after the one it was reading, until it has read the first sentence where it jumped: Readium's
   speech reader can say the sentence it read on to after the jump is made. A PDF tells that one
   apart by the turn in each sentence's id, which a book's own pages don't have. Polish.
-- **A jump made while paused, after the voice failed on the last sentence,** still shows that the
-  voice stopped until Play, as Readium's speech reader says nothing of a jump made while paused
-  until it plays. Polish.
-- **Play pressed while Readium's speech reader is still parsing a jump's target** can start its
-  first sentence twice. Polish.
 - **The small things from 0.39.0's and 0.39.1's reviews.** Choose folders lists the folder that's
   open, and asks what identifies it, besides the four things at once it asks a server while it
   counts, so a server can be asked up to six things at once. Two jobs that end within 0.2 s of each
