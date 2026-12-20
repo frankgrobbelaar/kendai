@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import io.github.frankgrobbelaar.kendai.files.deviceStorageRoot
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.ui.folders.FolderChoice
 import io.github.frankgrobbelaar.kendai.ui.folders.Holding
@@ -35,9 +36,20 @@ class MoveBooksScreenTest {
 
     private val books = "/storage/emulated/0/Books"
 
+    private val root = deviceStorageRoot()
+
+    /** The paths of three books going: two on the NAS, and one on the phone. */
+    private val from =
+        listOf(
+            "server:nas/Books/Holmes/Hound.epub",
+            "server:nas/Books/Holmes/Scandal.epub",
+            "$root/Download/Kokoro.epub",
+        )
+
     private fun state(here: Boolean = false, inLibrary: Boolean = true) =
         MoveBooksUiState(
             count = 3,
+            from = if (here) emptyList() else from,
             size = 8_400_000,
             places = listOf(Place.Device, Place.OnServer("nas", "NAS")),
             crumbs = listOf(Crumb("", "/storage/emulated/0"), Crumb("Books", books)),
@@ -70,7 +82,12 @@ class MoveBooksScreenTest {
         compose.onNodeWithText("NAS").assertExists()
         compose.onNodeWithText("18 books").assertExists()
         compose.onNodeWithText("Counting books…").assertExists()
-        compose.onNodeWithText("3 books, 8.4 MB, into Device › Books").assertExists()
+        compose
+            .onNodeWithText(
+                "3 books, 8.4 MB, from NAS (Books › Holmes) and this device (Download), into " +
+                    "Device › Books"
+            )
+            .assertExists()
         compose.onNodeWithText("Classics").performClick()
         compose.onNodeWithText("Copy here").performClick()
         compose.onNodeWithText("Move here").performClick()
@@ -85,21 +102,28 @@ class MoveBooksScreenTest {
             KendaiTheme { MoveBooksScreen(state(here = here, inLibrary = false), MoveActions()) }
         }
 
-        compose
-            .onNodeWithText("3 books, 8.4 MB, into Device › Books, where they are already")
-            .assertExists()
+        compose.onNodeWithText("3 books into Device › Books, where they are already").assertExists()
         compose.onNodeWithText("Move here").assertIsNotEnabled()
         here = false
         compose
             .onNodeWithText(
-                "3 books, 8.4 MB, into Device › Books. The library doesn't look in this folder."
+                "3 books, 8.4 MB, from NAS (Books › Holmes) and this device (Download), into " +
+                    "Device › Books. The library doesn't look in this folder."
             )
             .assertExists()
     }
 
     @Test
-    fun `the crumbs are big enough to tap`() {
-        compose.setContent { KendaiTheme { MoveBooksScreen(state(), MoveActions()) } }
+    fun `books there already, and copies elsewhere, stay, and the crumbs are big enough to tap`() {
+        val one = state().copy(from = from.take(1), size = 4_000_000, others = 1)
+        compose.setContent { KendaiTheme { MoveBooksScreen(one, MoveActions()) } }
+
+        compose
+            .onNodeWithText(
+                "1 book, 4.0 MB, from NAS (Books › Holmes), into Device › Books. 2 more are there " +
+                    "already. Other copies of 1 book stay where they are"
+            )
+            .assertExists()
 
         compose
             .onAllNodesWithText("Device")

@@ -51,8 +51,15 @@ import kotlinx.serialization.Serializable
 data class MoveBooksUiState(
     /** How many books there are to move or copy, once they're read. */
     val count: Int = 0,
-    /** How much their files hold. */
+    /**
+     * The files that go into the folder open, by their paths: one of each book's, but none of a
+     * book with a copy there already.
+     */
+    val from: List<String> = emptyList(),
+    /** How much the files that go into the folder open hold. */
     val size: Long = 0,
+    /** How many of the books going have other copies, which stay where they are. */
+    val others: Int = 0,
     /** Where a folder can be chosen: the device, then each server. */
     val places: List<Place> = listOf(Place.Device),
     /** The place open. */
@@ -63,7 +70,7 @@ data class MoveBooksUiState(
     val folders: List<FolderChoice>? = null,
     /** Why the folder open couldn't be listed, or null if nothing went wrong. */
     val failure: ListingFailure? = null,
-    /** Whether every file is in the folder open already, so there's nothing to do there. */
+    /** Whether every book has a copy in the folder open already, so there's nothing to do there. */
     val here: Boolean = false,
     /** Whether the folder open is one of the library's, or in one, so the books stay in it. */
     val inLibrary: Boolean = true,
@@ -72,14 +79,15 @@ data class MoveBooksUiState(
 ) {
     /** Whether the books can be moved or copied into the folder open. */
     val canStart: Boolean
-        get() = count > 0 && folders != null && failure == null && !here && !started
+        get() = from.isNotEmpty() && folders != null && failure == null && !started
 }
 
 /**
  * Move or copy, as on the design's board: [books], each by its files, go into a folder chosen on
  * the device or a server, a level at a time through [files], each folder with the books it holds.
- * [start] hands every file of each book to a job, as Delete deletes them all. The device's storage
- * starts at [root].
+ * [start] hands one file of each book to a job, as [pickedFor] picks it; a book with a copy in the
+ * folder already is there, and stays as it is, as do the other copies, so two copies of a book
+ * never go into one folder. The device's storage starts at [root].
  */
 class MoveBooksViewModel(
     books: suspend () -> List<List<JobBook>>,
@@ -115,12 +123,7 @@ class MoveBooksViewModel(
     init {
         viewModelScope.launch {
             moving = books().filter { it.isNotEmpty() }
-            mutableState.update {
-                it.copy(
-                    count = moving.size,
-                    size = moving.sumOf { files -> files.sumOf { it.size } },
-                )
-            }
+            mutableState.update { it.copy(count = moving.size) }
             servers.collect { all ->
                 known = all.associateBy { it.id }
                 val places = listOf(Place.Device) + all.map { Place.OnServer(it.id, it.name) }
@@ -161,15 +164,15 @@ class MoveBooksViewModel(
 
     /**
      * Moves the books into the folder open, or copies them there if it [copies], in a job that
-     * names the folder as the screen does ([named]): every file of each, but one in that folder
-     * already, which stays as it is.
+     * names the folder as the screen does ([named]): one file of each, as [pickedFor] picks it, but
+     * none of a book with a copy there already.
      */
     fun start(copies: Boolean, named: String) {
         val state = mutableState.value
         val into = state.crumbs.lastOrNull()?.location
         if (!state.canStart || into == null || starting) return
         starting = true
-        val picked = moving.flatten().filter { parentOf(it.path) != into }
+        val picked = goingInto(into).map { pickedFor(it, into) }
         val reached =
             (picked.map { it.path } + into)
                 .mapNotNull(::serverIdOf)
@@ -186,15 +189,18 @@ class MoveBooksViewModel(
         saved[FOLDER] = location
         listing?.cancel()
         val top = topOf(location)
+        val going = goingInto(location)
+        val picked = going.map { pickedFor(it, location) }
         mutableState.update {
             it.copy(
                 place = placeOf(location),
                 crumbs = if (top == null) emptyList() else crumbsOf(location, top),
                 folders = null,
                 failure = if (top == null) ListingFailure.Gone else null,
-                here =
-                    moving.isNotEmpty() &&
-                        moving.all { files -> files.all { parentOf(it.path) == location } },
+                from = picked.map { file -> file.path },
+                size = picked.sumOf { file -> file.size },
+                others = going.count { files -> files.size > 1 },
+                here = moving.isNotEmpty() && going.isEmpty(),
                 inLibrary = inLibrary(Crumb("", location)),
             )
         }
@@ -218,6 +224,24 @@ class MoveBooksViewModel(
             countEach(folders, count = { counter.count(it.location) }, shows = ::show)
         }
     }
+
+    /**
+     * The books that go [into] a folder, each by its files: those without a copy there already,
+     * which are where they're to go.
+     */
+    private fun goingInto(into: String): List<List<JobBook>> = moving.filter { files ->
+        files.none { parentOf(it.path) == into }
+    }
+
+    /**
+     * The one of a book's [files] to move or copy [into] a folder: one on the same file system, as
+     * a move there is a rename; or else the one on the device; or else the first. The others stay
+     * where they are.
+     */
+    private fun pickedFor(files: List<JobBook>, into: String): JobBook =
+        files.firstOrNull { serverIdOf(it.path) == serverIdOf(into) }
+            ?: files.firstOrNull { serverIdOf(it.path) == null }
+            ?: files.first()
 
     /** What lists [location] and counts the books in its folders: a server's, or the device's. */
     private fun counterFor(location: String): FolderSuggestions =

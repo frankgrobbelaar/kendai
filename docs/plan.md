@@ -495,10 +495,10 @@ Tablets and e-ink come in slices, each released on its own:
     if nothing else changed; it goes with its cover. Nothing new shows: Save is offered with
     writing on, as for details edited before. A cover from a comic's or PDF's page isn't written
     later, as the edit keeps the picture, not the page.
-  - Move or copy takes every file of each book chosen, as Delete does: in Folders the file chosen,
-    elsewhere all of a book's files, but one in the folder already, which stays. Its foot no longer
-    says other copies stay, and its size is every file's. A book's copies moved or copied into one
-    folder keep apart by number, "Kokoro (1).epub", as any name that's taken does.
+  - Move or copy takes one copy of each book and leaves its other copies where they are, as its
+    foot says; a book with a copy in the folder already counts as there already, so two copies of
+    one book never go into one folder. Delete takes every copy. The foot names where the books
+    come from, as Delete names places, and its size is what goes into the folder open.
   - Details shows a book's description and language as built, where the board has room for them,
     read from its file each time it opens, with no change to the database. A PDF's language isn't
     read: Details reads a PDF with PDFium, which, as kendai has it, doesn't read the catalog's

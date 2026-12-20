@@ -1100,10 +1100,25 @@
         <item quantity="one">%d book</item>
         <item quantity="other">%d books</item>
     </plurals>
-    <string name="move_what">%1$s, %2$s, into %3$s</string>
+    <!-- "3 books, 8.4 MB, from NAS (Books › Holmes) and this device (Download), into Device ›
+         Books": the books going, what they hold, where they are and where they're going. -->
+    <string name="move_what">%1$s, %2$s, from %3$s, into %4$s</string>
+    <!-- "3 books into Device › Books", followed by move_here_already. -->
+    <string name="move_into">%1$s into %2$s</string>
     <plurals name="move_here_already">
         <item quantity="one">, where it is already</item>
         <item quantity="other">, where they are already</item>
+    </plurals>
+    <!-- After move_what: books chosen with a copy in the folder already, which stay as they are. -->
+    <plurals name="move_there_already">
+        <item quantity="one">. %d more is there already</item>
+        <item quantity="other">. %d more are there already</item>
+    </plurals>
+    <!-- After move_what: books going with files in other places too, of which one each is moved or
+         copied. -->
+    <plurals name="move_others_stay">
+        <item quantity="one">. Other copies of %d book stay where they are</item>
+        <item quantity="other">. Other copies of %d books stay where they are</item>
     </plurals>
     <string name="move_outside">. The library doesn\'t look in this folder.</string>
     <string name="move_copy_here">Copy here</string>

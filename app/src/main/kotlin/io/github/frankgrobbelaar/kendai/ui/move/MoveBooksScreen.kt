@@ -50,6 +50,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.ruleAbove
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.library.Places
 import io.github.frankgrobbelaar.kendai.ui.library.placeName
+import io.github.frankgrobbelaar.kendai.ui.library.placesNamed
 import io.github.frankgrobbelaar.kendai.ui.library.rememberAskToNotify
 import io.github.frankgrobbelaar.kendai.ui.library.sizeLabel
 
@@ -199,17 +200,12 @@ private fun Folder(folder: FolderChoice, onOpen: () -> Unit, modifier: Modifier 
     }
 }
 
-/**
- * What goes where, "3 books, 8.4 MB, into Device › Books", noting books whose other files stay
- * where they are and a folder outside the library's, as the books would leave it, then Copy here
- * and Move here, while there's something to do.
- */
+/** What goes where, then Copy here and Move here, while there's something to do; see [footLine]. */
 @Composable
 private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val place = placeName(state.place)
     val into = state.crumbs.joinToString(" › ") { it.name.ifEmpty { place } }
-    val books = pluralStringResource(R.plurals.move_books, state.count, state.count)
     val named = state.crumbs.lastOrNull()?.name?.ifEmpty { place }.orEmpty()
     Column(
         modifier
@@ -218,18 +214,12 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val what = stringResource(R.string.move_what, books, sizeLabel(state.size), into)
-        val also =
-            when {
-                state.here -> pluralStringResource(R.plurals.move_here_already, state.count)
-                !state.inLibrary -> stringResource(R.string.move_outside)
-                else -> ""
-            }
+        val line = footLine(state, into)
         Text(
             text =
                 buildAnnotatedString {
-                    append(what + also)
-                    val at = what.lastIndexOf(into)
+                    append(line)
+                    val at = line.lastIndexOf(into)
                     val bold = SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Bold)
                     if (into.isNotEmpty()) addStyle(bold, at, at + into.length)
                 },
@@ -251,6 +241,31 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
             )
         }
     }
+}
+
+/**
+ * What goes [into] the folder open, and where it comes from, as Delete names places: "3 books, 8.4
+ * MB, from NAS (Books › Holmes) and this device (Download), into Device › Books". Then the books
+ * with a copy there already, which stay as they are, and those going whose other copies stay where
+ * they are, and a folder the library doesn't look in, as the books would leave it; or, with every
+ * book there already, only that.
+ */
+@Composable
+private fun footLine(state: MoveBooksUiState, into: String): String {
+    if (state.here) {
+        val books = pluralStringResource(R.plurals.move_books, state.count, state.count)
+        return stringResource(R.string.move_into, books, into) +
+            pluralStringResource(R.plurals.move_here_already, state.count)
+    }
+    val going = state.from.size
+    val books = pluralStringResource(R.plurals.move_books, going, going)
+    val from = placesNamed(state.from, state.places, counted = false)
+    val there = state.count - going
+    val stay = state.others
+    return stringResource(R.string.move_what, books, sizeLabel(state.size), from, into) +
+        (if (there > 0) pluralStringResource(R.plurals.move_there_already, there, there) else "") +
+        (if (stay > 0) pluralStringResource(R.plurals.move_others_stay, stay, stay) else "") +
+        (if (state.inLibrary) "" else stringResource(R.string.move_outside))
 }
 
 /** A line on its own where the folders would be. */

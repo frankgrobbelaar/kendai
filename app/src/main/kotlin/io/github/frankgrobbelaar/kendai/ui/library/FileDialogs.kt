@@ -419,24 +419,36 @@ private fun AskedRow(name: String, note: String, modifier: Modifier = Modifier) 
  * "12.4 MB: 2 on NAS (Books › Holmes) and 1 on this device (Download)".
  */
 @Composable
-private fun sizeAndPlaces(books: List<BookItem>, places: List<Place>): String {
-    val inPlaces = remember(books, places) { placesOf(books, places, deviceStorageRoot()) }
+private fun sizeAndPlaces(books: List<BookItem>, places: List<Place>): String =
+    stringResource(
+        R.string.files_size_where,
+        sizeLabel(books.sumOf { it.size }),
+        placesNamed(books.map { it.path }, places),
+    )
+
+/**
+ * Where the files at [paths] are, among [places], the place with most first: "2 on NAS (Books ›
+ * Holmes) and 1 on this device (Download)", or, not [counted], "NAS (Books › Holmes) and this
+ * device (Download)".
+ */
+@Composable
+internal fun placesNamed(
+    paths: List<String>,
+    places: List<Place>,
+    counted: Boolean = true,
+): String {
+    val inPlaces = remember(paths, places) { placesOf(paths, places, deviceStorageRoot()) }
     val device = stringResource(R.string.files_this_device)
     val parts = inPlaces.map { place ->
+        val name = place.server ?: device
         val on =
-            pluralStringResource(
-                R.plurals.files_on,
-                place.count,
-                place.count,
-                place.server ?: device,
-            )
+            if (counted) pluralStringResource(R.plurals.files_on, place.count, place.count, name)
+            else name
         val folders = place.folders?.joinToString(" › ")?.takeIf { it.isNotEmpty() }
         if (folders == null) on else stringResource(R.string.files_in_folder, on, folders)
     }
-    val where =
-        if (parts.size < 2) parts.joinToString("")
-        else stringResource(R.string.files_and, parts.dropLast(1).joinToString(", "), parts.last())
-    return stringResource(R.string.files_size_where, sizeLabel(books.sumOf { it.size }), where)
+    return if (parts.size < 2) parts.joinToString("")
+    else stringResource(R.string.files_and, parts.dropLast(1).joinToString(", "), parts.last())
 }
 
 /**
@@ -445,13 +457,16 @@ private fun sizeAndPlaces(books: List<BookItem>, places: List<Place>): String {
  */
 internal data class InPlace(val server: String?, val count: Int, val folders: List<String>?)
 
-/** Where [books] are, among [places], the place with the most first; the device's top is [root]. */
-internal fun placesOf(books: List<BookItem>, places: List<Place>, root: String): List<InPlace> {
+/**
+ * Where the files at [paths] are, among [places], the place with the most first; the device's top
+ * is [root].
+ */
+internal fun placesOf(paths: List<String>, places: List<Place>, root: String): List<InPlace> {
     val names = serverNames(places)
-    return books
-        .groupBy { serverIdOf(it.path) }
+    return paths
+        .groupBy { serverIdOf(it) }
         .map { (serverId, inPlace) ->
-            val folders = inPlace.map { foldersIn(it.path, root) }.distinct()
+            val folders = inPlace.map { foldersIn(it, root) }.distinct()
             InPlace(serverId?.let { names[it].orEmpty() }, inPlace.size, folders.singleOrNull())
         }
         .sortedByDescending { it.count }

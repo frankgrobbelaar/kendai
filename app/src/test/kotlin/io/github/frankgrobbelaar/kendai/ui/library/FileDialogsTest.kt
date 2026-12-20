@@ -63,7 +63,8 @@ class FileDialogsTest {
                 book("server:nas/Books/Holmes/Scandal.epub"),
             )
 
-        val places = placesOf(books, listOf(Place.Device, nas), "/storage/emulated/0")
+        val places =
+            placesOf(books.map { it.path }, listOf(Place.Device, nas), "/storage/emulated/0")
 
         assertEquals(
             listOf(
@@ -75,7 +76,7 @@ class FileDialogsTest {
         assertEquals("NAS", serversNamed(books.map { it.path }, listOf(Place.Device, nas)))
         // Books in several folders say no one folder.
         val apart = books + book("server:nas/Comics/Tintin.cbz")
-        assertEquals(null, placesOf(apart, listOf(nas), "/").first().folders)
+        assertEquals(null, placesOf(apart.map { it.path }, listOf(nas), "/").first().folders)
     }
 
     @Test

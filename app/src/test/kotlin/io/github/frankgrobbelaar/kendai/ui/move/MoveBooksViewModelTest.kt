@@ -216,32 +216,74 @@ class MoveBooksViewModelTest {
         }
 
     @Test
-    fun `a book's files all move, as Delete takes them all, but one there already`() = runTest {
+    fun `a book with several files moves one, on the same storage, or the device's`() = runTest {
+        File(root, "Books/Classics").mkdirs()
         nas.folder("/Books/Holmes")
         val kokoro = onDevice("Download/Kokoro.epub")
         val kokoroOnNas = kokoro.copy(path = "server:nas/Books/Kokoro.epub")
-        val emma = onDevice("Books/Classics/Emma.epub")
-        val emmaOnNas = emma.copy(path = "server:nas/Books/Holmes/Emma.epub")
-        val screen = screenOf(listOf(listOf(kokoroOnNas, kokoro), listOf(emma, emmaOnNas)))
+        val hound = JobBook("server:nas/Books/Hound.epub", "Hound", "hound", 100)
+        val houndOnBox = hound.copy(path = "server:box/Hound.epub")
+        val screen = screenOf(listOf(listOf(kokoroOnNas, kokoro), listOf(houndOnBox, hound)))
         advanceUntilIdle()
-        // As much as every file holds.
-        assertEquals(2 * kokoro.size + 2 * emma.size, screen.state.value.size)
 
+        // To the device: Kokoro's own there; Hound has none, so the first. Their others stay.
         screen.open("$root/Books/Classics")
         advanceUntilIdle()
-        assertFalse(screen.state.value.here)
+        val state = screen.state.value
+        assertEquals(listOf(kokoro.path, houndOnBox.path), state.from)
+        assertEquals(kokoro.size + houndOnBox.size, state.size)
+        assertEquals(2, state.others)
         screen.start(copies = false, named = "Classics")
         advanceUntilIdle()
-        // Emma's file there already stays as it is.
-        assertEquals(listOf(kokoroOnNas, kokoro, emmaOnNas), started.single().first)
+        assertEquals(listOf(kokoro, houndOnBox), started.single().first)
 
-        // Every file there already: nothing to do.
-        val there = screenOf(listOf(listOf(emmaOnNas)))
+        // To the NAS: each one already on it, which is a rename there.
+        val again = screenOf(listOf(listOf(kokoro, kokoroOnNas), listOf(houndOnBox, hound)))
         advanceUntilIdle()
-        there.open("server:nas/Books/Holmes")
+        again.open("server:nas/Books/Holmes")
         advanceUntilIdle()
-        assertTrue(there.state.value.here)
+        again.start(copies = false, named = "Holmes")
+        advanceUntilIdle()
+        assertEquals(listOf(kokoroOnNas, hound), started.last().first)
     }
+
+    @Test
+    fun `a book with a copy in the folder open is there already, and nothing of it goes`() =
+        runTest {
+            File(root, "Books/Classics").mkdirs()
+            val kokoro = onDevice("Download/Kokoro.epub")
+            val kokoroOnNas = kokoro.copy(path = "server:nas/Books/Kokoro.epub")
+            val emma = onDevice("Books/Emma.epub")
+
+            // It opens where Kokoro is on the phone, with nothing to do: the NAS's copy stays.
+            val alone = screenOf(listOf(listOf(kokoro, kokoroOnNas)))
+            advanceUntilIdle()
+            assertEquals("$root/Download", alone.state.value.crumbs.last().location)
+            assertTrue(alone.state.value.here)
+            assertFalse(alone.state.value.canStart)
+
+            // With Emma too, only she goes into Download, and only what she holds counts.
+            val screen = screenOf(listOf(listOf(kokoroOnNas, kokoro), listOf(emma)))
+            advanceUntilIdle()
+            screen.open("$root/Download")
+            advanceUntilIdle()
+            val state = screen.state.value
+            assertFalse(state.here)
+            assertEquals(listOf(emma.path), state.from)
+            assertEquals(emma.size, state.size)
+            assertEquals(0, state.others)
+            // Into another folder, both go, and the size is worked out again.
+            screen.open("$root/Books/Classics")
+            advanceUntilIdle()
+            assertEquals(kokoro.size + emma.size, screen.state.value.size)
+            assertEquals(1, screen.state.value.others)
+
+            screen.open("$root/Download")
+            advanceUntilIdle()
+            screen.start(copies = false, named = "Download")
+            advanceUntilIdle()
+            assertEquals(listOf(emma), started.single().first)
+        }
 
     @Test
     fun `a server out of reach says so, and is listed again when asked`() = runTest {
