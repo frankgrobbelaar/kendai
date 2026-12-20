@@ -101,6 +101,30 @@ class GuidesTest {
     }
 
     @Test
+    fun `a guide's signs and leaders read as Windows-1252, as only DOS's boxes and rules say it's DOS's`() =
+        runTest {
+            val written =
+                listOf(
+                    "Copyright © 2004 by Ranger",
+                    "Elixir ........ £29.99",
+                    "Potion ········ 50",
+                    "Ether  ········ 150",
+                )
+            val file =
+                SampleGuides.write(
+                    File(folder.root, "Shop.txt"),
+                    written.joinToString("\n", postfix = "\n"),
+                    charset("windows-1252"),
+                    windows = true,
+                )
+
+            open(file).use { guide ->
+                assertEquals(written, guide.lines(0, guide.index.lines))
+                assertEquals(GuideEncoding.Windows1252, guide.index.encoding)
+            }
+        }
+
+    @Test
     fun `its index is kept, so it opens at once the next time`() = runTest {
         val file = write("Starfall.txt", SampleGuides.starfall())
         val index = open(file).use { it.index }

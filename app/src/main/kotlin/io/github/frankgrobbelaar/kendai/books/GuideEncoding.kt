@@ -20,13 +20,38 @@ enum class GuideEncoding(val charset: Charset) {
 }
 
 /**
- * How the guide in [file], which isn't UTF-8, is encoded: in DOS's code page 437 if where its bytes
- * go beyond ASCII reads better that way than in Windows-1252, as Convert to UTF-8 judges it, as a
- * guide drawn in DOS's boxes does; or else Windows-1252.
+ * How the guide in [file], which isn't UTF-8, is encoded: in DOS's code page 437 if it's drawn in
+ * DOS's lines and boxes ([drawsBoxes]), and where its bytes go beyond ASCII reads better that way
+ * than in Windows-1252, as Convert to UTF-8 judges it; or else Windows-1252. Without them, a
+ * guide's signs, as © and £, would read in DOS's as letters, "⌐" and "ú".
  */
-internal fun plainEncodingOf(file: File): GuideEncoding =
-    if (readsBetter(sampleOf(file), TextEncoding.Dos, TextEncoding.Windows1252)) GuideEncoding.Dos
-    else GuideEncoding.Windows1252
+internal fun plainEncodingOf(file: File): GuideEncoding {
+    val sample = sampleOf(file)
+    val dos = drawsBoxes(sample) && readsBetter(sample, TextEncoding.Dos, TextEncoding.Windows1252)
+    return if (dos) GuideEncoding.Dos else GuideEncoding.Windows1252
+}
+
+/**
+ * Whether [sample] is drawn in DOS's lines, boxes and shading: three or more of their bytes in a
+ * row, 0xB0 to 0xDF in code page 437, as a box's edge or a rule is. A row of 0xB7s alone isn't, as
+ * it's Windows-1252's middle dot, which leaders are drawn with.
+ */
+internal fun drawsBoxes(sample: ByteArray): Boolean {
+    var run = 0
+    var dots = true
+    for (byte in sample) {
+        val value = byte.toInt() and BYTE
+        if (value in DRAWN_FIRST..DRAWN_LAST) {
+            run++
+            dots = dots && value == MIDDLE_DOT
+            if (run >= DRAWN_RUN && !dots) return true
+        } else {
+            run = 0
+            dots = true
+        }
+    }
+    return false
+}
 
 /**
  * Line [bytes] from [from] until [to], line break and all, as the reader shows it: decoded with
@@ -107,6 +132,18 @@ internal fun shownLine(line: String, tabs: Boolean = false): String {
 
 /** Tabs stop every eight columns, as they did on the terminals guides were written for. */
 internal const val TAB_STOP = 8
+
+/** The bytes code page 437 draws its lines, boxes and shading with. */
+private const val DRAWN_FIRST = 0xB0
+private const val DRAWN_LAST = 0xDF
+
+/** How many of them in a row draw, rather than spell, as accented capitals can. */
+private const val DRAWN_RUN = 3
+
+/** Windows-1252's middle dot, which leaders are drawn with. */
+private const val MIDDLE_DOT = 0xB7
+
+private const val BYTE = 0xFF
 
 private fun Char.isControlCharacter(): Boolean = this < ' ' || this in '\u007f'..'\u009f'
 
