@@ -172,7 +172,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   server stops, saying so, as what was chosen for it may not fit it any more. A phone whose clock
   is a day or more ahead no longer deletes a book another device is still saving on that server.
 - Keeping books offline: Try again carries on each book from where it stopped, even when another
-  book comes first, unless it's changed on its server since, when it starts again, even if it was
+  book comes first or the connection drops just as it carries on, unless it's changed on its server
+  since, when it starts again, even if it was
   rewritten with the same size and date; so does a book being fetched to be read when Android
   closes kendai. Books kept offline from a server's old share still wait for a look at its new one
   if Android closes kendai meanwhile, rather than staying on the phone out of sight. A job kendai

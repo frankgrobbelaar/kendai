@@ -61,8 +61,8 @@ second `FetchedBooks`), until the user frees its room.
   One carried on whose copy doesn't end as the book the library knows began as another file,
   changed since at the same size and time, as SFTP's times are whole seconds and a FAT share's two,
   so it starts once more from the start, as a download does. Before either carries on, the 64 KB
-  before where it does are read again from the file and compared with what it had
-  (`FetchedBooks.endsAlike`): a file rewritten at the same size and time, as `cp -p` and `rsync -t`
+  before where it does, or as much as it had, are read again from the file and compared with what
+  it had (`Fetch.endsAlike`): a file rewritten at the same size and time, as `cp -p` and `rsync -t`
   leave one, mostly differs there even where no fingerprint looks, so it starts again rather than
   making a book of two.
   Anything else a run Android stopped left is cleared at the next start, which leaves what's under
@@ -93,7 +93,8 @@ second `FetchedBooks`), until the user frees its room.
   since is downloaded as it is now. A server that's gone, or any other trouble asking, fails the
   download as it would without the cache's copy, so nothing is kept from it.
 - **A dropped connection** is made again, and the fetch carries on from the byte it got to, for as
-  long as each new connection gets somewhere: two in a row that get nowhere fail it. Every call
+  long as each new connection gets somewhere: two in a row that get nowhere fail it. So it is as
+  what a fetch carried on had is read back. Every call
   has the backends' timeouts (see Files).
 - **The cap:** the copies stay within 1 GB, about ten comics or hundreds of EPUBs, counting those
   on their way. The least recently opened go first to make room for a new one, never one that's

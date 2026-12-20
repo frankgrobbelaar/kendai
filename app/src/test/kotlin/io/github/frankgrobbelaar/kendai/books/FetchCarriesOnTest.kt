@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
+import io.github.frankgrobbelaar.kendai.files.Source
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
@@ -39,11 +40,31 @@ class FetchCarriesOnTest {
         object : FileSystem by nas {
             override suspend fun find(path: String): Entry? = nas.find(path).also { found += path }
         }
-    private val locations =
-        Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { asking })
 
-    private fun fetched(folder: File, cap: Long = 1L shl 30) =
-        FetchedBooks(folder, locations, allocate = { _, _ -> }, cap = cap)
+    private fun fetched(folder: File, cap: Long = 1L shl 30, files: FileSystem = asking) =
+        FetchedBooks(
+            folder,
+            Locations(device = DeviceFileSystem(), serverOf = { server }, connect = { files }),
+            allocate = { _, _ -> },
+            cap = cap,
+        )
+
+    /** The server, whose files' reads answer [most] bytes at a time at most, as SFTP's can. */
+    private fun answeringAtMost(most: Int): FileSystem =
+        object : FileSystem by asking {
+            override suspend fun open(path: String): Source {
+                val source = asking.open(path)
+                // Not by delegation, which would pass its stream on to the source's.
+                return object : Source {
+                    override val size = source.size
+
+                    override fun read(position: Long, into: ByteArray, at: Int, length: Int) =
+                        source.read(position, into, at, minOf(length, most))
+
+                    override fun close() = source.close()
+                }
+            }
+        }
 
     /** A file on the server of [size] made-up bytes, at [path]: its bytes. */
     private fun put(path: String, size: Int): ByteArray =
@@ -187,6 +208,39 @@ class FetchCarriesOnTest {
 
             // The rest, and the 64 KB before it, read again to check they're still the file's.
             assertEquals(3L * MB + OVERLAP, nas.read - read)
+        }
+
+    @Test
+    fun `a download carried on from under 64 KB in connects again if it drops as that's read back`() =
+        runTest {
+            val bytes = put("/Books/Small.epub", MB)
+            val books = fetched(temporary.newFolder(), files = answeringAtMost(16 * KB))
+            val partial = File(temporary.newFolder("job"), "1.partial")
+            var synced = 0L
+            val downloading = { from: Long ->
+                runBlocking {
+                    books.download(
+                        "server:nas/Books/Small.epub",
+                        partial,
+                        from,
+                        fingerprintOf(bytes),
+                        synced = { synced = it },
+                    )
+                }
+            }
+            // Read 16 KB at a time, the connection dropping 40 KB in, and each time it's made
+            // again, so the download fails with 32 KB to carry on from.
+            repeat(3) { nas.drops += 40L * KB }
+            assertThrows(ConnectionLost::class.java) { downloading(0).close() }
+            assertEquals(32L * KB, synced)
+            // Then as those 32 KB are read back.
+            nas.drops += 16L * KB
+            val read = nas.read
+
+            downloading(synced).use { assertArrayEquals(bytes, it.file.readBytes()) }
+
+            // 16 KB of them, all of them again on a new connection, then the rest.
+            assertEquals(MB + 16L * KB, nas.read - read)
         }
 
     @Test

@@ -16,6 +16,7 @@ import java.io.EOFException
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -572,7 +573,7 @@ class FetchedBooks(
 
     /**
      * Copies the book at [location] into [partial] once, from [from] on if that's still the file's,
-     * as far as the bytes before it tell ([endsAlike]), and keeps it: the copy, and where it
+     * as far as the bytes before it tell ([Fetch.into]), and keeps it: the copy, and where it
      * started. It's read from [cachedCopy], if there's one that still opens, rather than from its
      * server. One kept [onlyWanted] isn't kept once it isn't [wanted], even whole.
      */
@@ -589,32 +590,17 @@ class FetchedBooks(
         val fromCache = cachedCopy?.let(::sourceOrNull)
         val source = fromCache ?: files.open(location)
         val size = source.size
-        val carriesOn = from in 1..size && partial.length() == size
-        val start = if (carriesOn && endsAlike(source, partial, from)) from else 0
-        val fetch = Fetch(location, source, start, wanted)
+        val fetch = Fetch(location, source, wanted)
         // No server's asked for a copy from the cache's, so any trouble is the phone's.
-        if (fromCache == null) fetch.use { it.into(partial, progress, synced) }
-        else onPhone(size) { fetch.use { it.into(partial, progress, synced) } }
+        val start =
+            if (fromCache == null) fetch.use { it.into(partial, from, progress, synced) }
+            else onPhone(size) { fetch.use { it.into(partial, from, progress, synced) } }
         if (onlyWanted && !wanted()) {
             // Let go of as its last bytes came: they're all on the disk, to carry on from.
             synced(size)
             throw CancellationException("Nothing's waiting for $location")
         }
         return onPhone(size) { keep(partial, fitted(nameOf(location))) } to start
-    }
-
-    /**
-     * Whether the [OVERLAP] bytes before [at] in [partial] are still the file's that [source]
-     * reads. A file rewritten since at the same size and time, as some tools and SFTP's whole
-     * seconds leave one, mostly isn't, even where no fingerprint looks, so one carried on from
-     * there starts again rather than making a book of two.
-     */
-    private fun endsAlike(source: Source, partial: File, at: Long): Boolean {
-        val length = minOf(OVERLAP.toLong(), at).toInt()
-        val there = ByteArray(length).also { source.readFully(at - length, it) }
-        val here = ByteArray(length)
-        FileSource(partial).use { it.readFully(at - length, here) }
-        return there.contentEquals(here)
     }
 
     /**
@@ -802,35 +788,43 @@ class FetchedBooks(
     /**
      * One fetch of the file at [location], read through [source], while it's [wanted]: where it's
      * got to, and on which connection. A connection lost is made again, until two in a row get
-     * nowhere.
+     * nowhere, as what it had is read back to carry on from too.
      */
     private inner class Fetch(
         private val location: String,
         private var source: Source,
-        start: Long,
         private val wanted: () -> Boolean,
     ) : Closeable {
         private val size = source.size
-        private var done = start
+        private var done = 0L
 
-        /** The file read through from where the fetch got to, on the connection it's on. */
-        private var input = source.inputStream(start)
+        /**
+         * The file read through from where the fetch got to, on the connection it's on, once it's
+         * opened.
+         */
+        private var input: InputStream? = null
 
         /** How many connections in a row were lost without getting anywhere. */
         private var lostInARow = 0
 
         /**
-         * Copies the rest of the file into [partial], telling [progress] how far it's got and
-         * [synced] how much of it is safely on the disk. It's as long as the file from the start,
-         * so it counts toward the cap, and all its bytes are on the disk before it's done.
+         * Copies the file into [partial], from [from] on if [partial] holds its bytes before that,
+         * as far as those just before it tell ([endsAlike]), or else from its start, telling
+         * [progress] how far it's got and [synced] how much of it is safely on the disk: where it
+         * started. It's as long as the file from the start, so it counts toward the cap, and all
+         * its bytes are on the disk before it's done.
          */
         suspend fun into(
             partial: File,
+            from: Long,
             progress: (done: Long, size: Long) -> Unit,
             synced: suspend (Long) -> Unit,
-        ) {
+        ): Long {
             // Called off as the file opened: nothing's dropped to make room for it.
             checkWanted()
+            val carriesOn = from in 1..size && partial.length() == size
+            done = if (carriesOn && endsAlike(partial, from)) from else 0
+            val start = done
             // One carried on is that long already.
             makeRoom((size - partial.length()).coerceAtLeast(0))
             folder.mkdirs()
@@ -852,6 +846,22 @@ class FetchedBooks(
                     if (!whole) keepWritten(out, synced)
                 }
             }
+            return start
+        }
+
+        /**
+         * Whether the [OVERLAP] bytes before [at] in [partial] are still the file's. A file
+         * rewritten since at the same size and time, as some tools and SFTP's whole seconds leave
+         * one, mostly isn't, even where no fingerprint looks, so one carried on from there starts
+         * again rather than making a book of two.
+         */
+        private suspend fun endsAlike(partial: File, at: Long): Boolean {
+            val length = minOf(OVERLAP.toLong(), at).toInt()
+            val there = ByteArray(length)
+            reconnecting { source.readFully(at - length, there) }
+            val here = ByteArray(length)
+            FileSource(partial).use { it.readFully(at - length, here) }
+            return there.contentEquals(here)
         }
 
         private suspend fun copyRest(
@@ -889,22 +899,27 @@ class FetchedBooks(
             }
         }
 
-        /**
-         * Reads the next bytes into [buffer]: how many. A connection lost meanwhile is made again,
-         * to read them on.
-         */
+        /** Reads the next bytes into [buffer]: how many. */
         private suspend fun next(buffer: ByteArray): Int {
+            val read = reconnecting {
+                val stream = input ?: source.inputStream(done).also { input = it }
+                stream.read(buffer, 0, minOf(buffer.size.toLong(), size - done).toInt())
+            }
+            if (read <= 0) throw EOFException("$location ended at byte $done of $size")
+            return read
+        }
+
+        /**
+         * What [read] reads, on the connection the fetch is on, which is made again should it be
+         * lost meanwhile, to read it on.
+         */
+        private suspend fun <T> reconnecting(read: () -> T): T {
             while (true) {
-                val read =
-                    try {
-                        input.read(buffer, 0, minOf(buffer.size.toLong(), size - done).toInt())
-                    } catch (e: ConnectionLost) {
-                        reconnect(e)
-                        continue
-                    }
-                if (read <= 0) throw EOFException("$location ended at byte $done of $size")
-                lostInARow = 0
-                return read
+                try {
+                    return read().also { lostInARow = 0 }
+                } catch (e: ConnectionLost) {
+                    reconnect(e)
+                }
             }
         }
 
@@ -915,7 +930,7 @@ class FetchedBooks(
             checkWanted()
             source = files.open(location)
             if (source.size != size) throw IOException("$location changed while it was fetched")
-            input = source.inputStream(done)
+            input = null
         }
 
         private fun checkWanted() {
