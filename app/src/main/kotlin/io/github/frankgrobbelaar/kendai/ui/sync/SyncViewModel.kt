@@ -17,11 +17,13 @@ import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.SyncProgress
 import io.github.frankgrobbelaar.kendai.sync.SyncState
 import io.github.frankgrobbelaar.kendai.sync.UserDevice
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -79,15 +81,27 @@ data class SyncUiState(
     val devices: List<UserDevice> = emptyList(),
     /** The others of [devices], to forget one. */
     val others: List<OtherDevice> = emptyList(),
+    /**
+     * When it is, in milliseconds since the epoch, to say when things were against: read each
+     * minute, and as anything else changes.
+     */
+    val now: Long = 0,
 )
 
-/** Settings › Sync: the folder sync goes through, how it's going, Sync now and Stop syncing. */
-class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewModel() {
+/**
+ * Settings › Sync: the folder sync goes through, how it's going, Sync now and Stop syncing, said as
+ * it is by [clock].
+ */
+class SyncViewModel(
+    private val sync: Sync,
+    servers: Flow<List<Server>>,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
     /** Whether this screen has said a sync brought in changes dated far ahead. */
     private val saidAhead = MutableStateFlow(false)
 
     val state: StateFlow<SyncUiState> =
-        combine(sync.state, servers, saidAhead) { sync: SyncState, all, said ->
+        combine(sync.state, servers, saidAhead, everyMinute()) { sync: SyncState, all, said, _ ->
                 SyncUiState(
                     servers = all,
                     folder = sync.folder?.let { syncFolderOf(it, all) },
@@ -99,6 +113,7 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
                     ahead = sync.ahead || said,
                     devices = sync.devices,
                     others = sync.others,
+                    now = clock(),
                 )
             }
             .stateIn(
@@ -142,3 +157,13 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
         }
     }
 }
+
+/** A beat now and each minute after, so what's said "2 minutes ago" stays true as minutes pass. */
+private fun everyMinute(): Flow<Unit> = flow {
+    while (true) {
+        emit(Unit)
+        delay(MINUTE)
+    }
+}
+
+private const val MINUTE = 60_000L

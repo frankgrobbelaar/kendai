@@ -732,6 +732,7 @@
     <string name="sync_forget_title">Forget a device</string>
     <string name="sync_forget_body">Choose a device you no longer sync, as one reset, reinstalled or given away, to take it off the list on all your devices. If it syncs again, it\'s listed again.</string>
     <string name="sync_forget_which">%1$s · synced %2$s</string>
+    <string name="sync_just_now">just now</string>
     <string name="sync_forget">Forget</string>
     <string name="sync_intro">Kendai keeps these in step between your devices, through a folder on one of your servers.</string>
     <string name="sync_places">Places</string>

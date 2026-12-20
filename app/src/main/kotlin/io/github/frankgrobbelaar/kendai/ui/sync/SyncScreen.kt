@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -29,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -74,7 +74,6 @@ import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import java.text.NumberFormat
 import java.util.Date
 import kotlin.math.abs
-import kotlinx.coroutines.delay
 
 @Composable
 internal fun SyncRoute(
@@ -161,6 +160,7 @@ fun SyncScreen(state: SyncUiState, actions: SyncActions, modifier: Modifier = Mo
     if (forgetting && state.others.isNotEmpty()) {
         ForgetDialog(
             devices = state.others,
+            now = state.now,
             onForget = {
                 forgetting = false
                 actions.onForget(it)
@@ -413,14 +413,7 @@ private fun Status(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // "Last synced 2 minutes ago" stays true as the minutes pass.
-    LaunchedEffect(state.lastSynced) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(DateUtils.MINUTE_IN_MILLIS)
-        }
-    }
+    val now = state.now
     val problem = state.problem
     Row(
         modifier =
@@ -527,17 +520,17 @@ private fun SyncMenu(onForget: (() -> Unit)?, onStop: () -> Unit, modifier: Modi
 
 /**
  * Which of the other [devices] to forget, as one reset, reinstalled or given away: each by its name
- * and when it last synced, so two by one name, as a device reinstalled and what it was before, are
- * told apart.
+ * and when it last synced, as it is [now], so two by one name, as a device reinstalled and what it
+ * was before, are told apart.
  */
 @Composable
 private fun ForgetDialog(
     devices: List<OtherDevice>,
+    now: Long,
     onForget: (device: String) -> Unit,
     onCancel: () -> Unit,
 ) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val now = remember { System.currentTimeMillis() }
     KendaiDialog(
         title = stringResource(R.string.sync_forget_title),
         onDismiss = onCancel,
@@ -554,14 +547,14 @@ private fun ForgetDialog(
             text = stringResource(R.string.sync_forget_body),
             style = MaterialTheme.typography.bodyMedium,
         )
-        Column {
+        Column(Modifier.selectableGroup()) {
             devices.forEach { device ->
                 RadioRow(
                     label =
                         stringResource(
                             R.string.sync_forget_which,
                             device.device.name,
-                            agoOf(device.seen, now),
+                            syncedWhen(device.seen, now),
                         ),
                     selected = device.id == chosen,
                     onClick = { chosen = device.id },
@@ -655,6 +648,15 @@ private fun retryText(at: Long, now: Long): String =
         val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
         stringResource(R.string.sync_retry, time)
     }
+
+/**
+ * "just now", for a sync less than a minute before [now], or after it, by a clock ahead of this
+ * device's; or else "2 minutes ago", as [agoOf] says.
+ */
+@Composable
+private fun syncedWhen(seen: Long, now: Long): String =
+    if (now - seen < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.sync_just_now)
+    else agoOf(seen, now)
 
 /** "2 minutes ago", "yesterday", or after a week, the date: "Dec 3". */
 private fun agoOf(millis: Long, now: Long): String {

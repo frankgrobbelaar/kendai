@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,4 +43,12 @@ class SyncViewModelTest {
             val next = SyncViewModel(phone.sync, flowOf(emptyList()))
             assertFalse(next.state.first { it.servers != null }.ahead)
         }
+
+    @Test
+    fun `what's said of when things were is said against the clock`() = runTest {
+        val phone = synced.device(this, "phone")
+        val screen = SyncViewModel(phone.sync, flowOf(emptyList()), clock = { 5_000L })
+
+        assertEquals(5_000L, screen.state.first { it.servers != null }.now)
+    }
 }
