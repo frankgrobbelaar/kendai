@@ -78,8 +78,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   rest would be downloaded each time.
 - A comic's page or a folder whose name starts with a mark that shows nothing, as a direction mark,
   now sorts among the rest by its name, rather than after them.
-- Choose folders asks a server no more than four things at once, the folder opened too, where it
-  could ask six as one folder was opened while another's were still being counted.
+- Choose folders and Move or copy ask a server no more than four things at once, the folder opened
+  too, where they could ask five or six as one folder was opened while another's were still being
+  counted.
 - A folder added to the library inside one left out of another folder of it now shows its books
   under itself alone, not under the other folder too, and each counts only its own books.
 - Writing a book's edited details into its file no longer leaves a copy of the cover picked for it

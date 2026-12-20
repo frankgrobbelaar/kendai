@@ -3,17 +3,21 @@ package io.github.frankgrobbelaar.kendai.ui.move
 import androidx.lifecycle.SavedStateHandle
 import io.github.frankgrobbelaar.kendai.MainDispatcherRule
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
+import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.jobs.FileChange
 import io.github.frankgrobbelaar.kendai.jobs.JobBook
 import io.github.frankgrobbelaar.kendai.library.FolderTree
 import io.github.frankgrobbelaar.kendai.servers.Server
+import io.github.frankgrobbelaar.kendai.ui.folders.FolderChoice
 import io.github.frankgrobbelaar.kendai.ui.folders.Holding
 import io.github.frankgrobbelaar.kendai.ui.folders.ListingFailure
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -47,6 +51,27 @@ class MoveBooksViewModelTest {
             folder = "Books",
         )
     private val onNas = Place.OnServer("nas", "NAS")
+
+    /** What the server's asked at once, and the most it's been asked at once. */
+    private var asking = 0
+    private var mostAsked = 0
+
+    /** Holds the server's answers to what's asked of the folders in its Books, until it comes. */
+    private var answer: CompletableDeferred<Unit>? = null
+
+    /** The server, as slow as [answer] makes it. */
+    private val slowNas =
+        object : FileSystem by nas {
+            override suspend fun list(path: String): List<Entry> {
+                mostAsked = maxOf(mostAsked, ++asking)
+                try {
+                    if (path.startsWith("/Books/")) answer?.await()
+                    return nas.list(path)
+                } finally {
+                    asking--
+                }
+            }
+        }
     private val servers = MutableStateFlow(listOf(server))
     private val tree = MutableStateFlow(FolderTree(emptySet()))
 
@@ -80,7 +105,7 @@ class MoveBooksViewModelTest {
                 Locations(
                     device = DeviceFileSystem(io),
                     serverOf = { id -> servers.value.find { it.id == id } },
-                    connect = { nas },
+                    connect = { slowNas },
                 ),
             start = { moved, change, reached -> started += Triple(moved, change, reached) },
             saved = saved,
@@ -138,6 +163,27 @@ class MoveBooksViewModelTest {
         assertTrue(state.canStart)
         assertFalse(screen.up())
     }
+
+    @Test
+    fun `a server's folder opened waits its turn among the counts, four things asked at once`() =
+        runTest {
+            repeat(5) { nas.put("/Books/Shelf$it/Book.epub", ByteArray(100)) }
+            val screen = screen(onDevice("Kokoro.epub"))
+            advanceUntilIdle()
+            answer = CompletableDeferred()
+
+            // Four of the counts are asked for, and wait for the server's answers.
+            screen.showPlace(onNas)
+            advanceUntilIdle()
+            screen.open("server:nas/Books/Shelf0")
+            advanceUntilIdle()
+            assertEquals(4, mostAsked)
+
+            checkNotNull(answer).complete(Unit)
+            advanceUntilIdle()
+            assertEquals(4, mostAsked)
+            assertEquals(emptyList<FolderChoice>(), screen.state.value.folders)
+        }
 
     @Test
     fun `moves or copies the books into the folder open, once, naming the servers reached`() =

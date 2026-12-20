@@ -202,10 +202,12 @@ class MoveBooksViewModel(
         }
         listing = viewModelScope.launch {
             if (top == null) return@launch
+            val counter = counterFor(location)
             val folders =
                 try {
-                    files
-                        .list(location)
+                    // In its turn among the counts, as the last folder's may still be asked for.
+                    counter
+                        .listAfresh(location)
                         .filter { it.isFolder && shows(it.name, at = location) }
                         .sortedBy { it.name.lowercase() }
                         .map { FolderChoice(it.path, it.name, Holding.Counting) }
@@ -214,15 +216,14 @@ class MoveBooksViewModel(
                     return@launch
                 }
             mutableState.update { it.copy(folders = folders) }
-            count(folders, onServer = serverIdOf(location) != null)
+            // A few at once ([countEach]), each shown as it's known.
+            countEach(folders, count = { counter.count(it.location) }, shows = ::show)
         }
     }
 
-    /** Counts the books in [folders], a few at once ([countEach]), each shown as it's known. */
-    private suspend fun count(folders: List<FolderChoice>, onServer: Boolean) {
-        val counter = if (onServer) serverCounter else deviceCounter
-        countEach(folders, count = { counter.count(it.location) }, shows = ::show)
-    }
+    /** What lists [location] and counts the books in its folders: a server's, or the device's. */
+    private fun counterFor(location: String): FolderSuggestions =
+        if (serverIdOf(location) != null) serverCounter else deviceCounter
 
     /** Shows the folders that match [which] holding [holding]. */
     private fun show(holding: Holding, which: (FolderChoice) -> Boolean) {
