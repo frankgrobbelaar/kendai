@@ -4,7 +4,9 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 
 import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -66,7 +68,7 @@ class FixedPlaceTest {
     }
 
     @Test
-    fun `a turn asked for while the pages are laid out anew waits for them, and then turns them`() =
+    fun `turns asked for while the pages are laid out anew wait for them, then turn one by one`() =
         runTest {
             val turned = mutableListOf<String>()
             val shown = TurnedPages(turned)
@@ -86,6 +88,24 @@ class FixedPlaceTest {
         }
 
     @Test
+    fun `a turn kept while the pages are laid out anew is let go if a jump comes meanwhile`() =
+        runTest {
+            val turned = mutableListOf<String>()
+            val shown = TurnedPages(turned)
+            val pages = TurnsOnceLaidOut(shown, shown, place)
+            place.layingOut = true
+
+            val forward = launch { pages.moveForward() }
+            runCurrent()
+            place.jumped()
+            place.layingOut = false
+            Snapshot.sendApplyNotifications()
+            forward.join()
+
+            assertEquals(emptyList<String>(), turned)
+        }
+
+    @Test
     fun `a turn asked for once the pages are laid out turns them at once`() = runTest {
         val turned = mutableListOf<String>()
         val shown = TurnedPages(turned)
@@ -95,7 +115,10 @@ class FixedPlaceTest {
         assertEquals(listOf("forward"), turned)
     }
 
-    /** Pages as Readium shows them, which keep each turn they're asked for in [turned]. */
+    /**
+     * Pages as Readium shows them, which keep each turn they're asked for in [turned], and drop one
+     * asked for while another's under way, as Readium only tries for its lock.
+     */
     private class TurnedPages(private val turned: MutableList<String>) :
         OverflowController, SelectionController<SelectionLocation> {
         override val overflow =
@@ -107,16 +130,29 @@ class FixedPlaceTest {
         override val canMoveForward = true
         override val canMoveBackward = true
 
-        override suspend fun moveForward() {
-            turned += "forward"
-        }
+        private val turning = Mutex()
 
-        override suspend fun moveBackward() {
-            turned += "backward"
+        override suspend fun moveForward() = turn("forward")
+
+        override suspend fun moveBackward() = turn("backward")
+
+        private suspend fun turn(way: String) {
+            if (!turning.tryLock()) return
+            try {
+                turned += way
+                delay(TURN_MILLIS)
+            } finally {
+                turning.unlock()
+            }
         }
 
         override suspend fun currentSelection(): Selection<SelectionLocation>? = null
 
         override fun clearSelection() = Unit
+    }
+
+    private companion object {
+        /** How long a turn takes, as Readium's pages slide. */
+        const val TURN_MILLIS = 300L
     }
 }

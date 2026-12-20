@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.readium.navigator.common.OverflowController
 import org.readium.navigator.common.SelectionController
 import org.readium.navigator.common.SelectionLocation
@@ -32,6 +34,15 @@ internal class FixedPlace(private val pages: List<Url>, private val spreads: Lis
      * meanwhile is the layout's, not the reader's.
      */
     var layingOut by mutableStateOf(false)
+
+    /** How many jumps the reader has made, which turns kept till the pages are laid out go by. */
+    var jumps = 0
+        private set
+
+    /** A jump: turns kept till the pages are laid out are let go, as they'd turn on past it. */
+    fun jumped() {
+        jumps++
+    }
 
     /** Waits while the pages are laid out anew. */
     suspend fun laidOut() {
@@ -66,20 +77,25 @@ internal class FixedPlace(private val pages: List<Url>, private val spreads: Lis
  * The pages Readium shows, turned by [pages] once [place] has them laid out, their text selected
  * through [selection]: Readium drops a turn asked for while it's taking the pages back to the
  * reader's page after laying them out anew, so one asked for meanwhile waits, and turns them as it
- * would have.
+ * would have, after those kept before it, as Readium drops a turn asked for while another's under
+ * way too. A jump made meanwhile lets them go, as they'd turn on past where it went.
  */
 internal class TurnsOnceLaidOut<L : SelectionLocation>(
     private val pages: OverflowController,
     selection: SelectionController<L>,
     private val place: FixedPlace,
 ) : OverflowController by pages, SelectionController<L> by selection {
-    override suspend fun moveForward() {
-        place.laidOut()
-        pages.moveForward()
-    }
+    /** The turns kept till the pages are laid out, which turn one at a time. */
+    private val kept = Mutex()
 
-    override suspend fun moveBackward() {
+    override suspend fun moveForward() = turn(pages::moveForward)
+
+    override suspend fun moveBackward() = turn(pages::moveBackward)
+
+    private suspend fun turn(move: suspend () -> Unit) {
+        if (!place.layingOut) return move()
+        val jumps = place.jumps
         place.laidOut()
-        pages.moveBackward()
+        kept.withLock { if (place.jumps == jumps) move() }
     }
 }

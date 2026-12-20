@@ -3392,9 +3392,11 @@ UTF-8.
   still shown, going one page to two and back without moving them to the other, and says nothing
   while it lays the pages out again (`FixedPlace`). Readium drops a turn asked for while it takes
   the pages back to the reader's page, as its moves only try for the lock that its going to a page
-  holds, so a turn asked for then waits till they're laid out (`TurnsOnceLaidOut`). PDFs and comics
-  keep the place the same way, turned (`TurningPagesState.placeAmong`) or scrolled in rows of two
-  (`ScrollingPagesState.place`).
+  holds, so a turn asked for then waits till they're laid out, and turns after those kept before it,
+  as Readium drops a turn asked for while another's under way too; a jump made meanwhile lets them
+  go, as they'd turn on past where it went (`TurnsOnceLaidOut`, `FixedPlace.jumped`). PDFs and
+  comics keep the place the same way, turned (`TurningPagesState.placeAmong`) or scrolled in rows of
+  two (`ScrollingPagesState.place`).
 - **E-ink mode** is a theme of its own, black on white with no shadows, greys or colour
   (`WashiEink`), where nothing ripples; screens ask `Washi.eink`, and the readers' bars and screens
   come and go at once. Material's own motion, as a sheet rising, a menu opening or a switch sliding,

@@ -92,6 +92,7 @@ internal fun FixedReading(
             canGoBack = state.jumps.latest != null,
             actions = actions,
             pages = rendition.pages,
+            place = place,
         )
     val here by rememberBookmarksShown(controller, rendition, state.bookmarks)
     Box(modifier.fillMaxSize().background(state.desk)) {
@@ -170,8 +171,9 @@ private fun FixedSheets(
 
 /**
  * The reader's jumps in a fixed-layout book, which [controller] makes, launched in [scope], and
- * [actions] keeps for Back to undo. After one, the voice reading the book aloud, if [readingAloud]
- * says it is, reads on from the top of the page.
+ * [actions] keeps for Back to undo, and [place] is told of, so a turn kept till the pages are laid
+ * out doesn't turn on past one. After one, the voice reading the book aloud, if [readingAloud] says
+ * it is, reads on from the top of the page.
  */
 @Stable
 private class FixedJumps(
@@ -180,6 +182,7 @@ private class FixedJumps(
     private val actions: ReaderActions,
     private val readingAloud: () -> Boolean,
     pages: List<Url>,
+    private val place: FixedPlace,
 ) {
     /**
      * A link to another page is a jump too. Readium gives a link on either of two pages side by
@@ -228,6 +231,7 @@ private class FixedJumps(
         href: Url,
         landed: () -> Unit = {},
     ) {
+        place.jumped()
         val aloud = readingAloud()
         if (aloud) actions.readAloud.hold()
         scope
@@ -247,7 +251,8 @@ private class FixedJumps(
 
 /**
  * The reader's jumps through [controller], once Readium has the book on the page, among the book's
- * [pages]; Back undoes the latest while there's one to undo, as [canGoBack] says.
+ * [pages], each told to [place]; Back undoes the latest while there's one to undo, as [canGoBack]
+ * says.
  */
 @Composable
 private fun rememberFixedJumps(
@@ -256,12 +261,13 @@ private fun rememberFixedJumps(
     canGoBack: Boolean,
     actions: ReaderActions,
     pages: List<Url>,
+    place: FixedPlace,
 ): FixedJumps {
     val scope = rememberCoroutineScope()
     val aloud by rememberUpdatedState(readingAloud)
     val jumps =
-        remember(controller, actions, pages) {
-            FixedJumps(controller, scope, actions, { aloud }, pages)
+        remember(controller, actions, pages, place) {
+            FixedJumps(controller, scope, actions, { aloud }, pages, place)
         }
     BackHandler(enabled = controller != null && canGoBack, onBack = jumps::back)
     return jumps

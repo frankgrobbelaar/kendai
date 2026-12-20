@@ -29,7 +29,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   closes, rather than moving to the other page of its row; and with two pages shown, the page a
   link or a search goes to is where you are, rather than the one beside it.
 - A page turned in a fixed-layout book while it's laid out again, as the panel beside it opens or
-  closes, turns once it's ready, rather than being lost.
+  closes, turns once it's ready, rather than being lost, and so does each turn after it; a jump made
+  meanwhile goes where it's meant to, rather than a page past it.
 - Open with always lets you choose the app, in Android's chooser, even when one is set to open that
   kind of book, and offers comic readers that know CBZ and CBR comics only by their older types
   too.
