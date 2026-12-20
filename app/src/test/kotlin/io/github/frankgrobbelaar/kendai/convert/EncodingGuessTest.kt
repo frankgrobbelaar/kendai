@@ -18,7 +18,7 @@ class EncodingGuessTest {
                 DOS to "IBM437",
                 FRENCH to "windows-1252",
                 POLISH to "windows-1250",
-                // Its letters are all letters in Windows-1252 too, which the reader reads already.
+                // Its letters are letters in Windows-1252 too, but for its ť.
                 CZECH to "windows-1250",
                 RUSSIAN to "windows-1251",
                 RUSSIAN to "KOI8-R",
@@ -83,6 +83,33 @@ class EncodingGuessTest {
         assertFalse(readsAsDos("╔╗ ╚╝".toByteArray(dos)))
         assertFalse(readsAsDos(SHOP.toByteArray(windows)))
         assertFalse(readsAsDos(FRENCH.toByteArray(windows)))
+    }
+
+    @Test
+    fun `no-break spaces, leaders and arrows are Windows-1252's, not DOS's letters or half-width kana`() {
+        val windows = charset("windows-1252")
+        // DOS's á is Windows-1252's no-break space, its corners "»" and "«", and Shift-JIS reads
+        // middle dots and arrows as half-width kana alone, "ｷｷｷ".
+        for (guide in listOf(NO_BREAK, LEADERS, ARROWS, ARROW, DEGREES)) {
+            val sample = guide.toByteArray(windows)
+
+            assertFalse(guide, readsAsDos(sample))
+            assertEquals(guide, TextEncoding.Windows1252, rankedEncodings(sample).first())
+        }
+    }
+
+    @Test
+    fun `ties go to UTF-8, Windows-1252 and DOS's, as most guides are written in them`() {
+        // A price in pounds, which KOI8-R reads as "ё39.99", and French and Spanish, whose accents
+        // and opening marks Windows-1250 reads as letters, "COMPLČTE" and "żDónde".
+        for (guide in listOf(POUNDS, FRENCH_HEADING, SPANISH_QUESTION)) {
+            val ranked = rankedEncodings(guide.toByteArray(charset("windows-1252")))
+
+            assertEquals(guide, TextEncoding.Windows1252, ranked.first())
+        }
+        // So Czech whose letters are all Windows-1252's too comes second for it.
+        val czech = rankedEncodings(LATIN_CZECH.toByteArray(charset("windows-1250")))
+        assertEquals(listOf(TextEncoding.Windows1252, TextEncoding.Windows1250), czech.take(2))
     }
 
     @Test
@@ -196,7 +223,8 @@ class EncodingGuessTest {
             )
         val POLISH =
             unixLines("Zażółć gęślą jaźń. Příliš žluťoučký kůň úpěl ďábelské ódy. Idź na północ.")
-        val CZECH = unixLines("Kůň úpěl ďábelské ódy. Jděte na sever a otevřete truhlu.")
+        val CZECH = unixLines("Kůň úpěl ďábelské ódy. Ať jdete kamkoli, otevřete truhlu.")
+        val LATIN_CZECH = unixLines("Kůň úpěl ďábelské ódy. Jděte na sever a otevřete truhlu.")
         val SHOP =
             windowsLines(
                 "Copyright © 2004 by Ranger",
@@ -204,6 +232,15 @@ class EncodingGuessTest {
                 "Potion ········ 50",
                 "Ether  ········ 150",
             )
+        // Pasted from a web page, and drawn with leaders and arrows.
+        val NO_BREAK = windowsLines("Final\u00A0Fantasy\u00A0VII walkthrough", "Press\u00A0Start.")
+        val LEADERS = windowsLines("Potion ··· 50", "Ether ··· 150", "Elixir ··· 900")
+        val ARROWS = windowsLines("»»» CHAPTER 1 «««", "Go north to the cave.", "»» CHAPTER 2 ««")
+        val ARROW = windowsLines("» Go north to the cave.", "» Talk to the elder.")
+        val DEGREES = windowsLines("Turn 90° left, then 180° around.", "It is 30°C in the desert.")
+        val POUNDS = windowsLines("The Collector's Edition costs £39.99, the guide £12.50.")
+        val FRENCH_HEADING = windowsLines("SOLUTION COMPLÈTE", "Chapitre 1 : Le début")
+        val SPANISH_QUESTION = windowsLines("¿Dónde está la llave? ¡Cuidado! Español.")
         val GERMAN = unixLines("Lösungsweg für Zelda. Drücke die Taste.")
         val SPANISH = unixLines("Guía en Español. Pulse el botón para continuar.")
         val HALF_WIDTH = unixLines("ｱｲﾃﾑ: ﾎﾟｰｼｮﾝ x3", "※ ｷﾀﾍ ｽｽﾑ → ﾎﾞｽ ★")

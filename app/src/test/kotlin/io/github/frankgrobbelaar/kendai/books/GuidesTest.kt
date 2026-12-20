@@ -129,26 +129,36 @@ class GuidesTest {
     }
 
     @Test
-    fun `a guide's signs and leaders read as Windows-1252, as only DOS's boxes and rules say it's DOS's`() =
+    fun `a guide's signs, leaders and no-break spaces are Windows-1252's, not DOS's or Shift-JIS's`() =
         runTest {
-            val written =
+            val guides =
                 listOf(
-                    "Copyright © 2004 by Ranger",
-                    "Elixir ........ £29.99",
-                    "Potion ········ 50",
-                    "Ether  ········ 150",
-                )
-            val file =
-                SampleGuides.write(
-                    File(folder.root, "Shop.txt"),
-                    written.joinToString("\n", postfix = "\n"),
-                    charset("windows-1252"),
-                    windows = true,
+                    listOf(
+                        "Copyright © 2004 by Ranger",
+                        "Elixir ........ £29.99",
+                        "Potion ········ 50",
+                        "Ether  ········ 150",
+                    ),
+                    // Pasted from a web page: DOS's á is Windows-1252's no-break space.
+                    listOf("Final\u00A0Fantasy\u00A0VII walkthrough", "Press\u00A0Start."),
+                    // Which Shift-JIS reads as half-width kana alone, "ｷｷｷ".
+                    listOf("Potion ··· 50", "Ether ··· 150"),
+                    listOf("»»» CHAPTER 1 «««", "Go north to the cave."),
                 )
 
-            open(file).use { guide ->
-                assertEquals(written, guide.lines(0, guide.index.lines))
-                assertEquals(GuideEncoding.Windows1252, guide.index.encoding)
+            for ((at, written) in guides.withIndex()) {
+                val file =
+                    SampleGuides.write(
+                        File(folder.root, "Shop$at.txt"),
+                        written.joinToString("\n", postfix = "\n"),
+                        charset("windows-1252"),
+                        windows = true,
+                    )
+
+                open(file).use { guide ->
+                    assertEquals(written, guide.lines(0, guide.index.lines))
+                    assertEquals(GuideEncoding.Windows1252, guide.index.encoding)
+                }
             }
         }
 

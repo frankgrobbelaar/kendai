@@ -45,7 +45,9 @@ What changed in each version of kendai, newest first, in plain words. A release 
   than sliding it across, and Back closes a sheet at once rather than shrinking it as you swipe.
 - An old DOS guide shows the boxes and rules it was drawn in, and its accented letters, as a German
   or Spanish one's, rather than rows of accented letters, signs and "�", without converting it to
-  UTF-8 first; Convert to UTF-8 picks DOS's code page for the same guides, and only for them.
+  UTF-8 first; Convert to UTF-8 picks DOS's code page for the same guides, and only for them. It
+  puts Windows-1252 first for a guide that reads as well in another code page, as a French or
+  Spanish guide's accents and a price in pounds do, rather than one that reads "£" as "ё".
 - Reading a guide aloud passes over more of the banners drawn in letters, such as those drawn in
   stems of one capital, as HH, while codes and moves that look like them are still read.
 - With TalkBack, selecting a PDF's text starts with the page's first sentence, rather than the

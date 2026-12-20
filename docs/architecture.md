@@ -667,10 +667,12 @@ second `FetchedBooks`), until the user frees its room.
   and where its bytes go beyond ASCII reads better that way, as Convert to UTF-8 judges it too
   (`readsAsDos`): its lines and boxes, three or more of their bytes in a row (`drawsBoxes`), which
   Windows-1252 reads as accented letters, "ÍÍÍ" for "═══"; a byte Windows-1252 has no letter for,
-  as DOS's ü, É and ¥ are, which it reads as "�"; or one of DOS's á, í, ó, ú and ñ between two of
-  ASCII's letters, which it reads as a sign, "Espa¤ol" for "Español". A guide's signs alone, as ©
-  and £, which code page 437 reads as letters, "⌐" and "ú", don't make it DOS's, nor do leaders of
-  middle dots, which it reads as a box's edge. Bytes are
+  as DOS's ü, É and ¥ are, which it reads as "�"; or one of DOS's í, ó, ú and ñ between two of
+  ASCII's letters, which it reads as a sign, "Espa¤ol" for "Español", but not its á, which is
+  Windows-1252's no-break space, as a guide pasted from a web page has between words. A guide's
+  signs alone, as © and £, which code page 437 reads as letters, "⌐" and "ú", don't make it DOS's,
+  nor do leaders of middle dots or arrows of » and «, which it reads as a box's edges and corners.
+  Bytes are
   counted as Android's decoder reads them (`Utf8Count`): a letter spelled the long way, half of a
   UTF-16 pair, or one past Unicode's last, shows a "�" for each of
   its bytes, and each counts as a byte that can't be UTF-8. Nul bytes near the start say it isn't
@@ -679,7 +681,9 @@ second `FetchedBooks`), until the user frees its room.
   they are: UTF-16 as its byte-order mark says, or else, if it has zero bytes, in the byte order
   that reads its first 8 KB as lines of text, with a line break and no other control character
   (`utf16Of`); Shift-JIS where it reads best of the encodings Convert to UTF-8 ranks
-  (`rankedEncodings`, see Clean up). Convert to UTF-8's `TextRecoder` writes the copy into
+  (`rankedEncodings`, see Clean up), which takes a letter Shift-JIS writes in two bytes, as
+  Japanese has, not only its half-width kana, a byte each, which Windows-1252's leaders of middle
+  dots and arrows of » and « read as in it. Convert to UTF-8's `TextRecoder` writes the copy into
   `cache/guides` when the guide is first opened, in the first half of the time it's read through
   for, and the copy says it was last changed when the guide was, so it's used while that's still
   so; it's deleted with its index. The guide itself is never changed, and one there's no room to
@@ -695,7 +699,7 @@ second `FetchedBooks`), until the user frees its room.
   twenty guides read last, and used while the file's size and modified time are the same, which are
   read first; one that's damaged, doesn't fit the file, or was made by a kendai that read guides
   otherwise, as before long lines were split between words, or before wide letters took two columns
-  and only DOS's boxes and rules made a guide DOS's, is deleted and made again, and no count in it
+  and encodings were told as they are now, is deleted and made again, and no count in it
   is believed past the bytes left to hold what it counts, nor a line in it
   longer than lines are split at, so a forged one can't make a guide one line that takes all the
   memory. An index that can't be kept, as when there's no room left, doesn't stop the guide opening;
@@ -3563,13 +3567,20 @@ UTF-8.
   (`rankedEncodings`): a UTF-16 byte-order mark puts its UTF-16 first; then UTF-8, if the bytes are
   mostly UTF-8 as the guide reader judges them (`isMostlyUtf8`), with a letter beyond ASCII at
   least; then those that read the bytes without a mistake; then code page 437 after the rest,
-  unless the guide reader would read the guide in it (`readsAsDos`, see Text guides); then by how
-  much the text each reads looks like writing (`scoreOf`); then in `TextEncoding`'s order, code
-  page 437 before Shift-JIS, which reads its box drawing as half-width kana, and Windows-1252 last,
-  as the reader reads it already. ASCII, line breaks, kana, the symbols Japanese guides draw with
-  (※, arrows, shapes, stars, ♪ and ×), the commonest Chinese characters and Hangul syllables count
-  fully, as does a currency sign before a digit, as in a price; rarer ones, and Latin-1's other
-  signs, half; control characters, private use and "�" against; a word that mixes alphabets, has a
+  unless the guide reader would read the guide in it (`readsAsDos`, see Text guides), and
+  Shift-JIS after the rest, unless the guide has a letter it writes in two bytes, as Japanese has,
+  rather than only half-width kana, a byte each, as Windows-1252's leaders of middle dots read in
+  it; then by how much the text each reads looks like writing (`scoreOf`); then in
+  `TextEncoding`'s order: UTF-8, Windows-1252 and code page 437 first, as most guides are written
+  in them, so a French guide, whose accents Windows-1250 reads as letters too, "COMPLČTE", or a
+  price in pounds, which KOI8-R reads as "ё39.99", is Windows-1252's; and code page 437 before
+  Shift-JIS, which reads its box drawing as half-width kana. ASCII, the no-break space, line
+  breaks, kana, the symbols Japanese guides draw with (※, arrows, shapes, stars, ♪ and ×), the
+  commonest Chinese characters and Hangul syllables count fully, as do signs where writing has
+  them: a currency sign before a digit, as in a price; a middle dot or an arrow of « or » beside
+  another, as leaders and a heading's arrows are drawn; and Spanish's ¿ and ¡ opening a word,
+  which Windows-1250 reads as letters, "żDónde". Rarer ones, and Latin-1's other signs, count
+  half; control characters, private use and "�" against; a word that mixes alphabets, has a
   capital in its middle, repeats a letter three times, or is accented Latin letters alone, as
   Cyrillic read in a Latin code page is, a quarter; box drawing counts fully only beside more of
   it, and not as the third of one in a row unless it's a line across or shading, as a row of

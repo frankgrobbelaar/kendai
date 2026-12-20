@@ -16,9 +16,12 @@ import java.nio.charset.CodingErrorAction
  * Which [TextEncoding] a guide was likely written in, from a [sample] of its bytes, likeliest
  * first: each reads them, and those that read them without a mistake come first, the one whose text
  * looks most like writing first among them, then in [TextEncoding]'s own order; but code page 437
- * after the rest, unless the guide reader would read the guide in it ([readsAsDos]). A UTF-16
- * byte-order mark puts its UTF-16 first of all, and then a sample that's mostly UTF-8
- * ([isMostlyUtf8]) puts UTF-8 first, as the guide reader reads it as UTF-8 too.
+ * after the rest, unless the guide reader would read the guide in it ([readsAsDos]), and Shift-JIS,
+ * unless the sample has a letter it writes in two bytes ([writesInTwoBytes]): its half-width kana
+ * alone, a byte each, are as often another encoding's signs, as Windows-1252's leaders of middle
+ * dots, "···" read as "ｷｷｷ". A UTF-16 byte-order mark puts its UTF-16 first of all, and then a
+ * sample that's mostly UTF-8 ([isMostlyUtf8]) puts UTF-8 first, as the guide reader reads it as
+ * UTF-8 too.
  */
 internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
     val start = String(sample, 0, minOf(sample.size, 2), Charsets.ISO_8859_1)
@@ -30,6 +33,7 @@ internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
         }
     val mostlyUtf8 = isMostlyUtf8(sample)
     val dos = readsAsDos(sample)
+    val japanese = writesInTwoBytes(sample)
     return TextEncoding.entries
         .map { readingOf(sample, it) }
         .sortedWith(
@@ -37,6 +41,7 @@ internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
                 .thenByDescending { mostlyUtf8 && it.encoding == TextEncoding.Utf8 }
                 .thenByDescending { it.strict }
                 .thenByDescending { dos || it.encoding != TextEncoding.Dos }
+                .thenByDescending { japanese || it.encoding != TextEncoding.ShiftJis }
                 .thenByDescending { it.score }
         )
         .map { it.encoding }
@@ -73,8 +78,9 @@ internal fun readsAsDos(sample: ByteArray): Boolean =
 
 /**
  * Whether [sample] has what only DOS's code page 437 writes: its lines and boxes ([drawsBoxes]); a
- * byte Windows-1252 has no letter for, as DOS's ü, ì, Å, É and ¥ are; or one of DOS's á, í, ó, ú
- * and ñ between two of ASCII's letters, where Windows-1252 has a sign, "Espa¤ol" for "Español".
+ * byte Windows-1252 has no letter for, as DOS's ü, ì, Å, É and ¥ are; or one of DOS's í, ó, ú and ñ
+ * between two of ASCII's letters, where Windows-1252 has a sign, "Espa¤ol" for "Español". Not its
+ * á, which is Windows-1252's no-break space, as a guide pasted from a web page has between words.
  */
 private fun looksLikeDos(sample: ByteArray): Boolean {
     val bytes = String(sample, Charsets.ISO_8859_1)
@@ -88,6 +94,16 @@ private fun looksLikeDos(sample: ByteArray): Boolean {
 }
 
 private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
+
+/**
+ * Whether [sample], read in Shift-JIS, has a letter it writes in two bytes, as Japanese is written:
+ * kanji, kana and punctuation as wide as them. Beyond ASCII, it writes only its half-width kana in
+ * a byte each, and what isn't writing.
+ */
+private fun writesInTwoBytes(sample: ByteArray): Boolean =
+    decoded(sample, TextEncoding.ShiftJis.charset).any {
+        it >= ASCII_END && it !in HALF_WIDTH_KANA && !it.isNoWriting()
+    }
 
 /**
  * Whether [sample] is drawn in DOS's lines, boxes and shading: three or more of their bytes in a
@@ -129,11 +145,8 @@ private const val BYTE = 0xFF
  */
 private const val NOT_IN_WINDOWS_1252 = "\u0081\u008D\u008F\u0090\u009D"
 
-/**
- * Code page 437's á, í, ó, ú and ñ, as ISO 8859-1 reads their bytes: a no-break space and signs in
- * Windows-1252.
- */
-private val DOS_ACCENTS = '\u00A0'..'\u00A4'
+/** Code page 437's í, ó, ú and ñ, as ISO 8859-1 reads their bytes: signs in Windows-1252. */
+private val DOS_ACCENTS = '\u00A1'..'\u00A4'
 
 /**
  * The part of the guide in [file] that shows how it's written: 64 KB from its first byte beyond
@@ -216,11 +229,11 @@ private fun decode(bytes: ByteArray, charset: Charset, action: CodingErrorAction
 }
 
 /**
- * How much [text] looks like writing, up to 1 when all of it does: ASCII; words in one alphabet,
- * Latin or Cyrillic, with capitals where capitals go; kana; the commonest Chinese characters and
- * Hangul; box drawing beside more of it, as DOS drew, but for a row of the same corner or side; and
- * a currency sign before a digit, as a price is written. What no writing holds, such as control
- * characters, counts against it.
+ * How much [text] looks like writing, up to 1 when all of it does: ASCII and the no-break space;
+ * words in one alphabet, Latin or Cyrillic, with capitals where capitals go; kana; the commonest
+ * Chinese characters and Hangul; box drawing beside more of it, as DOS drew, but for a row of the
+ * same corner or side; and signs where writing has them ([signedAt]). What no writing holds, such
+ * as control characters, counts against it.
  */
 internal fun scoreOf(text: String): Float {
     if (text.isEmpty()) return 0f
@@ -291,18 +304,37 @@ private fun weightAt(text: String, at: Int): Float {
         letter in HANGUL -> commonness(letter in COMMON_HANGUL)
         letter in HALF_WIDTH_KANA -> halfWidthKanaAt(text, at)
         letter in BOX_DRAWING -> boxDrawingAt(text, at)
-        letter in CURRENCY && text.getOrNull(at + 1) in DIGITS -> 1f
+        text.signedAt(at) -> 1f
         letter in LATIN_1_SIGNS -> DOUBTFUL
         else -> UNLIKELY
     }
 }
 
 /**
- * Whether this is writing wherever it is: ASCII, a line break, kana, CJK punctuation, or one of the
- * [SYMBOLS] Japanese guides draw with.
+ * Whether [at] in this is a sign where writing has it: a currency sign before a digit, as a price
+ * is written; one of the [LEADERS] beside another of it, as dots leading to a page and arrows
+ * beside a heading are drawn; or Spanish's ¿ or ¡ opening a word, as a question or an exclamation
+ * starts.
+ */
+private fun String.signedAt(at: Int): Boolean {
+    val sign = this[at]
+    val before = getOrNull(at - 1)
+    val after = getOrNull(at + 1)
+    return when (sign) {
+        in CURRENCY -> after in DIGITS
+        in LEADERS -> before == sign || after == sign
+        in OPENINGS -> after?.isLetter() == true && before?.isLetter() != true
+        else -> false
+    }
+}
+
+/**
+ * Whether this is writing wherever it is: ASCII, a no-break space, a line break, kana, CJK
+ * punctuation, or one of the [SYMBOLS] Japanese guides draw with.
  */
 private fun Char.isWriting(): Boolean =
     this in PRINTABLE ||
+        this == NO_BREAK_SPACE ||
         this in BREAKS ||
         this in KANA ||
         this in FULL_WIDTH ||
@@ -375,6 +407,7 @@ private const val UTF16_LE_MARK = "\u00FF\u00FE"
 private const val UTF16_BE_MARK = "\u00FE\u00FF"
 private const val BREAKS = "\t\n\u000C\r"
 private val PRINTABLE = ' '..'~'
+private const val NO_BREAK_SPACE = '\u00A0'
 private val CONTROLS = '\u007F'..'\u009F'
 private val PRIVATE_USE = '\uE000'..'\uF8FF'
 
@@ -408,8 +441,17 @@ private val SHADING = '\u2580'..'\u25A0'
 private const val CURRENCY = "¢£¥€"
 private val DIGITS = '0'..'9'
 
-/** Latin-1's signs and punctuation, from the no-break space to the inverted question mark. */
-private val LATIN_1_SIGNS = '\u00A0'..'\u00BF'
+/**
+ * The marks leaders and arrows are drawn in rows of: middle dots, as Windows-1252 and code page 437
+ * write them, "Potion ··· 50", and « and », "»» Chapter 1 ««".
+ */
+private const val LEADERS = "·∙«»"
+
+/** Spanish's marks opening a question and an exclamation, "¿Dónde?" and "¡Cuidado!". */
+private const val OPENINGS = "¿¡"
+
+/** Latin-1's signs and punctuation after its no-break space, from ¡ to ¿. */
+private val LATIN_1_SIGNS = '\u00A1'..'\u00BF'
 
 /**
  * Chinese characters common in writing, simplified and traditional, and in Japanese, game guides'

@@ -53,8 +53,14 @@ class GuideCopyTest {
         assertEquals(TextEncoding.Utf16Le, copiedFrom(file("Wide.txt", JAPANESE, "UTF-16LE")))
         assertNull(copiedFrom(file("Unicode.txt", JAPANESE, "UTF-8")))
         assertNull(copiedFrom(file("Western.txt", "Café, © 2004\n", "windows-1252")))
-        // DOS's box drawing is Shift-JIS's half-width kana.
+        // DOS's box drawing is Shift-JIS's half-width kana, as Windows-1252's leaders of middle
+        // dots
+        // and arrows of » and « are, "ｷｷｷ": a letter it writes in two bytes says it's Shift-JIS.
         assertNull(copiedFrom(file("Dos.txt", DOS, "IBM437")))
+        assertNull(
+            copiedFrom(file("Leaders.txt", "Potion ··· 50\nEther ··· 150\n", "windows-1252"))
+        )
+        assertNull(copiedFrom(file("Arrows.txt", "»»» CHAPTER 1 «««\nGo north.\n", "windows-1252")))
         assertNull(copiedFrom(file("Plain.txt", TEXT, "US-ASCII")))
         assertNull(copiedFrom(file("Binary.txt", "PK\u0003\u0004\u0014\u0000\u0000", "ISO-8859-1")))
     }
