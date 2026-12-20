@@ -53,6 +53,9 @@ open class PagesScreenHarness {
     /** Whether a PDF was set to scroll, or to turn pages, in order. */
     protected val scrolls = mutableListOf<Boolean>()
 
+    /** Whether wide pages were split in halves, or shown whole, in order. */
+    protected val splits = mutableListOf<Boolean>()
+
     /** Where the pages said they were, in order. */
     protected val moves = mutableListOf<PagePlace>()
 
@@ -66,6 +69,7 @@ open class PagesScreenHarness {
             setFit = {},
             setScroll = { scrolls += it },
             setTwoPages = {},
+            setSplitWide = { splits += it },
             setRightToLeft = {},
             bookmark = {},
             bookmarks = BookmarkActions(rename = { _, _ -> }, remove = {}),

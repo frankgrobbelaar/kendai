@@ -113,9 +113,10 @@ internal class TurningPagesState(
             pending = page
             return
         }
-        // The spread being read shows whole too, so words found on it are in view.
+        // The spread being read shows whole too, so words found on it are in view, as does the
+        // half of a wide page they're on.
         resetZoom()
-        scope.launch { pager.scrollToPage(spreads.indexOf(page)) }
+        scope.launch { pager.scrollToPage(spreads.indexOf(page, words, rightToLeft)) }
     }
 
     override fun onScreen(): IntRange? {
@@ -130,8 +131,10 @@ internal class TurningPagesState(
 
     override suspend fun follow(page: Int, lines: List<PageBox>) {
         snapshotFlow { pager.isScrollInProgress || touching || zooms > 0 }.first { !it }
-        val shown = spreads?.indexOf(page) == pager.currentPage
-        if (!shown) goTo(page)
+        // Of a wide page shown a half at a time, the half the sentence starts on.
+        val line = lines.firstOrNull()
+        val shown = spreads?.indexOf(page, line, rightToLeft) == pager.currentPage
+        if (!shown) goTo(page, line)
     }
 
     override fun zoomBy(factor: Float, focus: Offset) {

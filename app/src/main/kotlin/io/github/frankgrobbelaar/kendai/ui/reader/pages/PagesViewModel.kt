@@ -61,7 +61,6 @@ import io.github.frankgrobbelaar.kendai.ui.reader.HighlightActions
 import io.github.frankgrobbelaar.kendai.ui.reader.HighlightRow
 import io.github.frankgrobbelaar.kendai.ui.reader.Highlighting
 import io.github.frankgrobbelaar.kendai.ui.reader.Jumps
-import io.github.frankgrobbelaar.kendai.ui.reader.LatestSave
 import io.github.frankgrobbelaar.kendai.ui.reader.Move
 import io.github.frankgrobbelaar.kendai.ui.reader.Moves
 import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudActions
@@ -220,6 +219,11 @@ sealed interface PagesUiState {
         /** What a tap at each side of the page does, as Settings chose. */
         val tapSides: TapSides = TapSides.Sides,
         /**
+         * Whether a wide page shows a half at a time where pages turn one by one, as chosen for
+         * every comic and PDF.
+         */
+        val splitWide: Boolean = false,
+        /**
          * Whether the book is finished, as it opened at its end, or marked finished, and the reader
          * is still there: it offers to start again.
          */
@@ -292,6 +296,8 @@ class PagesActions(
     /** A PDF scrolls down the screen, or turns pages. */
     val setScroll: (Boolean) -> Unit,
     val setTwoPages: (Boolean) -> Unit,
+    /** A wide page shows a half at a time, or whole, in every comic and PDF. */
+    val setSplitWide: (Boolean) -> Unit,
     val setRightToLeft: (Boolean) -> Unit,
     /** Marks the page being read. */
     val bookmark: () -> Unit,
@@ -415,10 +421,9 @@ class PagesViewModel(
 
     /** The reader's moves, told from where the book is laid out, which isn't reading on. */
     private val moves = Moves<PagePlace>(turns)
-    private val saveLayout =
-        LatestSave<PageLayout>(appScope) { places.setPageLayout(book.fingerprint, it) }
-    private val saveScroll =
-        LatestSave<Boolean>(appScope) { places.setScroll(book.fingerprint, it) }
+
+    /** How the pages are laid out, as the page bar chooses. */
+    val layout = PageChoices(mutableState, book.fingerprint, places, settings, appScope)
 
     /** Read-aloud starting, or why it couldn't, until it's reading the PDF. */
     private val readAloudTrouble = MutableStateFlow<ReadAloudUi?>(null)
@@ -979,26 +984,6 @@ class PagesViewModel(
         }
     }
 
-    fun setFit(fit: Fit) = setLayout { it.copy(fit = fit) }
-
-    /** A PDF scrolls down the screen from now on, or turns pages, whatever Settings says. */
-    fun setScroll(scroll: Boolean) {
-        if (mutableState.value !is PagesUiState.Reading) return
-        reading { it.copy(scroll = scroll) }
-        saveScroll(scroll)
-    }
-
-    fun setTwoPages(twoPages: Boolean) = setLayout { it.copy(twoPages = twoPages) }
-
-    fun setRightToLeft(rightToLeft: Boolean) = setLayout { it.copy(rightToLeft = rightToLeft) }
-
-    private fun setLayout(change: (PageLayout) -> PageLayout) {
-        val reading = mutableState.value as? PagesUiState.Reading ?: return
-        val layout = change(reading.layout)
-        reading { it.copy(layout = layout) }
-        saveLayout(layout)
-    }
-
     private suspend fun save(place: PagePlace) {
         val reading = mutableState.value as? PagesUiState.Reading ?: return
         // Read through once the last page shows, as the other readers count their last screen,
@@ -1043,6 +1028,7 @@ class PagesViewModel(
             screenOn = readingKind in defaults.screenOn,
             volumeTurnsPages = defaults.volumeTurnsPages,
             tapSides = defaults.tapSides,
+            splitWide = defaults.splitWide,
         )
 
     override fun onCleared() {

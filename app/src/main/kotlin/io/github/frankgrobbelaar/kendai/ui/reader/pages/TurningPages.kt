@@ -20,8 +20,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
@@ -32,21 +34,23 @@ import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
 import io.github.frankgrobbelaar.kendai.ui.reader.pageActionLabels
 import io.github.frankgrobbelaar.kendai.ui.reader.pageActions
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 
 /**
  * Pages turned one spread at a time, as on the design's comic board: each spread as big as fits, a
- * page alone or two side by side, with the cover alone; right to left for manga. Swiping turns, or
- * in e-ink, where pages don't slide, a swipe turns at once. Pinching or double-tapping zooms.
- * What's over the pages is as their [overlay] has it: a tap on a link or on a PDF's words is
- * theirs, not [onTap]'s, a finger the PDF's selection holds doesn't pan, and words selected are put
- * away as the spread turns.
+ * page alone or two side by side, with the cover alone; right to left for manga. Where they go one
+ * by one, a wide page shows a half at a time if they're [split]. Swiping turns, or in e-ink, where
+ * pages don't slide, a swipe turns at once, and a tap at a side turns as the [sides] have it.
+ * Pinching or double-tapping zooms. What's over the pages is as their [overlay] has it: a tap on a
+ * link or on a PDF's words is theirs, not [onTap]'s, a finger the PDF's selection holds doesn't
+ * pan, and words selected are put away as the spread turns.
  */
 @Composable
 internal fun TurningPages(
     state: TurningPagesState,
     pages: Int,
     twoPages: Boolean,
+    split: Boolean,
     rightToLeft: Boolean,
     aspects: ImmutableList<Float>?,
     pictures: PagePictures,
@@ -58,11 +62,12 @@ internal fun TurningPages(
     onTap: (PageTurn?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Where they go two by two, a page wider than it's tall has a spread of its own; each page's
-    // shape is known as the book opens, so the spreads don't change as pages are drawn.
+    // Where they go two by two, a page wider than it's tall has a spread of its own, and one by
+    // one, it can have two, a half each; each page's shape is known as the book opens, so the
+    // spreads don't change as pages are drawn.
     val spreads =
-        remember(pages, twoPages, aspects) {
-            Spreads(pages, twoPages, aspects?.let(Spreads::wideOf).orEmpty())
+        remember(pages, twoPages, aspects, split) {
+            Spreads(pages, twoPages, aspects?.let(Spreads::wideOf).orEmpty(), split)
         }
     LayOutOnApply(state, spreads) { state.layOut(spreads) }
     SideEffect {
@@ -96,11 +101,12 @@ internal fun TurningPages(
         reverseLayout = rightToLeft,
         beyondViewportPageCount = 1,
         userScrollEnabled = !eink,
-        key = { spreads.pagesOf(it).first },
+        key = { spreads.keyOf(it) },
     ) { spread ->
         val current = spread == state.pager.currentPage
         Spread(
             pages = spreads.pagesOf(spread),
+            half = spreads.halfOf(spread),
             halves = spreads.halves(spread),
             rightToLeft = rightToLeft,
             state = state.takeIf { current },
@@ -115,10 +121,10 @@ internal fun TurningPages(
 
 /**
  * The pages shown on the [state]'s spread, reported with [onMove] as they change, which [spreads]
- * laid out anew can leave as they were, as a wide page's. Each spread is shown whole as it's turned
- * to, so that's the place kept, and its zoom starts afresh. Words [selection] holds go with the
- * spread turned from, which stays laid out beside the one shown, however it was turned: a swipe, a
- * key, a jump or the voice reading aloud.
+ * laid out anew can leave as they were, as a wide page's; its halves, shown in turn, are the same
+ * page. Each spread is shown whole as it's turned to, so that's the place kept, and its zoom starts
+ * afresh. Words [selection] holds go with the spread turned from, which stays laid out beside the
+ * one shown, however it was turned: a swipe, a key, a jump or the voice reading aloud.
  */
 @Composable
 private fun FollowSpreads(
@@ -131,12 +137,15 @@ private fun FollowSpreads(
     val selected by rememberUpdatedState(selection)
     val laidOut by rememberUpdatedState(spreads)
     LaunchedEffect(state) {
-        snapshotFlow { laidOut.pagesOf(state.pager.currentPage) }
-            .distinctUntilChanged()
-            .collect { pages ->
+        var reported: IntRange? = null
+        snapshotFlow { laidOut.keyOf(state.pager.currentPage) to state.pager.currentPage }
+            .distinctUntilChangedBy { (key, _) -> key }
+            .collect { (_, spread) ->
                 state.resetZoom()
                 selected?.putAway()
-                move(state.placeAmong(pages), pages)
+                val pages = laidOut.pagesOf(spread)
+                if (pages != reported) move(state.placeAmong(pages), pages)
+                reported = pages
             }
     }
 }
@@ -144,11 +153,13 @@ private fun FollowSpreads(
 /**
  * One spread, as big as fits with a little room around it: a page alone in the middle, or two
  * meeting at the spine, each in [halves] of the width, as the cover is too; but a wide page alone
- * has the whole width. The spread being read zooms as [state] has it; the others don't.
+ * has the whole width, as does a [half] of one. The spread being read zooms as [state] has it; the
+ * others don't.
  */
 @Composable
 private fun Spread(
     pages: IntRange,
+    half: Half?,
     halves: Boolean,
     rightToLeft: Boolean,
     state: TurningPagesState?,
@@ -188,6 +199,8 @@ private fun Spread(
                 Box(Modifier.sized(slot)) {
                     SpreadPage(
                         page = page,
+                        half = half,
+                        rightToLeft = rightToLeft,
                         slot = slot,
                         aspect = aspects?.get(page),
                         zoom = { state?.zoom ?: 1f },
@@ -205,11 +218,15 @@ private fun Spread(
 
 /**
  * A page of a spread, as big as fits in its [slot] at its shape: a PDF's is known before it's
- * drawn, a comic's once its picture is.
+ * drawn, a comic's once its picture is. A [half] of a wide page is as big as fits at its own shape,
+ * its page drawn twice as wide and cut to it; in a book read [rightToLeft], the half read first is
+ * the right one.
  */
 @Composable
 private fun SpreadPage(
     page: Int,
+    half: Half?,
+    rightToLeft: Boolean,
     slot: IntSize,
     aspect: Float?,
     zoom: () -> Float,
@@ -219,19 +236,23 @@ private fun SpreadPage(
     overlay: PageOverlay,
     modifier: Modifier = Modifier,
 ) {
-    val picture by rememberPicture(pictures, page, slot)
+    // A half's page is drawn as big as both halves need.
+    val box = if (half == null) slot else IntSize(slot.width * 2, slot.height)
+    val picture by rememberPicture(pictures, page, box)
     val shape = aspect ?: (picture as? Picture.Ready)?.image?.let { it.width.toFloat() / it.height }
+    val shown = if (half == null) shape else shape?.let { it / 2 }
     val size =
-        shape?.let { fitted(it, slot.width, slot.height) }?.let { (w, h) -> IntSize(w, h) } ?: slot
+        shown?.let { fitted(it, slot.width, slot.height) }?.let { (w, h) -> IntSize(w, h) } ?: slot
+    val base = if (half == null) size else IntSize(size.width * 2, size.height)
     val shadow = if (comic) COMIC_SHADOW else PAGE_SHADOW
     PageView(
         page = page,
         picture = picture,
-        base = size,
+        base = base,
         zoom = zoom,
         pictures = pictures,
         paper = !comic,
-        description = stringResource(R.string.reader_page_alone, page + 1),
+        description = descriptionOf(page, half),
         overlay = overlay,
         modifier =
             modifier
@@ -242,9 +263,35 @@ private fun SpreadPage(
                         Modifier
                     }
                 )
-                .sized(size),
+                .then(
+                    if (half == null) Modifier.sized(size)
+                    else Modifier.half(base, left = (half == Half.First) != rightToLeft)
+                ),
     )
 }
+
+/** What TalkBack says of [page], counting from 0, or of a [half] of it. */
+@Composable
+private fun descriptionOf(page: Int, half: Half?): String =
+    stringResource(
+        when (half) {
+            null -> R.string.reader_page_alone
+            Half.First -> R.string.reader_page_first_half
+            Half.Second -> R.string.reader_page_second_half
+        },
+        page + 1,
+    )
+
+/**
+ * Lays out what it's on at [base] size and shows only its half on the [left], or else the one on
+ * the right, so what's drawn, touched and found on the screen is that half's.
+ */
+private fun Modifier.half(base: IntSize, left: Boolean): Modifier =
+    clipToBounds().layout { measurable, _ ->
+        val placeable = measurable.measure(Constraints.fixed(base.width, base.height))
+        val width = base.width / 2
+        layout(width, base.height) { placeable.place(if (left) 0 else -width, 0) }
+    }
 
 /** The room around a spread, from the comic board. */
 private val ROOM = 12.dp

@@ -185,7 +185,7 @@ class PagesViewModelTest {
         val reader = reader(Samples.cbz(File(folder.root, "Nemo.cbz"), manga = true))
 
         assertEquals(true, reader.reading().rightToLeft)
-        reader.setRightToLeft(false)
+        reader.layout.setRightToLeft(false)
         assertFalse(reader.now.rightToLeft)
     }
 
@@ -283,7 +283,7 @@ class PagesViewModelTest {
             val pdf = FakePdf(List(4) { listOf(line("A page.", row = 0)) })
             val reader = reader(File(folder.root, "Moby-Dick.pdf"), openPages = openAt(pdf))
             reader.reading()
-            reader.setTwoPages(true)
+            reader.layout.setTwoPages(true)
 
             reader.onMove(PagePlace(page = 2), showing = 2..3)
             readers.leave()
@@ -300,7 +300,7 @@ class PagesViewModelTest {
         val reader = reader(book)
         reader.reading()
 
-        reader.setTwoPages(true)
+        reader.layout.setTwoPages(true)
 
         val layout = PageLayout(twoPages = true)
         assertEquals(layout, reader.now.layout)
@@ -570,7 +570,7 @@ class PagesViewModelTest {
             val reader = reader(file, openPages = pdf())
             assertTrue(reader.reading().scroll)
 
-            reader.setScroll(false)
+            reader.layout.setScroll(false)
             assertFalse(reader.now.scroll)
             readers.leave()
 

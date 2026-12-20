@@ -9,35 +9,67 @@ import kotlin.math.roundToInt
 /**
  * Which pages share the screen: one each, or two side by side after the cover, as a printed book
  * opens. A page wider than it's tall ([wide]), as a comic's double page is, has a spread of its own
- * there, and the pages after it pair up again from the next. Spreads and pages are counted from 0.
+ * there, and the pages after it pair up again from the next; one by one, if they're [split], it has
+ * two, a half each, read in turn. Spreads and pages are counted from 0.
  */
-internal class Spreads(val pages: Int, val two: Boolean, private val wide: Set<Int> = emptySet()) {
-    /** The first page of each spread, and then the page count. */
-    private val starts: IntArray = buildList {
+internal class Spreads(
+    val pages: Int,
+    val two: Boolean,
+    private val wide: Set<Int> = emptySet(),
+    split: Boolean = false,
+) {
+    /** Each spread's pages, and the half of its page it shows if it's one of a wide page's. */
+    private val spreads: List<Shown>
+
+    /** The first spread each page is on. */
+    private val spreadOf = IntArray(pages.coerceAtLeast(0))
+
+    init {
+        val halved = split && !two
+        val all = mutableListOf<Shown>()
         var page = 0
         while (page < pages) {
-            add(page)
-            page += if (two && page > 0 && pairs(page)) 2 else 1
+            val last = if (two && page > 0 && pairs(page)) page + 1 else page
+            for (each in page..last) spreadOf[each] = all.size
+            if (halved && page in wide) {
+                Half.entries.forEach { all += Shown(page..page, it) }
+            } else {
+                all += Shown(page..last, null)
+            }
+            page = last + 1
         }
-        add(pages.coerceAtLeast(0))
+        spreads = all
     }
-        .toIntArray()
 
-    val count: Int = starts.size - 1
+    val count: Int = spreads.size
 
     /** Whether [page] shares its spread with the page after it, as neither is wide. */
     private fun pairs(page: Int): Boolean = page + 1 < pages && page !in wide && page + 1 !in wide
 
-    /** The spread [page] is in. */
-    fun indexOf(page: Int): Int {
-        if (count <= 0) return 0
-        val found = starts.binarySearch(page.coerceIn(0, pages - 1), toIndex = count)
-        return if (found >= 0) found else -found - 2
+    /** The spread [page] is in: the first of a wide page's halves. */
+    fun indexOf(page: Int): Int = if (pages <= 0) 0 else spreadOf[page.coerceIn(0, pages - 1)]
+
+    /**
+     * The spread showing [page]: of a wide page shown a half at a time, the half [words] are on, if
+     * they're known, as shares of the page across, in a book read [rightToLeft] or not; else its
+     * first.
+     */
+    fun indexOf(page: Int, words: PageBox?, rightToLeft: Boolean): Int {
+        val first = indexOf(page)
+        if (words == null || halfOf(first) == null) return first
+        val onRight = words.left + words.right > 1f
+        return if (onRight == rightToLeft) first else first + 1
     }
 
     /** The pages of [spread], left to right in a book read that way. */
-    fun pagesOf(spread: Int): IntRange =
-        if (spread in 0 until count) starts[spread] until starts[spread + 1] else spread..spread
+    fun pagesOf(spread: Int): IntRange = spreads.getOrNull(spread)?.pages ?: spread..spread
+
+    /** The half of a wide page [spread] shows, if it's split; null if its pages show whole. */
+    fun halfOf(spread: Int): Half? = spreads.getOrNull(spread)?.half
+
+    /** What tells [spread] apart however the spreads are laid out: its first page, and its half. */
+    fun keyOf(spread: Int): Int =
+        pagesOf(spread).first * 2 + if (halfOf(spread) == Half.Second) 1 else 0
 
     /**
      * Whether the pages of [spread] each take half the screen's width: two side by side, or a page
@@ -48,11 +80,20 @@ internal class Spreads(val pages: Int, val two: Boolean, private val wide: Set<I
         return two && (shown.first != shown.last || shown.first !in wide)
     }
 
+    /** A spread: its [pages], and the [half] of its page it shows, if it's one of a wide page's. */
+    private class Shown(val pages: IntRange, val half: Half?)
+
     companion object {
         /** The pages wider than they're tall, of a book whose pages are [aspects] wide to tall. */
         fun wideOf(aspects: List<Float>): Set<Int> =
             aspects.indices.filterTo(HashSet()) { aspects[it] > 1f }
     }
+}
+
+/** A half of a wide page split in two: the one read first, or second. */
+internal enum class Half {
+    First,
+    Second,
 }
 
 /** Where a list of rows is scrolled to: the row at the top, and how far past its top. */

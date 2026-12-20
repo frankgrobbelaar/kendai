@@ -440,6 +440,12 @@ object KendaiIcons {
 
     private val twoPages = line("two-pages", "M3.5 5.5h7.5v13H3.5zM13 5.5h7.5v13H13z")
 
+    /** A wide page with a cut down its middle: its halves shown in turn. */
+    val SplitPages: ImageVector
+        @Composable @ReadOnlyComposable get() = splitPages.drawn
+
+    private val splitPages = line("split-pages", "M3.5 6.5h17v11h-17zM12 3.5v17")
+
     /** Pages one under another, as they scroll: two pages side by side, stood on end. */
     val Scrolling: ImageVector
         @Composable @ReadOnlyComposable get() = scrolling.drawn

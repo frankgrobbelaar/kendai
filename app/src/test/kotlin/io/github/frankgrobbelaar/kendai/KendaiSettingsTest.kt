@@ -185,6 +185,7 @@ class KendaiSettingsTest {
             assertEquals(setOf(ReadingKind.Guides), defaults.screenOn)
             assertEquals(true, defaults.volumeTurnsPages)
             assertEquals(TapSides.Sides, defaults.tapSides)
+            assertEquals(false, defaults.splitWide)
         }
 
     @Test
@@ -199,6 +200,7 @@ class KendaiSettingsTest {
         settings.setScreenOn(ReadingKind.Guides, false)
         settings.setVolumeTurnsPages(false)
         settings.setTapSides(TapSides.BothOn)
+        settings.setSplitWide(true)
 
         assertEquals(
             ReadingDefaults(
@@ -206,6 +208,7 @@ class KendaiSettingsTest {
                 screenOn = setOf(ReadingKind.Pdfs),
                 volumeTurnsPages = false,
                 tapSides = TapSides.BothOn,
+                splitWide = true,
             ),
             settings.choices.first().defaults,
         )

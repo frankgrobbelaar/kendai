@@ -445,25 +445,32 @@ second `FetchedBooks`), until the user frees its room.
   next (`Spreads`). Every page's shape is known as the book opens, a PDF's as it says them and a
   comic's from its pictures' headers, so the spreads don't depend on which pages have been drawn.
   Spreads laid out anew, as when two pages is turned on or off, leave a zoom as it is while the
-  pages shown are the same, as a double page's alone are. A comic only turns pages, as on the comic
-  board. Zooming (1 to 5 times, by pinching or a double tap) stretches the page's picture at once,
-  and once the page has been still for 150 ms its part on the screen is drawn again at the size it's
-  shown, so it's sharp. A whole page's picture is at most 8,192 pixels on a side and about 8
-  megapixels, and is stretched to its size if the page is bigger, as a long receipt is; the zoom
-  stops before the column passes the 60,000 pixels or so a Compose layout can be tall. Pictures of
-  whole pages are kept in a 64 MB cache while the book is open. `PagePictures` draws them for the
-  screen the way Coil loads pictures for the library: it's the UI's picture loader, handed over by
-  the view model, so the screens reach the book's pages through it. Pages cast their shadows as
-  gradients (`pageShadow`): Compose's `dropShadow` blurs a picture as big as the page for every size
-  it's drawn at, and keeps them all until kendai goes to the background, so a page being zoomed
-  would pile up hundreds of megabytes. A book closes away from the main thread, and finishes closing
-  even if the reader that asked has gone, as it has when it's left while the book is opening. The
-  place is a locator holding the page, the zoom and the spot on the page, so a PDF that scrolls
-  opens where it was left, zoomed in on the same corner; a page that's turned is shown whole, so
-  that's the place kept for it. The pages lie left to right whatever language the phone is in; only
-  a book read right to left turns them the other way. The fit, two pages and right to left are kept
-  for each book. Right to left starts as the comic's `ComicInfo.xml` says (`Manga` of
-  `YesAndRightToLeft`), read as the library reads it (`comicInfoOf`).
+  pages shown are the same, as a double page's alone are. Where pages turn one by one, a wide page
+  can show a half at a time, as the page bar's Split double pages has it for every comic and PDF
+  (`ReadingDefaults.splitWide`, in DataStore, as no book keeps it): each half is a spread of its
+  own, read first the left one, or the right in a book read right to left, its page drawn twice as
+  wide and cut to the half (`Half`). The halves are one page for places, bookmarks and the page
+  count, so turning between them isn't a move; the voice and a search's find go to the half their
+  words are on. Turning the phone comes back to a page's first half, as only the page is kept. A
+  comic only turns pages, as on the comic board. Zooming (1 to 5 times, by pinching or a double tap)
+  stretches the page's picture at once, and once the page has been still for 150 ms its part on the
+  screen is drawn again at the size it's shown, so it's sharp. A whole page's picture is at most
+  8,192 pixels on a side and about 8 megapixels, and is stretched to its size if the page is bigger,
+  as a long receipt is; the zoom stops before the column passes the 60,000 pixels or so a Compose
+  layout can be tall. Pictures of whole pages are kept in a 64 MB cache while the book is open.
+  `PagePictures` draws them for the screen the way Coil loads pictures for the library: it's the
+  UI's picture loader, handed over by the view model, so the screens reach the book's pages through
+  it. Pages cast their shadows as gradients (`pageShadow`): Compose's `dropShadow` blurs a picture
+  as big as the page for every size it's drawn at, and keeps them all until kendai goes to the
+  background, so a page being zoomed would pile up hundreds of megabytes. A book closes away from
+  the main thread, and finishes closing even if the reader that asked has gone, as it has when it's
+  left while the book is opening. The place is a locator holding the page, the zoom and the spot on
+  the page, so a PDF that scrolls opens where it was left, zoomed in on the same corner; a page
+  that's turned is shown whole, so that's the place kept for it. The pages lie left to right
+  whatever language the phone is in; only a book read right to left turns them the other way. The
+  fit, two pages and right to left are kept for each book. Right to left starts as the comic's
+  `ComicInfo.xml` says (`Manga` of `YesAndRightToLeft`), read as the library reads it
+  (`comicInfoOf`).
 - **A PDF's outline** is read through PDFium's core (`pdfiumandroid-core`), a line at a time,
   each line visited once and at most 16 deep, so a damaged outline whose lines lead back to each
   other can't hang the reader as the wrapper's own walk would.
@@ -762,11 +769,13 @@ second `FetchedBooks`), until the user frees its room.
   screen on. A guide always scrolls, a screen at a time in e-ink, so it has no choice of pages or
   scrolling. A PDF's is its own too, set by a toggle in its page bar beside fit to width and two
   pages, as no appearance sheet of its own holds its choices; in e-ink every page turns, so the
-  toggle goes. A tap at each side of the page does what Settings › Reading defaults says, in every
-  reader (`TapSides`): each side turns the page its way, as the board has it, the other way, both go
-  on, for one hand, or neither turns, and a tap anywhere shows the bars; a book read right to left
-  swaps the sides. Readium's books take taps through kendai's own listener for it (`SideTaps`),
-  which keeps Readium's least of 80 dp for a side; the e-ink tap zones show the sides as they are.
+  toggle goes. The page bar's choices are made and saved beside the page reader's view model
+  (`PageChoices`), as the look's are beside the book reader's. A tap at each side of the page does
+  what Settings › Reading defaults says, in every reader (`TapSides`): each side turns the page its
+  way, as the board has it, the other way, both go on, for one hand, or neither turns, and a tap
+  anywhere shows the bars; a book read right to left swaps the sides. Readium's books take taps
+  through kendai's own listener for it (`SideTaps`), which keeps Readium's least of 80 dp for a
+  side; the e-ink tap zones show the sides as they are.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; a fixed-layout book's from its

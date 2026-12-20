@@ -285,6 +285,8 @@
     <string name="fetch_no_room_body">The %3$s has no room left for %1$s from %2$s, even with the books from servers opened longest ago cleared. Free some space and try again.</string>
     <string name="reader_broken_page">This page can\'t be shown</string>
     <string name="reader_page_alone">Page %d</string>
+    <string name="reader_page_first_half">Page %d, first half</string>
+    <string name="reader_page_second_half">Page %d, second half</string>
     <string name="reader_link_to_page">Link to page %d</string>
     <string name="reader_link_out">Link to %s</string>
     <!-- What TalkBack offers on a PDF's page: selecting all of its text. -->
@@ -309,6 +311,7 @@
     <string name="reader_fit_page">Fit to page</string>
     <string name="reader_fit_zoom">%1$s · %2$d%%</string>
     <string name="reader_two_pages">Two pages</string>
+    <string name="reader_split_pages">Split double pages</string>
     <string name="reader_right_to_left">Right to left</string>
     <string name="reader_left_to_right">Left to right</string>
     <string name="reader_one_page_shown">one page</string>

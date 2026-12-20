@@ -171,6 +171,11 @@ data class ReadingDefaults(
     val volumeTurnsPages: Boolean = true,
     /** What a tap at each side of the page does, in every reader. */
     val tapSides: TapSides = TapSides.Sides,
+    /**
+     * Whether a wide page, as a comic's double page, shows a half at a time where pages turn one by
+     * one, as the page bar chooses for every comic and PDF.
+     */
+    val splitWide: Boolean = false,
 )
 
 /** What a tap at each side of the page does; a tap in the middle shows the bars. */
@@ -322,6 +327,10 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         store.edit { it[TAP_SIDES] = sides.name }
     }
 
+    suspend fun setSplitWide(on: Boolean) {
+        store.edit { it[SPLIT_WIDE] = on }
+    }
+
     /** Puts [kind] in the kinds kept under [key], which start out as [default], or takes it out. */
     private suspend fun choose(
         key: Preferences.Key<Set<String>>,
@@ -436,6 +445,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
             screenOn = prefs[READING_SCREEN_ON]?.let(::kindsOf) ?: default.screenOn,
             volumeTurnsPages = prefs[VOLUME_TURNS_PAGES] ?: default.volumeTurnsPages,
             tapSides = enumOf(prefs[TAP_SIDES], default.tapSides),
+            splitWide = prefs[SPLIT_WIDE] ?: default.splitWide,
         )
     }
 
@@ -475,6 +485,7 @@ class KendaiSettings(private val store: DataStore<Preferences>) {
         val READING_SCREEN_ON = stringSetPreferencesKey("reading_screen_on")
         val VOLUME_TURNS_PAGES = booleanPreferencesKey("volume_turns_pages")
         val TAP_SIDES = stringPreferencesKey("tap_sides")
+        val SPLIT_WIDE = booleanPreferencesKey("split_wide")
         val READ_ALOUD_SPEED = doublePreferencesKey("read_aloud_speed")
         val READING_PACE = doublePreferencesKey("reading_pace")
 

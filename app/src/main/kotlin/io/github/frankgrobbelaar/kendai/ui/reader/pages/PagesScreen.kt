@@ -8,11 +8,13 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -135,10 +137,11 @@ fun PagesRoute(
             PagesActions(
                 unlock = viewModel::unlock,
                 onMove = viewModel::onMove,
-                setFit = viewModel::setFit,
-                setScroll = viewModel::setScroll,
-                setTwoPages = viewModel::setTwoPages,
-                setRightToLeft = viewModel::setRightToLeft,
+                setFit = viewModel.layout::setFit,
+                setScroll = viewModel.layout::setScroll,
+                setTwoPages = viewModel.layout::setTwoPages,
+                setSplitWide = viewModel.layout::setSplitWide,
+                setRightToLeft = viewModel.layout::setRightToLeft,
                 bookmark = viewModel::bookmark,
                 bookmarks =
                     BookmarkActions(
@@ -672,6 +675,7 @@ private fun MovingPages(
                 state = mover,
                 pages = state.pages,
                 twoPages = twoPages,
+                split = state.splitWide,
                 rightToLeft = state.rightToLeft,
                 aspects = state.aspects,
                 pictures = state.pictures,
@@ -717,46 +721,75 @@ private fun BoxScope.Bars(
             screenOn = state.screenOn,
             onSeek = onSeek,
         ) {
-            if (state.kind == PagesKind.Pdf) {
+            PageTools(state, twoPages, actions, onReadAloud)
+        }
+    }
+}
+
+/**
+ * The page bar's toggles: a PDF's read-aloud, which starts with [onReadAloud], scrolling and fit to
+ * width, or a comic's right to left; [twoPages]; and, while pages turn one by one, a wide page's
+ * halves in turn.
+ */
+@Composable
+private fun PageTools(
+    state: PagesUiState.Reading,
+    twoPages: Boolean,
+    actions: PagesActions,
+    onReadAloud: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (state.kind == PagesKind.Pdf) {
+            BarToggle(
+                icon = KendaiIcons.Resume,
+                label = stringResource(R.string.read_aloud),
+                on = state.readAloud is ReadAloudUi.Starting || state.readAloud is ReadAloudUi.On,
+                onToggle = { on -> if (on) onReadAloud() else actions.readAloud.stop() },
+            )
+            // In e-ink every page turns.
+            if (!state.eink) {
                 BarToggle(
-                    icon = KendaiIcons.Resume,
-                    label = stringResource(R.string.read_aloud),
-                    on =
-                        state.readAloud is ReadAloudUi.Starting ||
-                            state.readAloud is ReadAloudUi.On,
-                    onToggle = { on -> if (on) onReadAloud() else actions.readAloud.stop() },
-                )
-                // In e-ink every page turns.
-                if (!state.eink) {
-                    BarToggle(
-                        icon = KendaiIcons.Scrolling,
-                        label = stringResource(R.string.reader_scrolling),
-                        on = state.scrolling,
-                        onToggle = actions.setScroll,
-                    )
-                }
-                // A page turned whole fits the screen, as in e-ink.
-                if (state.scrolling) {
-                    BarToggle(
-                        icon = KendaiIcons.FitWidth,
-                        label = stringResource(R.string.reader_fit_width),
-                        on = state.fit == Fit.Width,
-                        onToggle = { actions.setFit(if (it) Fit.Width else Fit.Page) },
-                    )
-                }
-            } else {
-                BarToggle(
-                    icon = KendaiIcons.RightToLeft,
-                    label = stringResource(R.string.reader_right_to_left),
-                    on = state.rightToLeft,
-                    onToggle = actions.setRightToLeft,
+                    icon = KendaiIcons.Scrolling,
+                    label = stringResource(R.string.reader_scrolling),
+                    on = state.scrolling,
+                    onToggle = actions.setScroll,
                 )
             }
+            // A page turned whole fits the screen, as in e-ink.
+            if (state.scrolling) {
+                BarToggle(
+                    icon = KendaiIcons.FitWidth,
+                    label = stringResource(R.string.reader_fit_width),
+                    on = state.fit == Fit.Width,
+                    onToggle = { actions.setFit(if (it) Fit.Width else Fit.Page) },
+                )
+            }
+        } else {
             BarToggle(
-                icon = KendaiIcons.TwoPages,
-                label = stringResource(R.string.reader_two_pages),
-                on = twoPages,
-                onToggle = actions.setTwoPages,
+                icon = KendaiIcons.RightToLeft,
+                label = stringResource(R.string.reader_right_to_left),
+                on = state.rightToLeft,
+                onToggle = actions.setRightToLeft,
+            )
+        }
+        BarToggle(
+            icon = KendaiIcons.TwoPages,
+            label = stringResource(R.string.reader_two_pages),
+            on = twoPages,
+            onToggle = actions.setTwoPages,
+        )
+        // A wide page's halves in turn, where pages turn one by one.
+        if (!twoPages && !state.scrolling) {
+            BarToggle(
+                icon = KendaiIcons.SplitPages,
+                label = stringResource(R.string.reader_split_pages),
+                on = state.splitWide,
+                onToggle = actions.setSplitWide,
             )
         }
     }

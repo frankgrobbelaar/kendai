@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.places.PageLayout
@@ -20,7 +23,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Pages that turn a spread at a time: laid out anew, and turned by taps at their sides. */
+/**
+ * Pages that turn a spread at a time: laid out anew, turned by taps at their sides, and a double
+ * page's halves in turn.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp")
 class PagesSpreadsTest : PagesScreenHarness() {
@@ -73,6 +79,59 @@ class PagesSpreadsTest : PagesScreenHarness() {
         compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
         compose.waitForIdle()
         assertEquals(1, moves.last().page)
+    }
+
+    @Test
+    fun `split, a double page shows its halves in turn, as the same page, and whole again`() {
+        var reading by
+            mutableStateOf(
+                comic()
+                    .copy(
+                        aspects = persistentListOf(UPRIGHT, DOUBLE, UPRIGHT),
+                        layout = PageLayout(twoPages = false),
+                        splitWide = true,
+                    )
+            )
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onRoot().performTouchInput { click(Offset(width * RIGHT_SIDE, centerY)) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Page 2, first half").assertExists()
+        compose.onRoot().performTouchInput { click(Offset(width * RIGHT_SIDE, centerY)) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Page 2, second half").assertExists()
+        compose.onRoot().performTouchInput { click(Offset(width * RIGHT_SIDE, centerY)) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Page 3").assertExists()
+        // Its halves are one page, where the reader is.
+        assertEquals(listOf(0, 1, 2), moves.map { it.page })
+
+        reading = reading.copy(splitWide = false)
+        compose.onRoot().performTouchInput { click(Offset(width * (1 - RIGHT_SIDE), centerY)) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Page 2").assertExists()
+    }
+
+    @Test
+    fun `the bar splits double pages while pages turn one by one, and not two by two`() {
+        var reading by mutableStateOf(comic().copy(layout = PageLayout(twoPages = false)))
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(state = reading, actions = actions, leaving = false, onBack = {})
+            }
+        }
+        compose.onRoot().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+
+        compose.onNodeWithContentDescription("Split double pages").assertIsOff().performClick()
+        reading = reading.copy(layout = PageLayout(twoPages = true))
+        compose.onNodeWithContentDescription("Split double pages").assertDoesNotExist()
+        assertEquals(listOf(true), splits)
     }
 
     private companion object {

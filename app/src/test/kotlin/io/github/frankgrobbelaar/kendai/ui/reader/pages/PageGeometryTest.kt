@@ -48,6 +48,33 @@ class PageGeometryTest {
     }
 
     @Test
+    fun `split, a wide page is two spreads, a half each, read in turn, but not two by two`() {
+        val spreads = Spreads(pages = 5, two = false, wide = setOf(2), split = true)
+
+        assertEquals(listOf(0..0, 1..1, 2..2, 2..2, 3..3, 4..4), (0 until 6).map(spreads::pagesOf))
+        assertEquals(
+            listOf(null, null, Half.First, Half.Second, null, null),
+            (0 until 6).map(spreads::halfOf),
+        )
+        assertEquals(listOf(0, 1, 2, 4, 5), (0 until 5).map(spreads::indexOf))
+        assertEquals(6, (0 until 6).map(spreads::keyOf).toSet().size)
+        // Two by two, a wide page has a spread of its own, whole.
+        assertEquals(4, Spreads(pages = 5, two = true, wide = setOf(2), split = true).count)
+    }
+
+    @Test
+    fun `words on a split page are on the half they're across, read either way`() {
+        val spreads = Spreads(pages = 5, two = false, wide = setOf(2), split = true)
+        val left = PageBox(0.1f, 0.2f, 0.4f, 0.3f)
+        val right = PageBox(0.6f, 0.2f, 0.9f, 0.3f)
+
+        assertEquals(listOf(2, 3), listOf(left, right).map { spreads.indexOf(2, it, false) })
+        assertEquals(listOf(3, 2), listOf(left, right).map { spreads.indexOf(2, it, true) })
+        assertEquals(2, spreads.indexOf(2, null, rightToLeft = false))
+        assertEquals(4, spreads.indexOf(3, right, rightToLeft = false))
+    }
+
+    @Test
     fun `a wide page in a column of two by two is as big as a pair`() {
         val aspects = listOf(0.5f, 0.5f, 0.5f, 1.4f, 0.5f)
         val column =
