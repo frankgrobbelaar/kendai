@@ -216,48 +216,32 @@ class MoveBooksViewModelTest {
         }
 
     @Test
-    fun `a book with several files moves one, there already, on its storage, or the device's`() =
-        runTest {
-            File(root, "Books/Classics").mkdirs()
-            nas.folder("/Books/Holmes")
-            val kokoro = onDevice("Download/Kokoro.epub")
-            val kokoroOnNas = kokoro.copy(path = "server:nas/Books/Kokoro.epub")
-            val hound = JobBook("server:nas/Books/Hound.epub", "Hound", "hound", 100)
-            val houndOnBox = hound.copy(path = "server:box/Hound.epub")
-            val emma = onDevice("Books/Classics/Emma.epub")
-            val emmaOnNas = emma.copy(path = "server:nas/Books/Holmes/Emma.epub")
-            val screen = screenOf(listOf(listOf(kokoroOnNas, kokoro), listOf(houndOnBox, hound)))
-            advanceUntilIdle()
-            assertEquals(2, screen.state.value.others)
+    fun `a book's files all move, as Delete takes them all, but one there already`() = runTest {
+        nas.folder("/Books/Holmes")
+        val kokoro = onDevice("Download/Kokoro.epub")
+        val kokoroOnNas = kokoro.copy(path = "server:nas/Books/Kokoro.epub")
+        val emma = onDevice("Books/Classics/Emma.epub")
+        val emmaOnNas = emma.copy(path = "server:nas/Books/Holmes/Emma.epub")
+        val screen = screenOf(listOf(listOf(kokoroOnNas, kokoro), listOf(emma, emmaOnNas)))
+        advanceUntilIdle()
+        // As much as every file holds.
+        assertEquals(2 * kokoro.size + 2 * emma.size, screen.state.value.size)
 
-            // To the device: Kokoro's own there; Hound's has none, so the first.
-            screen.open("$root/Books/Classics")
-            advanceUntilIdle()
-            screen.start(copies = false, named = "Classics")
-            advanceUntilIdle()
-            assertEquals(listOf(kokoro, houndOnBox), started.single().first)
+        screen.open("$root/Books/Classics")
+        advanceUntilIdle()
+        assertFalse(screen.state.value.here)
+        screen.start(copies = false, named = "Classics")
+        advanceUntilIdle()
+        // Emma's file there already stays as it is.
+        assertEquals(listOf(kokoroOnNas, kokoro, emmaOnNas), started.single().first)
 
-            // To the NAS: each one already on it, which is a rename there.
-            val again = screenOf(listOf(listOf(kokoro, kokoroOnNas), listOf(houndOnBox, hound)))
-            advanceUntilIdle()
-            again.open("server:nas/Books/Holmes")
-            advanceUntilIdle()
-            again.start(copies = false, named = "Holmes")
-            advanceUntilIdle()
-            assertEquals(listOf(kokoroOnNas, hound), started.last().first)
-
-            // One there already stays as it is.
-            assertEquals(
-                emmaOnNas,
-                MoveBooksViewModel.pickedFor(listOf(emma, emmaOnNas), "server:nas/Books/Holmes"),
-            )
-            // Every book with a file there: nothing to do.
-            val there = screenOf(listOf(listOf(emma, emmaOnNas)))
-            advanceUntilIdle()
-            there.open("server:nas/Books/Holmes")
-            advanceUntilIdle()
-            assertTrue(there.state.value.here)
-        }
+        // Every file there already: nothing to do.
+        val there = screenOf(listOf(listOf(emmaOnNas)))
+        advanceUntilIdle()
+        there.open("server:nas/Books/Holmes")
+        advanceUntilIdle()
+        assertTrue(there.state.value.here)
+    }
 
     @Test
     fun `a server out of reach says so, and is listed again when asked`() = runTest {

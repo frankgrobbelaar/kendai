@@ -219,17 +219,11 @@ private fun Foot(state: MoveBooksUiState, actions: MoveActions, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val what = stringResource(R.string.move_what, books, sizeLabel(state.size), into)
-        val others =
-            if (state.others > 0 && !state.here) {
-                pluralStringResource(R.plurals.move_others_stay, state.others, state.others)
-            } else {
-                ""
-            }
         val also =
             when {
                 state.here -> pluralStringResource(R.plurals.move_here_already, state.count)
-                !state.inLibrary -> others + stringResource(R.string.move_outside)
-                else -> others
+                !state.inLibrary -> stringResource(R.string.move_outside)
+                else -> ""
             }
         Text(
             text =

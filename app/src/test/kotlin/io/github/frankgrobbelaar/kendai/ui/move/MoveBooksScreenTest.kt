@@ -98,16 +98,9 @@ class MoveBooksScreenTest {
     }
 
     @Test
-    fun `books with copies elsewhere say those stay, and the crumbs are big enough to tap`() {
-        compose.setContent {
-            KendaiTheme { MoveBooksScreen(state().copy(others = 2), MoveActions()) }
-        }
+    fun `the crumbs are big enough to tap`() {
+        compose.setContent { KendaiTheme { MoveBooksScreen(state(), MoveActions()) } }
 
-        compose
-            .onNodeWithText(
-                "3 books, 8.4 MB, into Device › Books. Other copies of 2 books stay where they are"
-            )
-            .assertExists()
         compose
             .onAllNodesWithText("Device")
             .filter(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))

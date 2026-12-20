@@ -51,10 +51,8 @@ import kotlinx.serialization.Serializable
 data class MoveBooksUiState(
     /** How many books there are to move or copy, once they're read. */
     val count: Int = 0,
-    /** How much they hold. */
+    /** How much their files hold. */
     val size: Long = 0,
-    /** How many of them have other files, which stay where they are: one file each is moved. */
-    val others: Int = 0,
     /** Where a folder can be chosen: the device, then each server. */
     val places: List<Place> = listOf(Place.Device),
     /** The place open. */
@@ -65,7 +63,7 @@ data class MoveBooksUiState(
     val folders: List<FolderChoice>? = null,
     /** Why the folder open couldn't be listed, or null if nothing went wrong. */
     val failure: ListingFailure? = null,
-    /** Whether every book has a file in the folder open already, so there's nothing to do there. */
+    /** Whether every file is in the folder open already, so there's nothing to do there. */
     val here: Boolean = false,
     /** Whether the folder open is one of the library's, or in one, so the books stay in it. */
     val inLibrary: Boolean = true,
@@ -80,7 +78,8 @@ data class MoveBooksUiState(
 /**
  * Move or copy, as on the design's board: [books], each by its files, go into a folder chosen on
  * the device or a server, a level at a time through [files], each folder with the books it holds.
- * [start] hands one file of each book to a job. The device's storage starts at [root].
+ * [start] hands every file of each book to a job, as Delete deletes them all. The device's storage
+ * starts at [root].
  */
 class MoveBooksViewModel(
     books: suspend () -> List<List<JobBook>>,
@@ -119,9 +118,7 @@ class MoveBooksViewModel(
             mutableState.update {
                 it.copy(
                     count = moving.size,
-                    // A book's files are the same book, as big.
-                    size = moving.sumOf { files -> files.first().size },
-                    others = moving.count { files -> files.size > 1 },
+                    size = moving.sumOf { files -> files.sumOf { it.size } },
                 )
             }
             servers.collect { all ->
@@ -164,14 +161,15 @@ class MoveBooksViewModel(
 
     /**
      * Moves the books into the folder open, or copies them there if it [copies], in a job that
-     * names the folder as the screen does ([named]): one file of each, as [pickedFor] picks it.
+     * names the folder as the screen does ([named]): every file of each, but one in that folder
+     * already, which stays as it is.
      */
     fun start(copies: Boolean, named: String) {
         val state = mutableState.value
         val into = state.crumbs.lastOrNull()?.location
         if (!state.canStart || into == null || starting) return
         starting = true
-        val picked = moving.map { pickedFor(it, into) }
+        val picked = moving.flatten().filter { parentOf(it.path) != into }
         val reached =
             (picked.map { it.path } + into)
                 .mapNotNull(::serverIdOf)
@@ -196,7 +194,7 @@ class MoveBooksViewModel(
                 failure = if (top == null) ListingFailure.Gone else null,
                 here =
                     moving.isNotEmpty() &&
-                        moving.all { files -> files.any { parentOf(it.path) == location } },
+                        moving.all { files -> files.all { parentOf(it.path) == location } },
                 inLibrary = inLibrary(Crumb("", location)),
             )
         }
@@ -279,17 +277,6 @@ class MoveBooksViewModel(
 
     companion object {
         private const val FOLDER = "folder"
-
-        /**
-         * The one of a book's [files] to move or copy [into] a folder: one there already, which
-         * stays as it is; or else one on the same file system, as a move there is a rename; or else
-         * the one on the device; or else the first. The others stay where they are.
-         */
-        internal fun pickedFor(files: List<JobBook>, into: String): JobBook =
-            files.firstOrNull { parentOf(it.path) == into }
-                ?: files.firstOrNull { serverIdOf(it.path) == serverIdOf(into) }
-                ?: files.firstOrNull { serverIdOf(it.path) == null }
-                ?: files.first()
 
         fun factory(key: MoveBooks): ViewModelProvider.Factory = viewModelFactory {
             initializer {

@@ -494,13 +494,15 @@ Tablets and e-ink come in slices, each released on its own:
     "Author – Series N – Title", shown only when one of them has a series, a book without one
     named "Author – Title"; and for one book in a series, a second link, "Name it with its series
     too", under "Name it from its details".
+  - Move or copy takes every file of each book chosen, as Delete does: in Folders the file chosen,
+    elsewhere all of a book's files, but one in the folder already, which stays. Its foot no longer
+    says other copies stay, and its size is every file's. A book's copies moved or copied into one
+    folder keep apart by number, "Kokoro (1).epub", as any name that's taken does.
 - **Share and Open with, if it's seen:** a book on a server is fetched for Share and Open with
   while the library waits, not as a job in Jobs, as it's wanted only while the user waits, and a
   job would wait behind long ones, such as a Clean up; its copy is kept a day for the other app, so
   one that reads it later may find it gone. A job, if that's seen.
 - **Delete, rename, and move or copy, the rest:**
-  - For the owner: whether Move or copy, which takes one of a book's files and leaves the
-    others where they are, should take them all, or ask which, once it's been lived with.
   - Move or copy's Device tab is the main storage: an SD card isn't offered, and the S24 has none
     to try one on. Polish.
   - A name freed later in the same job, as when two books swap names, still gets a number, "(1)",

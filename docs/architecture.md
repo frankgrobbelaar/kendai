@@ -1746,13 +1746,12 @@ where the first is, with a tab for the device and each server, as the Folders vi
 the top of the device's storage, or where kendai starts on a server: each folder in the one open
 with the books it holds, counted as Choose folders counts them, the folder opened listed in its
 turn among the counts (`FolderSuggestions.listAfresh`), and the way back up, each step at least 48
-dp. Its foot says what goes where, that the books' other files stay where they are, if some
-have them, and that the library doesn't look there, if it doesn't, as outside its folders or in one
-left out of them (`Library.tree`); Copy here and Move here start one job for them all, a file of
-each, or nothing if each has one there already. The folder open is its saved state, and the paths go
-with its key, as Edit details' do.
-Convert to UTF-8 opened from the guide reader takes the reader's place, as there's nothing to go
-back to there.
+dp. Its foot says what goes where, with how much every file holds, and that the library doesn't
+look there, if it doesn't, as outside its folders or in one left out of them (`Library.tree`); Copy
+here and Move here start one job for them all, every file of each, as Delete takes them, but one in
+that folder already, which stays as it is, or nothing if they're all there already. The folder open
+is its saved state, and the paths go with its key, as Edit details' do. Convert to UTF-8 opened from
+the guide reader takes the reader's place, as there's nothing to go back to there.
 
 The keyboard resizes the window rather than panning it (`adjustResize`), so a screen with a text
 field makes room for it: the server forms pad for the keyboard, and the reader's search keeps to the
@@ -2092,10 +2091,9 @@ moving and copying books' files run as jobs.
   servers it reaches). Which files a chosen book means is the library's choice
   (`LibraryUiState.chosenFiles`): in Folders a row is the file in that folder; in every other view,
   and in the search, a book is all its files. Delete and Rename list and change them all, each with
-  its place, and Move or copy takes one (`MoveBooksViewModel.pickedFor`): one already in the folder,
-  which stays as it is, or else one on the file system it's going to, as a move there is a rename,
-  or else the one on the device, or else the first; the others stay where they are, as the screen's
-  foot says. `FileChanger` changes one file at a time through `Locations`, and never writes over a
+  its place, and Move or copy takes them all too, but one already in the folder, which stays as it
+  is; a book's copies moved in beside each other keep apart by number, as any name that's taken
+  does. `FileChanger` changes one file at a time through `Locations`, and never writes over a
   file: a name that's taken, in any case, gets a number ("Kokoro (1).epub"). A rename whose new name
   differs from the old only in case passes through a hidden name, as storage that doesn't tell cases
   apart takes one for the other. A file moved or copied keeps its name, made one any storage takes
