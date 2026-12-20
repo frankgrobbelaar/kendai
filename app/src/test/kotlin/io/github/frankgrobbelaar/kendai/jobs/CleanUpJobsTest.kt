@@ -10,6 +10,7 @@ import io.github.frankgrobbelaar.kendai.cleanup.NewDetails
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
 import io.github.frankgrobbelaar.kendai.convert.TextEncoding
 import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
+import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.library.BookFormat
 import io.github.frankgrobbelaar.kendai.library.Fingerprint
@@ -43,13 +44,26 @@ class CleanUpJobsTest {
     private val kept by lazy { temporary.newFolder("jobs") }
     private val moves = mutableListOf<PlaceMove?>()
 
+    /** The paths of the books a job said it deleted the files of. */
+    private val deleted = mutableListOf<String>()
+
+    /** The originals each book saved replaced, if it replaced one. */
+    private val replaced = mutableListOf<String?>()
+
     /** Writes a line in place of the book's details, as no pages are cleaned up. */
     private val cleaner = Cleaner { source, _, _, to, _ ->
         to.writeText("Details of ${source.name}")
         emptyList()
     }
 
-    private fun TestScope.jobs(open: OpenBooks = OpenBooks(), onBusy: () -> Unit = {}): Jobs {
+    private fun TestScope.jobs(
+        open: OpenBooks = OpenBooks(),
+        onBusy: () -> Unit = {},
+        shelf: Shelf = Shelf { _, saved, move, _ ->
+            moves += move
+            replaced += saved.replaced
+        },
+    ): Jobs {
         val io = StandardTestDispatcher(testScheduler)
         val locations =
             Locations(device = DeviceFileSystem(), serverOf = { null }, connect = { error("None") })
@@ -57,13 +71,23 @@ class CleanUpJobsTest {
             scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
             folder = kept,
             converter = FakeConverter(),
-            shelf = Shelf { _, _, move, _ -> moves += move },
+            shelf = shelf,
             offline =
                 FetchedBooks(temporary.newFolder(), locations, allocate = { _, _ -> }, io = io),
             cleaner = cleaner,
             onBusy = onBusy,
             openBooks = open,
             io = io,
+            filed =
+                object : FileShelf {
+                    override suspend fun deleted(book: JobBook) {
+                        deleted += book.path
+                    }
+
+                    override suspend fun placed(book: JobBook, to: Entry, copied: Boolean) = Unit
+
+                    override fun done(paths: Collection<String>) = Unit
+                },
         )
     }
 
@@ -106,6 +130,9 @@ class CleanUpJobsTest {
 
         assertEquals("Details of Emma.epub", File(books, "Emma.epub").readText())
         assertEquals(listOf<PlaceMove?>(null), moves)
+        // Saved over itself: the book it replaced, with none of its files gone.
+        assertEquals(listOf<String?>(File(books, "Emma.epub").path), replaced)
+        assertEquals(emptyList<String>(), deleted)
     }
 
     @Test
@@ -119,6 +146,35 @@ class CleanUpJobsTest {
         assertEquals("Details of Emma.epub", File(books, "Emma.epub").readText())
         assertEquals(listOf<PlaceMove?>(null), moves)
     }
+
+    @Test
+    fun `a comic saved as a CBZ in its place has its original said gone first, and replaced`() =
+        runTest {
+            var goneFirst: List<String>? = null
+            var replaced: String? = null
+            val jobs =
+                jobs(
+                    shelf = { _, saved, _, _ ->
+                        goneFirst = deleted.toList()
+                        replaced = saved.replaced
+                        throw IllegalStateException("The device is full")
+                    }
+                )
+            val nemo = book("Nemo.cbr")
+            val cleanup = Cleanup(Fixes.none, emptyList(), details = NewDetails(title = "Nemo"))
+            val id = jobs.cleanUp(nemo, cleanup, BookFormat.Cbz)
+            advanceUntilIdle()
+
+            jobs.save(id, Saving.Replace)
+            advanceUntilIdle()
+
+            assertEquals("Details of Nemo.cbr", File(books, "Nemo.cbz").readText())
+            assertFalse(File(books, "Nemo.cbr").exists())
+            // Said before the library hears of the new book, which failed: so it's never missing,
+            // and its edits let their cover go, as it replaced it.
+            assertEquals(listOf(nemo.path), goneFirst)
+            assertEquals(nemo.path, replaced)
+        }
 
     @Test
     fun `a job whose book changed meanwhile waits to be saved by hand`() = runTest {

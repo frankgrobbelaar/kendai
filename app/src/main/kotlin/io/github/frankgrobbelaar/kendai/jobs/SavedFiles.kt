@@ -69,9 +69,10 @@ sealed interface SaveOutcome {
 
 /**
  * A book saved at [path], a file on the device or a location on a server, known by its
- * [fingerprint].
+ * [fingerprint]; in place of its original, whose file was at [replaced], written over or gone for
+ * one of another name, if it replaced it.
  */
-data class SavedBook(val path: String, val fingerprint: String)
+data class SavedBook(val path: String, val fingerprint: String, val replaced: String? = null)
 
 /** Where each book will be saved, or why it can't be. */
 internal sealed interface Planned {

@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -175,6 +177,9 @@ class Library(
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())
 
+    /** The look under way, if there's one, told of the files kendai takes away meanwhile. */
+    @Volatile private var underWay: Look? = null
+
     init {
         scope.launch {
             while (true) {
@@ -245,16 +250,21 @@ class Library(
      * Takes note at once that the book [fingerprint] has lost its file at [from], deleted or moved
      * away, and has one at [to], moved, renamed or copied there, as the next look would find: one
      * where the library doesn't look, in none of its folders or in one left out of them, isn't one
-     * of its files. A book kendai took the last file of away isn't missing.
+     * of its files. A book kendai took the last file of away isn't missing, and a look under way
+     * that had the file at [from] open doesn't put it back.
      */
     suspend fun filesChanged(fingerprint: String, from: String?, to: Entry?) {
-        dao.replaceCopy(fingerprint, from) { tree ->
-            to?.let { file ->
-                tree.holderOf(file.path)?.let {
-                    CopyEntity(file.path, fingerprint, it, file.size, file.modified)
+        val change: suspend () -> Unit = {
+            dao.replaceCopy(fingerprint, from) { tree ->
+                to?.let { file ->
+                    tree.holderOf(file.path)?.let {
+                        CopyEntity(file.path, fingerprint, it, file.size, file.modified)
+                    }
                 }
             }
         }
+        val look = underWay
+        if (look != null && from != null) look.takeAway(from, change) else change()
     }
 
     /**
@@ -601,24 +611,29 @@ class Library(
                 dao.rereads().toMutableSet(),
                 tree.leftOut,
             )
-        for (folder in folders) {
-            val server = serverIdOf(folder)
-            if (server == null || server in servers) {
-                walkFrom(folder, look)
-            } else {
-                // Not looked at this time, so it keeps what it held.
-                look.unread += "$folder/"
+        underWay = look
+        try {
+            for (folder in folders) {
+                val server = serverIdOf(folder)
+                if (server == null || server in servers) {
+                    walkFrom(folder, look)
+                } else {
+                    // Not looked at this time, so it keeps what it held.
+                    look.unread += "$folder/"
+                }
             }
+            tellHowFar(look, done = true)
+            // A folder that couldn't be read keeps what was found in it before.
+            val gone =
+                known.values.filter { copy ->
+                    copy.path !in look.seen &&
+                        (copy.folder !in folders || look.unread.none { copy.path.startsWith(it) })
+                }
+            // As the library is when it's done, not when it started: kendai may have changed it.
+            dao.dropGone(gone, looked = tree.folders)
+        } finally {
+            underWay = null
         }
-        tellHowFar(look, done = true)
-        // A folder that couldn't be read keeps what was found in it before.
-        val gone =
-            known.values.filter { copy ->
-                copy.path !in look.seen &&
-                    (copy.folder !in folders || look.unread.none { copy.path.startsWith(it) })
-            }
-        // As the library is when it's done, not when it started: kendai may have changed it since.
-        dao.dropGone(gone, looked = tree.folders)
         return look
     }
 
@@ -715,7 +730,7 @@ class Library(
             read(entry, format, look) { addCopy(it, entry, format, folder, look) }
         } else {
             // Found through a folder that took the place of the one it was found in before.
-            if (copy.folder != folder) dao.putCopy(copy.copy(folder = folder))
+            if (copy.folder != folder) look.keep(copy.copy(folder = folder), dao::putCopy)
             // Unchanged, so its fingerprint is known: only its book's details are read, if they're
             // to be read again, which on a server spares the five reads that fingerprint it.
             if (look.rereads.remove(copy.fingerprint)) {
@@ -814,7 +829,10 @@ class Library(
         } else if (look.rereads.remove(fingerprint)) {
             readAgain(source, entry.name, format, fingerprint)
         }
-        dao.putCopy(CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified))
+        look.keep(
+            CopyEntity(entry.path, fingerprint, folder, entry.size, entry.modified),
+            dao::putCopy,
+        )
     }
 
     /**
@@ -904,6 +922,31 @@ class Library(
 
         /** Servers with PDFs left to read once the reader has closed every PDF. */
         val waitingForPdfs = mutableSetOf<String>()
+
+        /** The files kendai took away while the look ran, which it doesn't keep. */
+        private val takenAway = mutableSetOf<String>()
+
+        /**
+         * Held as a file's taken away, and as one found is kept, so neither comes between the
+         * other's two steps.
+         */
+        private val keeping = Mutex()
+
+        /** Makes the [change] in which kendai takes the file at [path] away, not to be kept. */
+        suspend fun takeAway(path: String, change: suspend () -> Unit) = keeping.withLock {
+            takenAway += path
+            change()
+        }
+
+        /**
+         * Keeps the [copy] found, by [putting] it, unless kendai took its file away since, deleted,
+         * moved or written over, as the look may have read it through what still had it open: kept,
+         * it'd be back, and the next look would find it gone, and its book missing.
+         */
+        suspend fun keep(copy: CopyEntity, putting: suspend (CopyEntity) -> Unit) =
+            keeping.withLock {
+                if (copy.path !in takenAway) putting(copy)
+            }
     }
 
     private companion object {

@@ -5,6 +5,8 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
+import io.github.frankgrobbelaar.kendai.files.Source
+import io.github.frankgrobbelaar.kendai.files.bytesAt
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.invariantSeparatorsPathString
@@ -350,6 +352,29 @@ class LibraryTest {
     }
 
     @Test
+    fun `a file kendai takes away as a look reads it isn't put back, nor its book missing after`() =
+        runTest {
+            val moby = Samples.epub(file("Books/Moby-Dick.epub"))
+            val library = library()
+            library.addFolders(listOf("$root/Books"))
+            library.lookSoon().await()
+            val book = library.shelved.first().single()
+            // Changed outside kendai, so the next look reads it again.
+            check(moby.setLastModified(moby.lastModified() - 60_000))
+
+            // Deleted by kendai while that look reads it, through what still has it open.
+            val look = files.reading("Moby-Dick.epub") { library.lookSoon() }
+            check(moby.delete())
+            library.filesChanged(book.book.fingerprint, from = book.path, to = null)
+            files.letGo()
+            look.await()
+
+            assertEquals(emptySet<String>(), library.shelvedPaths())
+            library.lookSoon().await()
+            assertEquals(emptyList<ShelvedBook>(), library.missing.first())
+        }
+
+    @Test
     fun `a book kendai deleted isn't missing, though a look found it gone first`() = runTest {
         val moby = Samples.epub(file("Books/Moby-Dick.epub"))
         val library = library()
@@ -656,7 +681,45 @@ class LibraryTest {
         /** The paths of the files opened, in order. */
         val opened = CopyOnWriteArrayList<String>()
 
-        override suspend fun open(path: String) = inner.open(path).also { opened += path }
+        /** The name of the file a look is held still at as it reads it, if one is. */
+        @Volatile private var heldAt: String? = null
+        @Volatile private var reading: CompletableDeferred<Unit>? = null
+        @Volatile private var opening: CompletableDeferred<Unit>? = null
+
+        override suspend fun open(path: String): Source {
+            val held = heldAt
+            if (held == null || !path.endsWith("/$held"))
+                return inner.open(path).also { opened += path }
+            // Read whole first, as what has a file open still reads it once it's deleted.
+            val bytes = inner.open(path).use { it.bytesAt(0, it.size.toInt()) }
+            opened += path
+            heldAt = null
+            opening?.complete(Unit)
+            reading?.await()
+            return object : Source {
+                override val size = bytes.size.toLong()
+
+                override fun read(position: Long, into: ByteArray, at: Int, length: Int): Int {
+                    if (position >= size) return -1
+                    val count = minOf(length.toLong(), size - position).toInt()
+                    bytes.copyInto(into, at, position.toInt(), position.toInt() + count)
+                    return count
+                }
+
+                override fun close() = Unit
+            }
+        }
+
+        /**
+         * Starts a look with [start] and returns once it's opened the file called [name], which it
+         * reads once it's let go.
+         */
+        suspend fun <T> reading(name: String, start: () -> T): T {
+            reading = CompletableDeferred()
+            heldAt = name
+            val opened = CompletableDeferred<Unit>().also { opening = it }
+            return start().also { opened.await() }
+        }
 
         /** Starts a look with [start] and returns once it's held at its first listing. */
         suspend fun <T> holding(start: () -> T): T {
@@ -669,6 +732,7 @@ class LibraryTest {
             val held = hold
             hold = null
             held?.complete(Unit)
+            reading?.complete(Unit)
         }
     }
 }

@@ -1153,7 +1153,8 @@ second `FetchedBooks`), until the user frees its room.
   more is deleted as they're saved. A book saved from another, by Convert or Clean up, takes its
   edits with the rest (`Edits.carryOver`), sharing its cover until both let it go, less those
   written into its file (`NewDetails.leftOf`), as kept they'd hide what a later Fix the details
-  writes. Saved over the file it was, as Fix the details and Edit details save, the book it was lets
+  writes. Saved in place of the file it was, over it, as Fix the details and Edit details save, or
+  by another name, as a CBR cleaned up into a CBZ is (`SavedBook.replaced`), the book it was lets
   its kept cover go, unless another file of it is in the library, as there's no book of it left to
   show it, so a cover written into the file isn't left behind (`EditsDao.carryOver`); its other
   edits stay, for sync.
@@ -1307,15 +1308,20 @@ second `FetchedBooks`), until the user frees its room.
   in, as when it was deleted or moved away outside kendai (`LibraryDao.dropGone`, with the file's
   path): not when kendai let it go, deleting or moving it, replacing it with a cleaned-up or
   converted copy, even one of another name, as in another format (the job tells the library the
-  original's gone, `FileShelf.deleted`), or with its folder taken or left out of the library, nor
+  original's gone, `FileShelf.deleted`, before anything of the new book, so neither the look that
+  follows nor a failure taking note of the new book, as with the device full, leaves the original
+  to be found gone), or with its folder taken or left out of the library, nor
   while its server is out of reach, as a look keeps a server's files then. A look takes the files it
   found gone out, and marks their books, in one transaction, by the library as it is then, not as it
   was when the look started: a file kendai deleted, moved or renamed meanwhile was taken care of
   then, and one in a folder the look didn't go through, put back meanwhile, as by Undo, waits for
   the next look. A book whose file kendai takes away isn't missing, though a look found it gone just
-  before (`replaceCopy`). A file of it put in the library again, by a look or by kendai, finds it
-  (`putCopy`). One last seen where the library doesn't look any more, its folder taken out or left
-  out, as with its server, isn't missing, as it isn't looked for there
+  before (`replaceCopy`), nor once a look read the file as kendai took it away, through what still
+  had it open: a look keeps no file kendai took away while it ran (`Look.takeAway`, noted, and
+  checked as the look keeps a file, `Look.keep`, under the look's one lock), as kept, it'd be back,
+  and the next look would find it gone. A file of it put in the library again, by a look or by
+  kendai, finds it (`putCopy`). One last seen where the library doesn't look any more, its folder
+  taken out or left out, as with its server, isn't missing, as it isn't looked for there
   (`FoldersDao.forgetMissingOutside`); one last seen in a hidden folder is hidden with it. A group
   lists its own books missing after its others, by title, dimmed with a Missing badge and not
   counted, as on the design's board 10.5 (`MissingBooks.kt`); in e-ink they aren't dimmed, as a grey

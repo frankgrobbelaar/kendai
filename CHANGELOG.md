@@ -64,9 +64,11 @@ What changed in each version of kendai, newest first, in plain words. A release 
   hardly changes it, and two books open at once both teach it.
 - A book whose file was deleted or moved away outside kendai stays in its groups, dimmed and marked
   Missing, rather than vanishing from them. Tap it to see where it was last seen, look for it
-  through the library's folders and servers, or remove it from the library on this device, which
-  leaves it in its groups on your other devices. Found again, anywhere kendai looks, it's back in
-  its groups with its place and highlights.
+  through the library's folders and servers, with TalkBack saying how that went, or remove it from
+  the library on this device, which leaves it in its groups on your other devices. Found again,
+  anywhere kendai looks, it's back in its groups with its place and highlights. A book kendai
+  deletes, moves or replaces itself is never marked Missing, even while the library is looking
+  through its folders.
 - Removing a folder in Settings › Library folders offers Undo for a few seconds, which puts it back
   as it was, with its books, the folders hidden in it and those left out of it, and its books kept
   offline still kept. Leaving the screen straight after removing a folder, or after Undo, still has
@@ -85,7 +87,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A folder added to the library inside one left out of another folder of it now shows its books
   under itself alone, not under the other folder too, and each counts only its own books.
 - Writing a book's edited details into its file no longer leaves a copy of the cover picked for it
-  behind in kendai's storage.
+  behind in kendai's storage, even when Clean up or a conversion saves the book in another format
+  in its place.
 - A PDF whose author line lists its authors with "and", as "Neil Gaiman and Terry Pratchett", or
   with commas between three or more, is now under each of them in the view by author, while a name
   with one comma, as "Le Guin, Ursula Kroeber" or "Jane Doe, Product Manager", stays one author.

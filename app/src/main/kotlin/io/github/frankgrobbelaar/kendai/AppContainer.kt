@@ -461,8 +461,7 @@ private fun jobsFor(
             kept.edits.carryOver(
                 from = book.fingerprint,
                 to = fingerprint,
-                replaced =
-                    book.path.takeIf { File(it).absoluteFile == File(saved.path).absoluteFile },
+                replaced = saved.replaced,
             ) { edit ->
                 if (written == null || format == null) edit else written.leftOf(edit, format)
             }

@@ -119,8 +119,8 @@ abstract class EditsDao : StampsDao() {
     /**
      * Gives the book [to] the edits of the book [from], unless it has its own, naming the same
      * cover; then keeps those [left] of them, if any are, changed [at] then ([change]). With
-     * [from]'s file at [replaced] written over, [from]'s edits let their cover go, unless another
-     * file of it is in the library: the cover let go, if one was.
+     * [from]'s file at [replaced] written over, or gone for one of another name, [from]'s edits let
+     * their cover go, unless another file of it is in the library: the cover let go, if one was.
      */
     @Transaction
     open suspend fun carryOver(
@@ -208,9 +208,10 @@ class Edits(
     /**
      * Gives the book [to], converted or cleaned up from the book [from], [from]'s edits, unless it
      * has its own, as [BookStates.carryOver] gives it its status: those [left] of them once its
-     * file says the rest itself, as when they were written into it. Saved over [from]'s file at
-     * [replaced], [from]'s edits let their cover go, unless another file of it is in the library,
-     * as there's no book of it left to show it: deleted, once no book's edits name it.
+     * file says the rest itself, as when they were written into it. Saved in place of [from]'s file
+     * at [replaced], over it or by another name, [from]'s edits let their cover go, unless another
+     * file of it is in the library, as there's no book of it left to show it: deleted, once no
+     * book's edits name it.
      */
     suspend fun carryOver(
         from: String,

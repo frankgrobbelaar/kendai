@@ -866,8 +866,6 @@ class Jobs(
          * the books fetched to be read. A server's book replaced is gone from its server, as one
          * deleted is, and so is its room offline once no server has it.
          */
-        // Whatever the library trips over, the book is saved: that's what counts here.
-        @Suppress("TooGenericExceptionCaught")
         private suspend fun saveOne(
             job: Job,
             book: JobBook,
@@ -901,28 +899,36 @@ class Jobs(
             // convert the book again.
             writeDown()
             copies.keep(made, at, book)
-            val saved = SavedBook(at, fingerprint)
+            val saved = SavedBook(at, fingerprint, replaced = original)
+            // The original replaced has gone from its server, or from the device for a file of
+            // another name, as one in another format is: said first, so the library doesn't take
+            // its book for one deleted outside kendai, even should what follows fail, and the look
+            // that follows finds the new book.
+            if (original != null && goneFor(original, at)) tell { filed.deleted(book) }
+            // A book whose pages Clean up doesn't change keeps its places as they are.
+            val moves = job.cleanup?.takeIf { it.made.isNotEmpty() }?.let(::PageMoves)
+            tell { shelf.saved(book, saved, moves, job.cleanup?.details) }
+            return SaveOutcome.Saved(listOf(saved))
+        }
+
+        /** Whether the [original] a book was saved [at] in place of is gone: not written over. */
+        private fun goneFor(original: String, at: String): Boolean =
+            serverIdOf(original) != null || File(original).absoluteFile != File(at).absoluteFile
+
+        /**
+         * Tells the rest of kendai of a book saved, as [telling] says. Whatever that trips over, as
+         * the saved file gone before its place could follow it, or the device full, the book is
+         * saved all the same, and the library finds it on its next look: that's what counts here.
+         */
+        @Suppress("TooGenericExceptionCaught")
+        private suspend fun tell(telling: suspend () -> Unit) {
             try {
-                // Before the library looks for the new book, so the look finds it.
-                if (original != null && serverIdOf(original) != null) filed.deleted(book)
-                // A book whose pages Clean up doesn't change keeps its places as they are.
-                val moves = job.cleanup?.takeIf { it.made.isNotEmpty() }?.let(::PageMoves)
-                shelf.saved(book, saved, moves, job.cleanup?.details)
-                // An original on the device replaced by a file of another name, as one in another
-                // format is, has gone too, so the library doesn't take its book for one deleted
-                // outside kendai.
-                val onDevice = original?.takeIf { serverIdOf(it) == null }
-                if (onDevice != null && File(onDevice).absoluteFile != File(at).absoluteFile) {
-                    filed.deleted(book)
-                }
+                telling()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // The saved file went before its place could follow it, or the library couldn't
-                // take note, as when the device is full: the book is saved all the same, and the
-                // library finds it on its next look.
+                // As said above.
             }
-            return SaveOutcome.Saved(listOf(saved))
         }
     }
 

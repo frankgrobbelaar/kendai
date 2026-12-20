@@ -176,15 +176,19 @@ class GroupsViewTest {
         compose.onNodeWithText("Find it").performClick()
         seeking = Seeking("valley")
         compose.onNodeWithText("Looking for it…").assertIsNotEnabled()
+        // Said by TalkBack as it changes: there all along, saying nothing till then.
+        val live =
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val region = compose.onNode(live).fetchSemanticsNode().id
         seeking = Seeking("valley", Sought.NotFound())
         compose.onNodeWithText("Find it").assertIsEnabled()
-        // Said by TalkBack as it shows.
+        compose.onNodeWithText("It isn't in any", substring = true).assertIsDisplayed().assert(live)
+        assertEquals(region, compose.onNode(live).fetchSemanticsNode().id)
+        // A look that couldn't finish says to try again.
+        seeking = Seeking("valley", Sought.NotFound(LookFailed.Unfinished(server = null)))
         compose
-            .onNodeWithText("It isn't in any", substring = true)
+            .onNodeWithText("Kendai couldn't finish looking for it. Try again in a moment.")
             .assertIsDisplayed()
-            .assert(
-                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-            )
         // A server it couldn't reach may have it.
         seeking = Seeking("valley", Sought.NotFound(LookFailed.OutOfReach("NAS")))
         compose

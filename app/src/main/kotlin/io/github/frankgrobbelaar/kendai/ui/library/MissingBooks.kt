@@ -210,15 +210,22 @@ internal fun MissingSheet(
                 )
             }
             val notFound = seeking?.outcome as? Sought.NotFound
-            if (notFound != null) {
+            Column {
+                // Always there, empty and of no height until there's something to say, as TalkBack
+                // says what changes in a live region, not one that's just shown.
                 Text(
-                    text = notFoundText(notFound.why),
+                    text = notFound?.let { notFoundText(it.why) }.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier =
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            .then(
+                                if (notFound == null) Modifier.height(0.dp)
+                                else Modifier.padding(bottom = 14.dp)
+                            ),
                 )
+                // Found, it's still looking until its group shows it found, closing the sheet.
+                MissingButtons(looking = seeking != null && notFound == null, onFind, onRemove)
             }
-            // Found, it's still looking until its group shows it found, closing the sheet.
-            MissingButtons(looking = seeking != null && notFound == null, onFind, onRemove)
         }
     }
 }
