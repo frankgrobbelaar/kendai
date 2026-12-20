@@ -207,9 +207,13 @@ class LibraryFoldersViewModel(
         library.putBackSoon(undone.folder)
     }
 
-    /** Lets the folder just taken out go, as Undo is no longer offered. */
-    fun forgetRemoved() {
-        removal.getAndUpdate { null }?.let(::letGo)
+    /**
+     * Lets the folder taken out the [id]th go, as Undo is no longer offered for it, if it's still
+     * the one just taken out: one taken out since, whose Undo is offered, stays as it is.
+     */
+    fun forgetRemoved(id: Int) {
+        val now = removal.value ?: return
+        if (now.item.id == id && removal.compareAndSet(now, null)) letGo(now)
     }
 
     /** Lets the folder just taken out go as the screen closes, as Undo isn't offered after. */

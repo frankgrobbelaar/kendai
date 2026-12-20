@@ -62,7 +62,10 @@ class LibraryFoldersScreenTest {
                     onAddOn = { added += it },
                     onRemove = { removed += it },
                     removing =
-                        Removing(onUndo = { removed += "undo" }, onForget = { removed += "gone" }),
+                        Removing(
+                            onUndo = { removed += "undo" },
+                            onForget = { removed += "gone $it" },
+                        ),
                 )
             }
         }
@@ -82,7 +85,7 @@ class LibraryFoldersScreenTest {
         compose.onNodeWithText("Undo").performClick()
         assertEquals(listOf("undo"), removed)
         compose.mainClock.advanceTimeBy(11_000)
-        assertEquals(listOf("undo", "gone"), removed)
+        assertEquals(listOf("undo", "gone 0"), removed)
     }
 
     @Test
@@ -100,7 +103,8 @@ class LibraryFoldersScreenTest {
         compose.mainClock.advanceTimeBy(6_000)
         assertEquals(emptyList<String>(), removed)
         compose.mainClock.advanceTimeBy(5_000)
-        assertEquals(listOf("gone"), removed)
+        // Said of the second, as a later one says which it's for.
+        assertEquals(listOf("gone 2"), removed)
     }
 
     @Test

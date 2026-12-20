@@ -123,6 +123,11 @@ class Library(
      * look at the new ones, or nowhere.
      */
     oldShares: File? = null,
+    /**
+     * Where the folders taken out are written down, with their books kept offline, until each is
+     * put back or let go, or nowhere.
+     */
+    takenOut: File? = null,
 ) : ServerLibrary {
     val folders: Flow<List<String>> = dao.folders()
 
@@ -173,6 +178,8 @@ class Library(
     private val looked = mutableMapOf<String, Long>()
 
     private val keptFromOldShares = KeptFromOldShares(oldShares, io)
+
+    private val takenOutFolders = TakenOutFolders(takenOut, keptOffline, freeOffline, io)
 
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())
@@ -362,10 +369,13 @@ class Library(
     /**
      * Takes [path] out of the library: what went with it, to put back. Its files stay where they
      * are, and its books kept offline keep their room until it's let go ([letGo]), so it's put back
-     * as it was. A look under way may still find books there, so another follows to clear them out.
+     * as it was; written down, so they're let go as kendai next starts, should it end first
+     * ([clearLeftovers]). A look under way may still find books there, so another follows to clear
+     * them out.
      */
     suspend fun removeFolder(path: String): RemovedFolder {
         val removed = withContext(io) { dao.removeFolder(path) }
+        takenOutFolders.takenOut(removed)
         forgetUnheld()
         lookSoon()
         return removed
@@ -383,6 +393,7 @@ class Library(
      */
     suspend fun putBack(removed: RemovedFolder) {
         withContext(io) { dao.putBack(removed, clock()) }
+        takenOutFolders.putBack(removed)
         lookSoon(setOfNotNull(serverIdOf(removed.path)))
     }
 
@@ -396,17 +407,24 @@ class Library(
 
     /**
      * Lets the folder taken out go once [removed], as it's no longer to be put back: its books kept
-     * offline free their room ([freeKept]), but those on a server the library looks through again
-     * by then. In the library's own scope, as the screen that took it out may be closing.
+     * offline free their room, but those on a server the library looks through again by then. In
+     * the library's own scope, as the screen that took it out may be closing.
      */
     fun letGo(removed: Deferred<RemovedFolder>): Job = scope.launch {
-        val leaving = removed.await().leaving
-        val onServers =
-            withContext(io) { dao.copies() }
-                .filter { serverIdOf(it.path) != null }
-                .mapTo(mutableSetOf()) { it.fingerprint }
-        freeKept(leaving - onServers)
+        takenOutFolders.letGo(removed.await(), staying = booksOnServers())
     }
+
+    /**
+     * Lets go the folders taken out as kendai last ran that it ended before letting go, as when it
+     * was swiped away while Undo was offered, as [letGo] would have.
+     */
+    suspend fun clearLeftovers() = takenOutFolders.letGoLeftovers(staying = ::booksOnServers)
+
+    /** The books with a file on a server the library looks through, by their fingerprints. */
+    private suspend fun booksOnServers(): Set<String> =
+        withContext(io) { dao.copies() }
+            .filter { serverIdOf(it.path) != null }
+            .mapTo(mutableSetOf()) { it.fingerprint }
 
     /**
      * Frees the room of the books [leaving] that are kept offline, now on no server the library

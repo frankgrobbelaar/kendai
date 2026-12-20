@@ -77,8 +77,11 @@ fun LibraryFoldersRoute(
     )
 }
 
-/** What's done about a folder just taken out of the library: [onUndo] puts it back. */
-class Removing(val onUndo: () -> Unit = {}, val onForget: () -> Unit = {})
+/**
+ * What's done about a folder just taken out of the library: [onUndo] puts it back, and [onForget]
+ * lets the one taken out by the id given go, once Undo isn't offered for it.
+ */
+class Removing(val onUndo: () -> Unit = {}, val onForget: (Int) -> Unit = {})
 
 /**
  * Settings › Library folders, as on the design's settings board: the folders the library holds, by
@@ -205,7 +208,7 @@ private fun RemovedSnackbar(
                 containsControls = true,
             ) ?: UNDO_MILLIS
         )
-        forget()
+        forget(removed.id)
     }
     KendaiSnackbar(
         text = stringResource(R.string.folders_removed, removed.name),

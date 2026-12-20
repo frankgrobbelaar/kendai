@@ -33,6 +33,7 @@ import io.github.frankgrobbelaar.kendai.ui.settings.LibraryFoldersViewModel
 import io.github.frankgrobbelaar.kendai.ui.settings.RemovedItem
 import java.io.File
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -90,17 +91,24 @@ class LibraryFoldersViewModelTest {
         database.close()
     }
 
-    private suspend fun TestScope.foldersScreen(vararg folders: String): LibraryFoldersViewModel {
-        library =
-            Library(
-                dao = database.library(),
-                files = DeviceFileSystem(),
-                covers = Covers(File(folder.root, ".covers")),
-                scope = backgroundScope,
-                storageRoot = root,
-                keptOffline = { kept.toSet() },
-                freeOffline = { book -> freed.update { it + book } },
-            )
+    /** The library, writing down the folders taken out in [takenOut], if it's given. */
+    private fun TestScope.libraryOf(takenOut: File? = null) =
+        Library(
+            dao = database.library(),
+            files = DeviceFileSystem(),
+            covers = Covers(File(folder.root, ".covers")),
+            scope = backgroundScope,
+            storageRoot = root,
+            keptOffline = { kept.toSet() },
+            freeOffline = { book -> freed.update { it + book } },
+            takenOut = takenOut,
+        )
+
+    private suspend fun TestScope.foldersScreen(
+        vararg folders: String,
+        takenOut: File? = null,
+    ): LibraryFoldersViewModel {
+        library = libraryOf(takenOut)
         library.addFolders(folders.toList())
         val screen =
             LibraryFoldersViewModel(
@@ -233,7 +241,7 @@ class LibraryFoldersViewModelTest {
             screen.state.first {
                 it.removed?.name == "Comics" && it.places?.single()?.folders?.size == 1
             }
-            screen.forgetRemoved()
+            screen.forgetRemoved(id = 2)
             screen.undo()
             library.lookSoon().await()
             assertEquals(listOf("$root/Books"), library.folders.first())
@@ -260,6 +268,55 @@ class LibraryFoldersViewModelTest {
             // The last taken out is let go as the screen closes.
             close(screen)
             freed.first { it == listOf("Nemo", "Typee") }
+        }
+
+    @Test
+    fun `Undo's time running out for one taken out before leaves the last one's Undo as it is`() =
+        runTest {
+            val screen = foldersScreen("server:nas/Comics", "server:nas/Films")
+            shelve("Nemo", "server:nas/Comics/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            shelve("Typee", "server:nas/Films/Typee.epub", "server:nas/Films")
+            kept += listOf("Nemo", "Typee")
+            screen.remove("server:nas/Comics")
+            screen.remove("server:nas/Films")
+            freed.first { it == listOf("Nemo") }
+
+            // The first one's time runs out a moment after the second was taken out.
+            screen.forgetRemoved(id = 1)
+            assertEquals("server:nas/Films", screen.state.value.removed?.path)
+            screen.undo()
+
+            library.folders.first { it == listOf("server:nas/Films") }
+            assertEquals(listOf("Nemo"), freed.value)
+        }
+
+    @Test
+    fun `a folder taken out as kendai ends lets its books kept offline go as it next starts`() =
+        runTest {
+            val written = File(folder.root, "folders-taken-out.json")
+            foldersScreen(
+                "server:nas/Comics",
+                "server:nas/Shows",
+                "$root/Films",
+                takenOut = written,
+            )
+            shelve("Nemo", "server:nas/Comics/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            shelve("Omoo", "server:nas/Shows/Omoo.epub", "server:nas/Shows")
+            shelve("Typee", "$root/Films/Typee.epub", "$root/Films")
+            kept += listOf("Nemo", "Omoo", "Typee")
+            // Films is put back with Undo, Shows let go, and Comics is still offered for Undo as
+            // kendai ends.
+            library.putBack(library.removeFolder("$root/Films"))
+            library.letGo(CompletableDeferred(library.removeFolder("server:nas/Shows"))).join()
+            library.removeFolder("server:nas/Comics")
+
+            // As kendai starts again.
+            libraryOf(written).clearLeftovers()
+
+            assertEquals(listOf("Omoo", "Nemo"), freed.value)
+            // Let go of once.
+            libraryOf(written).clearLeftovers()
+            assertEquals(listOf("Omoo", "Nemo"), freed.value)
         }
 
     @Test

@@ -194,6 +194,7 @@ fun deviceContainer(application: Application): AppContainer {
     val einkScreen = EinkScreen.detect()
     val onPhone = booksOnPhone(application, locations, scope)
     val library = libraryFor(application, database, locations, covers, lasting, openPdfs, onPhone)
+    scope.launch { library.clearLeftovers() }
     // Kept in kendai's own files.
     val languages = Languages(File(application.filesDir, "tesseract"), scope)
     return AppContainer(
@@ -279,6 +280,7 @@ private fun libraryFor(
         keptOffline = { onPhone.offline.fingerprints.value },
         freeOffline = onPhone.offline::remove,
         oldShares = File(application.filesDir, "old-shares.json"),
+        takenOut = File(application.filesDir, "folders-taken-out.json"),
     )
 
 /**
