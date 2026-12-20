@@ -13,10 +13,14 @@ import androidx.compose.ui.test.performScrollTo
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.TapSides
+import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.LookActions
+import io.github.frankgrobbelaar.kendai.ui.settings.DefaultVoice
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsScreen
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsUiState
+import io.github.frankgrobbelaar.kendai.ui.settings.VoiceActions
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +53,13 @@ class ReadingDefaultsScreenTest {
                             setSpacing = { asked += "spacing $it" },
                             setMargins = { asked += "margins $it" },
                             setJustify = { asked += "justify $it" },
+                        ),
+                    voiceActions =
+                        VoiceActions(
+                            choose = { asked += "voice ${it.number}" },
+                            sample = { asked += "sample ${it.number}" },
+                            stopSample = {},
+                            refresh = {},
                         ),
                 )
             }
@@ -123,6 +134,22 @@ class ReadingDefaultsScreenTest {
         compose
             .onNodeWithText("A tap anywhere shows the bars; swipe or use the keys to turn pages.")
             .assertExists()
+    }
+
+    @Test
+    fun `the read-aloud voice is named as its sheet numbers it, and chosen there`() {
+        val voices = listOf(1, 2).map { VoiceChoice("en-x-$it-local", Locale.UK, it) }
+        show(
+            ReadingDefaultsUiState(
+                voice = DefaultVoice(Locale.ENGLISH, voices, chosen = voices[0], found = true)
+            )
+        )
+
+        compose.onNode(hasText("Voice") and hasText("Voice 1")).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Listen to Voice 2").performClick()
+        compose.onNodeWithText("Voice 2").performClick()
+
+        assertEquals(listOf("sample 2", "voice 2"), asked)
     }
 
     @Test

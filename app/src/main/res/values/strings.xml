@@ -522,6 +522,10 @@
     <string name="defaults_taps_neither_choice">Taps don\'t turn</string>
     <string name="defaults_volume_keys">Volume keys turn pages</string>
     <string name="defaults_screen_on">Keep the screen on</string>
+    <string name="defaults_read_aloud">Read aloud</string>
+    <string name="defaults_voice">Voice</string>
+    <string name="defaults_voice_none">None</string>
+    <string name="defaults_voice_sample">This is how your books will sound, read aloud in this voice.</string>
     <string name="defaults_screen_on_body">While a book of each kind is open, the screen doesn\'t turn itself off.</string>
     <string name="defaults_screen_on_off">Off</string>
     <string name="defaults_screen_on_only">%s only</string>

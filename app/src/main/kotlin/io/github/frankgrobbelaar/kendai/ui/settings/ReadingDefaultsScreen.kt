@@ -60,8 +60,10 @@ import io.github.frankgrobbelaar.kendai.ui.reader.Label
 import io.github.frankgrobbelaar.kendai.ui.reader.LookActions
 import io.github.frankgrobbelaar.kendai.ui.reader.MarginsChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.PageTurn
+import io.github.frankgrobbelaar.kendai.ui.reader.ReadAloudTroubleSheet
 import io.github.frankgrobbelaar.kendai.ui.reader.SpacingChoice
 import io.github.frankgrobbelaar.kendai.ui.reader.ThemeTiles
+import io.github.frankgrobbelaar.kendai.ui.reader.VoiceChooser
 import io.github.frankgrobbelaar.kendai.ui.reader.isForward
 import io.github.frankgrobbelaar.kendai.ui.reader.left
 import io.github.frankgrobbelaar.kendai.ui.reader.right
@@ -84,6 +86,7 @@ fun ReadingDefaultsRoute(
         onVolumeTurnsPages = viewModel::setVolumeTurnsPages,
         onScreenOn = viewModel::setScreenOn,
         lookActions = viewModel.look.actions,
+        voiceActions = viewModel.voiceActions,
         modifier = modifier,
     )
 }
@@ -92,8 +95,9 @@ fun ReadingDefaultsRoute(
  * Settings › Reading defaults, as on the design's settings board: the look of every reflowed book,
  * which the Appearance sheet sets too; pages or scrolling for books and PDFs, which a book can
  * still change on its own; what a tap at each side of the page does; the volume keys turning pages;
- * and the kinds of book that keep the screen on. In e-ink mode, which is black on white, every book
- * turns pages, so there are no themes or scrolling to choose.
+ * the kinds of book that keep the screen on; and the voice books in the device's language are read
+ * aloud in. In e-ink mode, which is black on white, every book turns pages, so there are no themes
+ * or scrolling to choose.
  */
 @Composable
 fun ReadingDefaultsScreen(
@@ -104,6 +108,7 @@ fun ReadingDefaultsScreen(
     onVolumeTurnsPages: (Boolean) -> Unit,
     onScreenOn: (ReadingKind, Boolean) -> Unit,
     lookActions: LookActions,
+    voiceActions: VoiceActions,
     modifier: Modifier = Modifier,
 ) {
     val defaults = state.defaults
@@ -136,6 +141,7 @@ fun ReadingDefaultsScreen(
                 value = screenOnOf(defaults.screenOn),
                 onClick = { choosingScreenOn = true },
             )
+            VoiceSetting(state.voice, voiceActions)
         }
     }
     if (choosingScreenOn) {
@@ -514,6 +520,65 @@ private fun choiceOf(sides: TapSides): Int =
         TapSides.BothOn -> R.string.defaults_taps_both_on_choice
         TapSides.Neither -> R.string.defaults_taps_neither_choice
     }
+
+/**
+ * Read aloud's voice, under its overline: the one books in the device's language are read in, named
+ * as its sheet numbers it, which read-aloud's own picker chooses.
+ */
+@Composable
+private fun VoiceSetting(
+    voice: DefaultVoice,
+    actions: VoiceActions,
+    modifier: Modifier = Modifier,
+) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    Column(modifier) {
+        Overline(
+            stringResource(R.string.defaults_read_aloud),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 2.dp),
+        )
+        LinkSetting(
+            label = stringResource(R.string.defaults_voice),
+            value = voiceOf(voice),
+            onClick = { choosing = true },
+        )
+    }
+    if (choosing) VoiceSheets(voice, actions, onDismiss = { choosing = false })
+}
+
+/**
+ * The read-aloud [voice]'s name, "Voice 2", as its sheet numbers it; or None if there's none to
+ * choose; nothing while the voices are being found.
+ */
+@Composable
+private fun voiceOf(voice: DefaultVoice): String? =
+    when {
+        voice.trouble != null -> stringResource(R.string.defaults_voice_none)
+        else -> voice.chosen?.let { stringResource(R.string.read_aloud_voice_name, it.number) }
+    }
+
+/**
+ * The sheet for the read-aloud [voice]: read-aloud's own picker, once the voices are found, or why
+ * there are none to choose, with the way to Android's settings for more.
+ */
+@Composable
+private fun VoiceSheets(voice: DefaultVoice, actions: VoiceActions, onDismiss: () -> Unit) {
+    val trouble = voice.trouble
+    when {
+        trouble != null -> ReadAloudTroubleSheet(trouble, onDismiss = onDismiss)
+        voice.found ->
+            VoiceChooser(
+                language = voice.language,
+                voices = voice.voices,
+                chosen = voice.chosen?.id,
+                onChoose = actions.choose,
+                onSample = actions.sample,
+                onStopSample = actions.stopSample,
+                onRefresh = actions.refresh,
+                onDismiss = onDismiss,
+            )
+    }
+}
 
 /** A choice in a tile's menu, ticked if it's the one [chosen]. */
 @Composable

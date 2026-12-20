@@ -775,7 +775,11 @@ second `FetchedBooks`), until the user frees its room.
   way, as the board has it, the other way, both go on, for one hand, or neither turns, and a tap
   anywhere shows the bars; a book read right to left swaps the sides. Readium's books take taps
   through kendai's own listener for it (`SideTaps`), which keeps Readium's least of 80 dp for a
-  side; the e-ink tap zones show the sides as they are.
+  side; the e-ink tap zones show the sides as they are. Settings › Reading defaults also chooses the
+  voice books in the device's language are read aloud in, with read-aloud's own picker
+  (`VoiceChooser`), and keeps it as read-aloud keeps a voice chosen as a book is read, one for each
+  language; it opens the device's voices while the page is open, to name the voice as the picker
+  numbers it, and closes them after.
 - **Bookmarks** are kept in Room by the book's fingerprint (`Marks`), each with an id of its own
   for sync to go by, the locator, how far through the book it is (to list them in reading order),
   the first words on its page (read off the page Readium shows; a fixed-layout book's from its

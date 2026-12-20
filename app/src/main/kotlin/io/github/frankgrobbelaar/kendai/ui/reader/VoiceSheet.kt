@@ -23,6 +23,8 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +44,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiSheet
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.SheetTitle
 import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
+import java.util.Locale
 
 /**
  * The voices to read aloud in: the device's own for the book's language, each with a sample of the
@@ -55,12 +58,43 @@ internal fun VoiceSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    VoiceChooser(
+        language = speech.language,
+        voices = speech.voices,
+        chosen = speech.voice.id,
+        onChoose = actions.choose,
+        onSample = actions.sample,
+        onStopSample = actions.stopSample,
+        onRefresh = actions.refreshVoices,
+        onDismiss = onDismiss,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The device's own [voices] for [language] in a sheet, the [chosen] one marked, each with a sample
+ * to hear first ([onSample]), as Android doesn't say which are men's or women's, and the way to
+ * Android's settings for more. Voices may have been added there since, so they're found again
+ * ([onRefresh]) as it opens, and a sample stops ([onStopSample]) as it's put away.
+ */
+@Composable
+internal fun VoiceChooser(
+    language: Locale,
+    voices: List<VoiceChoice>,
+    chosen: String?,
+    onChoose: (VoiceChoice) -> Unit,
+    onSample: (VoiceChoice) -> Unit,
+    onStopSample: () -> Unit,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
-    // Voices may have been added in Android's settings since.
-    LaunchedEffect(Unit) { actions.refreshVoices() }
+    val refresh by rememberUpdatedState(onRefresh)
+    LaunchedEffect(Unit) { refresh() }
     KendaiSheet(
         onDismiss = {
-            actions.stopSample()
+            onStopSample()
             onDismiss()
         },
         modifier = modifier,
@@ -76,7 +110,7 @@ internal fun VoiceSheet(
                 text =
                     stringResource(
                         R.string.read_aloud_voices_body,
-                        speech.language.displayLanguage,
+                        language.displayLanguage,
                         deviceWord(),
                     ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -84,12 +118,12 @@ internal fun VoiceSheet(
                 modifier = Modifier.padding(end = 12.dp),
             )
             Column(Modifier.selectableGroup()) {
-                for (voice in speech.voices) {
+                for (voice in voices) {
                     VoiceRow(
                         voice = voice,
-                        chosen = voice.id == speech.voice.id,
-                        onChoose = { actions.choose(voice) },
-                        onListen = { actions.sample(voice) },
+                        chosen = voice.id == chosen,
+                        onChoose = { onChoose(voice) },
+                        onListen = { onSample(voice) },
                     )
                 }
             }

@@ -9,15 +9,21 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.frankgrobbelaar.kendai.Choices
 import io.github.frankgrobbelaar.kendai.KendaiApplication
 import io.github.frankgrobbelaar.kendai.KendaiSettings
+import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingDefaults
 import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.isOn
+import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
+import io.github.frankgrobbelaar.kendai.speech.VoiceChoice
+import io.github.frankgrobbelaar.kendai.speech.Voices
 import io.github.frankgrobbelaar.kendai.ui.reader.LookChoices
+import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -28,18 +34,65 @@ data class ReadingDefaultsUiState(
     val look: ReadingLook = ReadingLook(),
     /** Whether e-ink mode is on: every book turns pages, so there's no scrolling to choose. */
     val einkOn: Boolean = false,
+    /** The voice books in the device's language are read aloud in. */
+    val voice: DefaultVoice = DefaultVoice(),
 )
 
-/** Settings › Reading defaults: how books start out and are read, for each kind of book. */
-class ReadingDefaultsViewModel(private val settings: KendaiSettings, einkScreen: Boolean) :
-    ViewModel() {
+/**
+ * The voice books in the device's [language] are read aloud in: the [chosen] one of the device's
+ * [voices] for it, or else the one read-aloud would read in; none while they're being [found], or
+ * if there's [trouble] finding any.
+ */
+@Immutable
+data class DefaultVoice(
+    val language: Locale = Locale.getDefault(),
+    val voices: List<VoiceChoice> = emptyList(),
+    val chosen: VoiceChoice? = null,
+    val found: Boolean = false,
+    /** No speech engine, or none of its voices on the phone reads the language. */
+    val trouble: ReadAloudTrouble? = null,
+)
+
+/** What the read-aloud voice's sheet asks for: a voice chosen, a sample of one, or the voices. */
+@Immutable
+class VoiceActions(
+    val choose: (VoiceChoice) -> Unit,
+    val sample: (VoiceChoice) -> Unit,
+    val stopSample: () -> Unit,
+    val refresh: () -> Unit,
+)
+
+/**
+ * Settings › Reading defaults: how books start out and are read, for each kind of book, and the
+ * voice books in the device's language are read aloud in, from the device's voices, which are open
+ * while the page is ([openVoices]), each saying [sample] to be heard first.
+ */
+class ReadingDefaultsViewModel(
+    private val settings: KendaiSettings,
+    einkScreen: Boolean,
+    openVoices: suspend () -> Voices?,
+    private val sample: String,
+) : ViewModel() {
+    private val language = Locale.getDefault()
+    private var voices: Voices? = null
+
+    /** The device's voices for its language, once they're found. */
+    private val found = MutableStateFlow<Found?>(null)
+
+    init {
+        viewModelScope.launch {
+            voices = openVoices()
+            refreshVoices()
+        }
+    }
+
     val state: StateFlow<ReadingDefaultsUiState> =
-        settings.choices
-            .map {
+        combine(settings.choices, found) { choices, found ->
                 ReadingDefaultsUiState(
-                    it.defaults,
-                    it.reading,
-                    einkOn = it.einkMode.isOn(einkScreen),
+                    choices.defaults,
+                    choices.reading,
+                    einkOn = choices.einkMode.isOn(einkScreen),
+                    voice = voiceOf(choices.readAloud.voices[language.language], found),
                 )
             }
             .stateIn(
@@ -68,14 +121,68 @@ class ReadingDefaultsViewModel(private val settings: KendaiSettings, einkScreen:
     /** The look of every reflowed book, which the Appearance sheet sets too. */
     val look = LookChoices(settings, viewModelScope)
 
+    /** The voice chosen for the device's language, as read-aloud keeps it, its own choice too. */
+    val voiceActions =
+        VoiceActions(
+            choose = { voice ->
+                viewModelScope.launch { settings.setVoice(language.language, voice.id) }
+            },
+            sample = { voice -> voices?.sample(voice, sample) },
+            stopSample = { voices?.stopSample() },
+            refresh = ::refreshVoices,
+        )
+
+    /** Finds the device's voices again, as some may have been added in Android's settings. */
+    private fun refreshVoices() {
+        val engine = voices
+        val choices = engine?.reading(language).orEmpty()
+        found.value = Found(choices, engine?.default(choices), engine != null)
+    }
+
+    private fun voiceOf(chosen: String?, found: Found?): DefaultVoice =
+        when {
+            found == null -> DefaultVoice(language)
+            !found.engine ->
+                DefaultVoice(language, found = true, trouble = ReadAloudTrouble.NoEngine)
+            found.voices.isEmpty() ->
+                DefaultVoice(language, found = true, trouble = ReadAloudTrouble.NoVoice(language))
+            else ->
+                DefaultVoice(
+                    language,
+                    found.voices,
+                    found.voices.firstOrNull { it.id == chosen } ?: found.default,
+                    found = true,
+                )
+        }
+
+    override fun onCleared() {
+        voices?.close()
+    }
+
+    /**
+     * The device's [voices] for its language, and the one it reads in by [default], if it has a
+     * speech [engine].
+     */
+    private class Found(
+        val voices: List<VoiceChoice>,
+        val default: VoiceChoice?,
+        val engine: Boolean,
+    )
+
     companion object {
         /** Kept alive this long after the screen goes, so turning the device doesn't restart it. */
         private const val STOP_AFTER_MILLIS = 5_000L
 
         val Factory = viewModelFactory {
             initializer {
-                val container = (this[APPLICATION_KEY] as KendaiApplication).container
-                ReadingDefaultsViewModel(container.settings, container.einkScreen)
+                val application = this[APPLICATION_KEY] as KendaiApplication
+                val container = application.container
+                ReadingDefaultsViewModel(
+                    container.settings,
+                    container.einkScreen,
+                    openVoices = { Voices.open(application) },
+                    sample = application.getString(R.string.defaults_voice_sample),
+                )
             }
         }
     }

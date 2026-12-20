@@ -11,6 +11,7 @@ import io.github.frankgrobbelaar.kendai.ReadingKind
 import io.github.frankgrobbelaar.kendai.ReadingLook
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.Spacing
+import io.github.frankgrobbelaar.kendai.speech.ReadAloudTrouble
 import io.github.frankgrobbelaar.kendai.ui.settings.ReadingDefaultsViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -28,7 +29,7 @@ class ReadingDefaultsViewModelTest {
 
     @Test
     fun `the page shows the reading defaults, and changes them`() = runTest {
-        val page = ReadingDefaultsViewModel(settings, einkScreen = false)
+        val page = page(einkScreen = false)
         backgroundScope.launch { page.state.collect {} }
         assertEquals(ReadingDefaults(), page.state.value.defaults)
         assertFalse(page.state.value.einkOn)
@@ -48,9 +49,24 @@ class ReadingDefaultsViewModelTest {
         )
     }
 
+    /** The page, on a phone whose speech engine can't be reached. */
+    private fun page(einkScreen: Boolean) =
+        ReadingDefaultsViewModel(settings, einkScreen, openVoices = { null }, sample = "")
+
+    @Test
+    fun `with no speech engine, there's no voice to choose, and the sheet says why`() = runTest {
+        val page = page(einkScreen = false)
+        backgroundScope.launch { page.state.collect {} }
+
+        val voice = page.state.first { it.voice.found }.voice
+
+        assertEquals(ReadAloudTrouble.NoEngine, voice.trouble)
+        assertEquals(null, voice.chosen)
+    }
+
     @Test
     fun `the look set here is every book's, as the Appearance sheet sets it`() = runTest {
-        val page = ReadingDefaultsViewModel(settings, einkScreen = false)
+        val page = page(einkScreen = false)
         backgroundScope.launch { page.state.collect {} }
 
         page.look.setTheme(ReadingTheme.Sepia)
@@ -78,7 +94,7 @@ class ReadingDefaultsViewModelTest {
 
     @Test
     fun `e-ink mode, where every book turns pages, is on by itself on an e-ink reader`() = runTest {
-        val page = ReadingDefaultsViewModel(settings, einkScreen = true)
+        val page = page(einkScreen = true)
         backgroundScope.launch { page.state.collect {} }
         assertTrue(page.state.value.einkOn)
 
