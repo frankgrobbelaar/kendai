@@ -516,7 +516,12 @@ internal class SpokenPages(
         return withContext(compute) {
             val sentences = sentencesIn(language = null)
             val paragraphs =
-                PdfParagraphs(pages, acrossPages = false, shows = { false })
+                PdfParagraphs(
+                        pages,
+                        acrossPages = false,
+                        pageCount = pdf.pageCount,
+                        shows = { false },
+                    )
                     .parts
                     .filter { it.page == index - around.first }
                     .flatMap(::spokenOf)

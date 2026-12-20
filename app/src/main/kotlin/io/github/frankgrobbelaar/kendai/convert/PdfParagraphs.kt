@@ -55,12 +55,14 @@ internal sealed interface PdfPart {
  * lines, in the order PDFium reads them, and [figures] where each page's figures are, each shown
  * before the paragraph below it; a page with no lines is a picture if it [shows] anything, as a
  * scanned page or a drawing does. Read aloud, the paragraphs don't carry on [acrossPages]: one is
- * split where its page ends, so each part of it is on the page it's read from.
+ * split where its page ends, so each part of it is on the page it's read from. A list of contents'
+ * page numbers go up to [pageCount], the PDF's, which [pages] may be only some of.
  */
 internal class PdfParagraphs(
     pages: List<List<PdfLine>>,
     private val acrossPages: Boolean = true,
     private val figures: List<List<PdfBox>> = emptyList(),
+    private val pageCount: Int = pages.size,
     private val shows: (page: Int) -> Boolean,
 ) {
     private val tidied = pages.map { lines -> lines.mapNotNull(::tidied) }
@@ -222,7 +224,7 @@ internal class PdfParagraphs(
         val columns = columnsOf(lines)
         val blocks = mutableListOf<Block>()
         var from = 0
-        for (table in tablesIn(lines, height * ROW_GAP)) {
+        for (table in tablesIn(lines, height * ROW_GAP, pageCount)) {
             blocks += paragraphsOf(page, lines, columns, from until table.first)
             blocks += Table(page, table.rows)
             from = table.last + 1
@@ -334,9 +336,7 @@ internal class PdfParagraphs(
         if (isHeadingSize(above.size)) {
             return below.top - above.bottom > (above.bottom - above.top) * HEADING_GAP
         }
-        // A list's item, and a list of contents' line, is a line of its own.
-        val listed = below.cells.size > 1 && isListMarker(below.cells.first().text)
-        if (listed || isContentsLine(above.cells) && isContentsLine(below.cells)) return true
+        if (startsItem(above, below)) return true
         val width = column.endInclusive - column.start
         val full = above.right >= column.endInclusive - width * SHORT
         val runsOn = !endsSentence(above.text) && startsMidSentence(below.text)
@@ -344,6 +344,18 @@ internal class PdfParagraphs(
         val indented = below.left - above.left > height * INDENT
         val apart = stepBetween(above, below) > pitch + height * PARAGRAPH_STEP
         return apart || indented || !full && !runsOn
+    }
+
+    /**
+     * Whether [below] starts a list's item, or a line of a list of contents after another, or after
+     * the line heading its page numbers, as each is a line of its own.
+     */
+    private fun startsItem(above: PdfLine, below: PdfLine): Boolean {
+        val listed = below.cells.size > 1 && isListMarker(below.cells.first().text)
+        val contents =
+            isContentsLine(below.cells) &&
+                (isContentsLine(above.cells) || isContentsHeader(above.cells))
+        return listed || contents
     }
 
     /**

@@ -194,8 +194,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - A drop cap that's a word of its own, such as "I", keeps its space in a converted PDF, so it no
   longer runs into the next word.
 - A PDF's table becomes a table in the converted book when its cells line up in columns, and
-  read-aloud reads it a row at a time. A list, its bullets or numbers set apart from its words, and
-  a list of contents without dots to its page numbers, stay text, an item or a line each.
+  read-aloud reads it a row at a time. A list, its bullets or numbers set apart from its words, as
+  "1.1" and "1.2" are too, and a list of contents without dots to its page numbers, stay text, an
+  item or a line each, with a heading over its page numbers or in parts. A price list or a table
+  of levels whose numbers go up stays a table.
 - A PDF's figures, such as charts, diagrams and photos beside the text, are pictures in the
   converted book, with their labels and their small parts, such as a legend's swatches, rather than
   lost, and an equation set on its own is a picture of it, which read-aloud still reads. A scene
