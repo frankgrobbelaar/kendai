@@ -20,6 +20,8 @@ internal class FakePdf(
     override val title: String? = null,
     private val broken: Set<Int> = emptySet(),
     private val links: Map<Int, List<PageLink>> = emptyMap(),
+    /** How far down its page each link goes, by the page it's on and its index there. */
+    private val spots: Map<Pair<Int, Int>, Float> = emptyMap(),
 ) : PagedBook, PdfText {
     var closed = false
         private set
@@ -40,6 +42,8 @@ internal class FakePdf(
 
     /** Page [index]'s text, as PDFium reads it. */
     fun textOf(index: Int): String = pages[index].joinToString("\r\n") { it.text }
+
+    override suspend fun spotOf(from: Int, index: Int, to: Int): Float? = spots[from to index]
 
     override suspend fun <T> readText(index: Int, read: (PdfPageText) -> T): T? {
         if (closed) return null

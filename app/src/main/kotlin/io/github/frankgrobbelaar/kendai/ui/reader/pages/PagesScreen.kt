@@ -60,6 +60,7 @@ import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
 import io.github.frankgrobbelaar.kendai.TapSides
 import io.github.frankgrobbelaar.kendai.books.PageBox
+import io.github.frankgrobbelaar.kendai.books.PageLink
 import io.github.frankgrobbelaar.kendai.books.PdfFound
 import io.github.frankgrobbelaar.kendai.places.Fit
 import io.github.frankgrobbelaar.kendai.places.PagePlace
@@ -562,6 +563,17 @@ private class PageJumps(private val mover: PageMover, private val actions: Pages
         mover.goTo(page, words)
     }
 
+    /**
+     * Follows [link], on page [from], to its page, where on it [links] say it goes, if they can say
+     * soon: a jump, which Back undoes.
+     */
+    fun follow(from: Int, link: PageLink.ToPage, links: PageLinks, scope: CoroutineScope) {
+        scope.launch {
+            val spot = links.spotOf(from, link)
+            jumpTo(link.page, words = spot?.let { PageBox(0f, it, 1f, it) })
+        }
+    }
+
     /** Back to the place the latest jump started, if there's one. */
     fun back() {
         val from = actions.back() ?: return
@@ -619,8 +631,13 @@ private fun Pages(
                 }
             }
         }
-    // A link to a page is a jump, which Back undoes.
-    val onLink = remember(jumps) { { page: Int -> jumps.jumpTo(page) } }
+    // A link to a page is a jump, which Back undoes, to where on the page it goes, if it says.
+    val scope = rememberCoroutineScope()
+    val links = state.links
+    val onLink =
+        remember(jumps, links, scope) {
+            { from: Int, link: PageLink.ToPage -> jumps.follow(from, link, links, scope) }
+        }
     val onHighlight: (id: String) -> Unit = remember(highlighter) { { highlighter?.openNote(it) } }
     val overlay =
         PageOverlay(

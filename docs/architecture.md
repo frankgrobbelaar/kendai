@@ -509,8 +509,14 @@ second `FetchedBooks`), until the user frees its room.
   zooms with it, in pages and scrolling, so a tap there is the link's and doesn't turn the page or
   bring the bars, and TalkBack names it: "Link to page 12", or for a link out of the PDF, the site
   it goes to. A link to a page is a jump, which Back undoes; a link out of the PDF goes nowhere, as
-  in a book, as kendai never goes online. PDFium says only which page a link goes to, so it goes to
-  the top of that page.
+  in a book, as kendai never goes online. PDFium says only which page a link goes to, so PDFBox reads
+  where on it, as the link's tapped (`PdfLinkSpots`): the link is found by its place among its
+  page's links, which PDFBox lists in the order PDFium does, and its place, written on it, in its
+  action, or named in the PDF's names, says its top, or its left on a page drawn on its side. The
+  pages go there as they go to a search's find, a third of the way down the screen; to the page's
+  top if the place says only the page, or PDFBox hasn't said within a second. PDFBox opens the PDF
+  the first time a link's followed and keeps it open with the book, with its password, if it has
+  one, in memory only.
 - **A PDF locked with a password** asks for it as it opens, in a sheet over its desk
   (`PasswordSheet`), and says so if the one typed isn't it. That goes as the next is tried, and
   comes back if it's wrong too, so TalkBack says it again. While the password is hidden,

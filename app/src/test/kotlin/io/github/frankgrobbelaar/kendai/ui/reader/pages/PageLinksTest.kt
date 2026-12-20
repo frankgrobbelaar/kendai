@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PageLinksTest {
-    private val link = PageLink.ToPage(PageBox(0.1f, 0.1f, 0.9f, 0.2f), page = 2)
+    private val link = PageLink.ToPage(PageBox(0.1f, 0.1f, 0.9f, 0.2f), page = 2, index = 0)
 
     @Test
     fun `a page's links are read once, without its text, and kept`() = runTest {

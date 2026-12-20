@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 internal class PdfBook
 private constructor(
     private val document: PdfDocumentKt,
+    private val spots: PdfLinkSpots,
     override val title: String?,
     override val aspects: List<Float>,
     override val outline: List<OutlineEntry>,
@@ -95,8 +96,12 @@ private constructor(
         }
     }
 
+    override suspend fun spotOf(from: Int, index: Int, to: Int): Float? =
+        withContext(Dispatchers.IO) { spots.spotOf(from, index, to) }
+
     override suspend fun close() {
         withContext(NonCancellable + Dispatchers.IO) {
+            spots.close()
             turns.withLock {
                 if (!closed) {
                     closed = true
@@ -113,7 +118,8 @@ private constructor(
         /**
          * Opens [file], with its [password] if it's locked with one. Throws PDFium's password
          * exception for a PDF locked with a password that isn't [password], and an IOException for
-         * one that's damaged. Once it's open, the password isn't needed again, so it isn't kept.
+         * one that's damaged. The password is kept, in memory only, while it's open, for PDFBox to
+         * read where its links go ([PdfLinkSpots]), and isn't saved.
          */
         suspend fun open(file: File, password: String? = null): PdfBook {
             val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -128,6 +134,7 @@ private constructor(
                 book =
                     PdfBook(
                         document = opened,
+                        spots = PdfLinkSpots(file, password),
                         title = pdfTitleOf(opened.getDocumentMeta().title),
                         aspects = sizes.map(::aspectOf),
                         outline = outline,
@@ -201,8 +208,9 @@ private class OpenPageText(private val page: PdfPage, private val pages: Int) :
     }
 
     override val links: List<PageLink> by lazy {
-        page.getPageLinks().mapNotNull { link ->
-            pageLinkOf(boxOf(link.bounds), link.destPageIdx, link.uri, pages)
+        // Counted as PDFium lists them, even those that go nowhere, as PDFBox finds them.
+        page.getPageLinks().mapIndexedNotNull { index, link ->
+            pageLinkOf(boxOf(link.bounds), link.destPageIdx, link.uri, pages, index)
         }
     }
 

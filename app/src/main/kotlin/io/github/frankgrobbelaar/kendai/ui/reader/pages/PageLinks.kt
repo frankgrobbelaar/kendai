@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import io.github.frankgrobbelaar.kendai.books.PageLink
 import io.github.frankgrobbelaar.kendai.books.PdfText
 import java.io.IOException
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The links on a [pdf]'s pages, read as the pages are shown, and kept for a while, as their
@@ -36,9 +37,19 @@ class PageLinks internal constructor(private val pdf: PdfText?) {
         return links?.also { kept.put(page, it) }.orEmpty()
     }
 
+    /**
+     * How far down its page [link], on page [from], goes, as a share of the page, if the PDF says,
+     * and that's read before the reader has waited [SPOT_MILLIS] for it.
+     */
+    internal suspend fun spotOf(from: Int, link: PageLink.ToPage): Float? =
+        withTimeoutOrNull(SPOT_MILLIS) { pdf?.spotOf(from, link.index, link.page) }
+
     private companion object {
         /** Far more pages than are ever on the screen at once. */
         const val KEPT_PAGES = 64
+
+        /** How long a link waits to be told where on its page it goes, before going to its top. */
+        const val SPOT_MILLIS = 1_000L
     }
 }
 

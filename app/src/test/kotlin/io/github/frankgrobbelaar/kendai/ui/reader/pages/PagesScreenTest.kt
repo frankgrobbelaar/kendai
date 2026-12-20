@@ -502,8 +502,42 @@ class PagesScreenTest : PagesScreenHarness() {
             .onNodeWithContentDescription("Link to page 3")
             .assert(hasClickAction())
             .performSemanticsAction(SemanticsActions.OnClick)
+        // Once it's read where on the page the link goes.
+        compose.waitForIdle()
 
         assertEquals(listOf(2), jumps)
+    }
+
+    @Test
+    fun `a link to a place on a page goes there, a third of the way down the screen`() {
+        val placed =
+            PageLinks(
+                FakePdf(
+                    List(SCROLLING_PAGES) { emptyList() },
+                    links = mapOf(0 to listOf(PageLink.ToPage(LINK, page = 2, index = 0))),
+                    spots = mapOf((0 to 0) to FAR_DOWN),
+                )
+            )
+        compose.setContent {
+            KendaiTheme {
+                PagesScreen(
+                    state = scrollingPdf().copy(links = placed),
+                    actions = actions,
+                    leaving = false,
+                    onBack = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Link to page 3").performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(DOUBLE_TAP_MILLIS)
+        compose.waitForIdle()
+
+        assertEquals(listOf(2), jumps)
+        assertEquals(2, moves.last().page)
+        // Not the page's top, but down it, where the link goes.
+        assertTrue(moves.last().y > 0.2f)
     }
 
     @Test
@@ -560,7 +594,7 @@ class PagesScreenTest : PagesScreenHarness() {
                     mapOf(
                         0 to
                             listOf(
-                                PageLink.ToPage(LINK, page = 2),
+                                PageLink.ToPage(LINK, page = 2, index = 0),
                                 PageLink.Out(
                                     PageBox(0.8f, 0.6f, 0.95f, 0.65f),
                                     "https://example.com/guide",
@@ -604,6 +638,9 @@ class PagesScreenTest : PagesScreenHarness() {
         const val GETTING_READY_MILLIS = 400L
 
         const val SCROLLING_PAGES = 10
+
+        /** Where a link goes on its page: so far down, the page scrolls to bring it into view. */
+        const val FAR_DOWN = 0.9f
 
         /** How far the reader drags the pages, and spreads two fingers to pinch them, in pixels. */
         const val DRAG = 120f

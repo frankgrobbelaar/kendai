@@ -178,7 +178,7 @@ internal fun PageView(
                 modifier = Modifier.align(Alignment.Center).padding(16.dp),
             )
         }
-        for (link in links) LinkArea(link, overlay.onLink)
+        for (link in links) LinkArea(link) { overlay.onLink(page, it) }
     }
 }
 
@@ -189,7 +189,7 @@ internal fun PageView(
  * bring the bars.
  */
 @Composable
-private fun LinkArea(link: PageLink, onLink: (page: Int) -> Unit) {
+private fun LinkArea(link: PageLink, onLink: (PageLink.ToPage) -> Unit) {
     val placed = Modifier.placedOn(link.box)
     when (link) {
         is PageLink.ToPage -> {
@@ -197,7 +197,7 @@ private fun LinkArea(link: PageLink, onLink: (page: Int) -> Unit) {
             Spacer(
                 placed
                     .semantics { contentDescription = name }
-                    .clickable(interactionSource = null, indication = null) { onLink(link.page) }
+                    .clickable(interactionSource = null, indication = null) { onLink(link) }
             )
         }
         is PageLink.Out -> {
@@ -392,15 +392,15 @@ internal data class PageMarks(
 
 /**
  * What's over a book's pages, besides their pictures: what's [marks]ed on them; a PDF's [links], a
- * tap on one to a page going to [onLink]; and a PDF's words, as [selection] has them, a tap on a
- * highlight going to [onHighlight]. A comic has no links, and no [selection].
+ * tap on one to a page going to [onLink], with the page it's on; and a PDF's words, as [selection]
+ * has them, a tap on a highlight going to [onHighlight]. A comic has no links, and no [selection].
  */
 @Stable
 internal data class PageOverlay(
     val marks: PageMarks,
     val links: PageLinks,
     val selection: PageSelection?,
-    val onLink: (page: Int) -> Unit,
+    val onLink: (from: Int, link: PageLink.ToPage) -> Unit,
     val onHighlight: (id: String) -> Unit,
 )
 
