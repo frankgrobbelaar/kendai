@@ -39,7 +39,9 @@ internal fun JobEndings(jobs: Flow<List<Job>>, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val words =
-        remember(jobs, resources, scope) { JobEndingWords(jobs, scope) { endingOf(it, resources) } }
+        remember(jobs, resources, scope) {
+            JobEndingWords(jobs, scope) { ended -> endingsOf(ended, resources) }
+        }
     val said by words.said.collectAsStateWithLifecycle()
     Box(
         modifier.size(1.dp).clearAndSetSemantics {
@@ -50,32 +52,35 @@ internal fun JobEndings(jobs: Flow<List<Job>>, modifier: Modifier = Modifier) {
 }
 
 /**
- * What [JobEndings] says of the [jobs] that end, in the words [wordsOf] gives: for a few seconds,
- * then nothing, so TalkBack doesn't come on them later. Jobs that end close together, the next
- * before the first is said, are said together, in the order they ended. It follows the jobs only
- * while [said] is collected, as it is while kendai is on the screen, and afresh each time, from
- * what they are then: a job that ends while kendai is away is told of by its notification instead,
- * and isn't said as kendai comes back.
+ * What [JobEndings] says of the [jobs] that end, in the words [wordsOf] gives them: for a few
+ * seconds, then nothing, so TalkBack doesn't come on them later. Jobs that end close together, the
+ * next before TalkBack has the first, are said together, in the order they ended. It follows the
+ * jobs only while [said] is collected, as it is while kendai is on the screen, and afresh each
+ * time, from what they are then: a job that ends while kendai is away is told of by its
+ * notification instead, and isn't said as kendai comes back.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class JobEndingWords(
     jobs: Flow<List<Job>>,
     scope: CoroutineScope,
-    wordsOf: (Job) -> String,
+    wordsOf: (List<Job>) -> String,
 ) {
     val said: StateFlow<String?> = flow {
-        // The jobs that have ended and haven't been said yet, as another can end first.
-        var unsaid = emptyList<Job>()
+        // The jobs that have ended and haven't been heard yet, as another can end first.
+        var unheard = emptyList<Job>()
         endedOf(jobs)
             .transformLatest { ended ->
-                unsaid = unsaid.filter { job -> ended.none { it.id == job.id } } + ended
+                unheard = unheard.filter { job -> ended.none { it.id == job.id } } + ended
                 // Compose tells TalkBack of changes 100 ms at a time, so the words showing
                 // go for longer than that first: words the same as those are heard as new.
                 emit(null)
                 delay(BETWEEN_MILLIS)
-                emit(unsaid.joinToString(". ", transform = wordsOf))
-                unsaid = emptyList()
-                delay(SAID_FOR_MILLIS)
+                emit(wordsOf(unheard))
+                // The words are heard once they've shown that long too: put away sooner, as
+                // another job ends, they're said again with its.
+                delay(BETWEEN_MILLIS)
+                unheard = emptyList()
+                delay(SAID_FOR_MILLIS - BETWEEN_MILLIS)
                 emit(null)
             }
             .collect(::emit)
@@ -103,6 +108,17 @@ internal fun endedBetween(before: List<Job>, now: List<Job>): List<Job> {
 }
 
 /**
+ * How [jobs] ended, each in a few words, in the order they ended; or how many did, for more than
+ * [MOST_SAID], as each in turn would go on too long.
+ */
+internal fun endingsOf(jobs: List<Job>, resources: Resources): String =
+    if (jobs.size > MOST_SAID) {
+        resources.getQuantityString(R.plurals.jobs_ended, jobs.size, jobs.size)
+    } else {
+        jobs.joinToString(". ") { endingOf(it, resources) }
+    }
+
+/**
  * How [job] ended, in a few words: "Converted Kokoro to EPUB", or "Converting Kokoro to EPUB
  * stopped".
  */
@@ -115,8 +131,14 @@ internal fun endingOf(job: Job, resources: Resources): String {
     }
 }
 
-/** How long the words are put away before new ones are said. */
+/**
+ * How long the words are put away before new ones are said, and how long they show before they're
+ * heard.
+ */
 private const val BETWEEN_MILLIS = 200L
+
+/** The most jobs ending together whose endings are each said. */
+private const val MOST_SAID = 3
 
 /** How long how a job ended stays for TalkBack to say, after which it goes. */
 private const val SAID_FOR_MILLIS = 5_000L

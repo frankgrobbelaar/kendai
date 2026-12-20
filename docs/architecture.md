@@ -3450,12 +3450,15 @@ mode; the pass of 2026-12-18 brought the rest of the app up to them.
   TalkBack leaves out a node with no size or one under another, whose words go after five seconds.
   Android 16 deprecated `announceForAccessibility`, so a region is the way. What it says, and when,
   is a plain holder's (`JobEndingWords`), which says jobs that end close together, the next before
-  the first is said, together, and follows the jobs only while its words are collected,
+  TalkBack has the first, together, or how many, for more than three (`endingsOf`), and follows the
+  jobs only while its words are collected,
   as they are while kendai is on the screen, and afresh each time: jobs that ended while kendai was
   away, which their notification told of, aren't said as it comes back, nor a cancelled one, nor a
   save the user made. Before new words the region is empty for 200 ms, longer than the 100 ms over
   which Compose gathers changes for TalkBack, so words the same as those just said, as when a job
-  stops again straight after Try again, are heard too.
+  stops again straight after Try again, are heard too; and the words count as heard only once
+  they've shown for as long, so words put away sooner, as another job ends, are said again with
+  its.
 - **The reader's touches have actions.** A tap at a side, a tap in the middle and a pinch are
   `pageActions`, custom actions on a book's page, a PDF's or a comic's: next page, previous page,
   show or hide the bars, and for a PDF or comic zoom in or out. A guide's lines offer the same,

@@ -74,6 +74,18 @@ class JobEndingsTest {
     }
 
     @Test
+    fun `more than three jobs ending together are said as how many`() {
+        val running = (1L..4L).map { converting(Job.Status.Running).copy(id = it) }
+        jobs.value = running
+        show()
+
+        jobs.value = running.map { it.copy(status = Job.Status.Ready) }
+        settle()
+
+        said("4 jobs ended")
+    }
+
+    @Test
     fun `a job that stops says what stopped`() {
         jobs.value = listOf(converting(Job.Status.Running))
         show()

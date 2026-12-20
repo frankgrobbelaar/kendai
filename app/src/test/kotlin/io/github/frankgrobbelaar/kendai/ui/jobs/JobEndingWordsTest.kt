@@ -28,11 +28,14 @@ class JobEndingWordsTest {
     private fun alsoConverting(status: Job.Status) =
         Job(id = 2, into = BookFormat.Epub, books = listOf(sanshiro), status = status)
 
+    /** How [jobs] ended, briefly. */
+    private fun wordsOf(jobs: List<Job>) =
+        jobs.joinToString(". ") { "${it.books.single().title} ${it.status}" }
+
     @Test
     fun `the same words again are put away first, so they're heard as new`() = runTest {
         val jobs = MutableStateFlow(listOf(converting(Job.Status.Running)))
-        val words =
-            JobEndingWords(jobs, backgroundScope) { "${it.books.single().title} ${it.status}" }
+        val words = JobEndingWords(jobs, backgroundScope, ::wordsOf)
         val said = mutableListOf<Pair<Long, String?>>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             words.said.collect { said += testScheduler.currentTime to it }
@@ -61,8 +64,7 @@ class JobEndingWordsTest {
             MutableStateFlow(
                 listOf(converting(Job.Status.Running), alsoConverting(Job.Status.Running))
             )
-        val words =
-            JobEndingWords(jobs, backgroundScope) { "${it.books.single().title} ${it.status}" }
+        val words = JobEndingWords(jobs, backgroundScope, ::wordsOf)
         val said = mutableListOf<Pair<Long, String?>>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             words.said.collect { said += testScheduler.currentTime to it }
@@ -80,4 +82,37 @@ class JobEndingWordsTest {
             said,
         )
     }
+
+    @Test
+    fun `words put away by another ending before TalkBack has them are said again with it`() =
+        runTest {
+            val jobs =
+                MutableStateFlow(
+                    listOf(converting(Job.Status.Running), alsoConverting(Job.Status.Running))
+                )
+            val words = JobEndingWords(jobs, backgroundScope, ::wordsOf)
+            val said = mutableListOf<Pair<Long, String?>>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                words.said.collect { said += testScheduler.currentTime to it }
+            }
+            runCurrent()
+
+            // The second ends just after the first is said, before Compose has told TalkBack.
+            jobs.value = listOf(converting(Job.Status.Stopped), alsoConverting(Job.Status.Running))
+            advanceTimeBy(250)
+            jobs.value = listOf(converting(Job.Status.Stopped), alsoConverting(Job.Status.Ready))
+            advanceTimeBy(10_000)
+
+            val both = "Kokoro Stopped. Sanshiro Ready"
+            assertEquals(
+                listOf(
+                    0L to null,
+                    200L to "Kokoro Stopped",
+                    250L to null,
+                    450L to both,
+                    5_450L to null,
+                ),
+                said,
+            )
+        }
 }

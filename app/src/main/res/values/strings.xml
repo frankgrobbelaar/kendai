@@ -954,6 +954,11 @@
     <string name="job_action_on">%1$s, %2$s</string>
     <!-- Said by TalkBack as a job stops, with what it was doing: "Converting Kokoro to EPUB stopped". -->
     <string name="job_ended_stopped">%s stopped</string>
+    <!-- Said by TalkBack as more than three jobs end together, rather than how each did. -->
+    <plurals name="jobs_ended">
+        <item quantity="one">%d job ended</item>
+        <item quantity="other">%d jobs ended</item>
+    </plurals>
     <string name="jobs_now">Now</string>
     <string name="jobs_done">Done</string>
     <string name="jobs_paused">Paused</string>
