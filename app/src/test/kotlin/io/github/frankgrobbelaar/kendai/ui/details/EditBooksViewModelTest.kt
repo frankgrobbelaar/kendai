@@ -379,6 +379,8 @@ private class FullEditsDao : EditsDao() {
 
     override suspend fun names(name: String) = kept.values.any { it.cover == name }
 
+    override suspend fun hasFileBesides(fingerprint: String, path: String) = false
+
     override suspend fun removedAt(kind: Removed, key: String): Long? = null
 
     override suspend fun put(edits: List<EditEntity>) = edits.forEach { kept[it.fingerprint] = it }

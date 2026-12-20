@@ -232,6 +232,37 @@ class EditsTest {
         }
 
     @Test
+    fun `a book written over lets its kept cover go, unless another file of it is left`() =
+        runTest {
+            study()
+            val name = checkNotNull(edits.keepCover("study", png()))
+            edits.save(listOf(EditEntity("study", title = "A Study", cover = name)))
+
+            // Its cover written into the new file, the book it was keeps its other edits.
+            edits.carryOver(from = "study", to = "study-2", replaced = "/Books/Study.epub") {
+                it.copy(cover = null)
+            }
+
+            assertEquals(EditEntity("study", title = "A Study"), edits.of("study").first()?.details)
+            assertFalse(covers.fileOf(name).exists())
+        }
+
+    @Test
+    fun `a book written over with another file of it left keeps its kept cover`() = runTest {
+        study()
+        database.library().putCopy(CopyEntity("/Books/Old/Study.epub", "study", "/Books", 1, 1))
+        val name = checkNotNull(edits.keepCover("study", png()))
+        edits.save(listOf(EditEntity("study", cover = name)))
+
+        edits.carryOver(from = "study", to = "study-2", replaced = "/Books/Study.epub") {
+            it.copy(cover = null)
+        }
+
+        assertEquals(name, edits.of("study").first()?.cover)
+        assertTrue(covers.fileOf(name).isFile)
+    }
+
+    @Test
     fun `a book saved from another takes what's left of its edits, or none if nothing is`() =
         runTest {
             edits.save(

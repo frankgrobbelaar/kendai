@@ -51,6 +51,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Details shows how many pages a PDF or a comic has before it's ever opened, counted from its file,
   and a PDF's description, from its subject. On a server, only a CBZ's pages are counted, as the
   rest would be downloaded each time.
+- Writing a book's edited details into its file no longer leaves a copy of the cover picked for it
+  behind in kendai's storage.
 - A PDF whose author line lists its authors with "and", as "Neil Gaiman and Terry Pratchett", or
   with commas between three or more, is now under each of them in the view by author, while a name
   with one comma, as "Le Guin, Ursula Kroeber" or "Jane Doe, Product Manager", stays one author.

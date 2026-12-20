@@ -549,30 +549,10 @@ Tablets and e-ink come in slices, each released on its own:
   - A reflowed book's pages show once it's ten pages in, as counting them means laying it out as
     its reader does; a PDF's on a server, or a RAR, 7z or tar comic's, once it's opened, as
     counting them would read the file, whole or in pieces, each time. Polish.
-- **Edit details, beyond the design's board:**
-  - Title, number, description and cover are one book's; several books share author, series,
-    language and kind. The board's three books have no Kind, which the spec asks for.
-  - The numbered list moves each book with up and down buttons, as the board shows none, and they
-    suit TalkBack.
-  - Emptying a field takes it back to what the file says, but a series, which is taken away in
-    kendai with its number; a file's own series isn't emptied, so writing into the files leaves it.
-  - The languages offered are the device's first, then every language Android names, without
-    regions.
-  - Also write into the files writes into EPUB, PDF, FB2 and CBZ files on the device, as Fix the
-    details does, so its note says so rather than the board's "and comics": a file on a server waits
-    until a job can write to a server, and a CBR, CB7, CBT, Kindle book or document can't be
-    written. Their edits stay in kendai, as the screen says. Language, kind and description stay in
-    kendai too, as do a number a format can't take, such as 1A in an EPUB or 2.5 in an FB2, and a
-    PDF's or a CBR's cover.
-  - A cover kept in kendai is written into a file only when it's picked, not later. Polish.
-  - A kendai cover named by the old fingerprint's carried row is never deleted, so each written
-    book with a kendai cover leaves one small JPEG behind. Polish.
-  - Author edits every author at once, parted by commas, as a comic's are, and an edited book's row
-    names them all; written into an EPUB or an FB2, the first is the author kendai shows, the
-    creators named again stay as they were, with the names they're sorted by, those left out go,
-    and new ones come after them.
-  - The numbered list scrolls on its own, a few books high, so 500 books don't make a page that
-    long.
+- **Edit details, for the owner:** a cover kept in kendai, picked while Also write into the files
+  was off, isn't written into the file when the book's written later, as kendai keeps covers small,
+  at most 720 pixels tall, so it would write that small copy, not the picture as picked. Write it
+  so, keep pictures as picked to write later, or leave it to be picked again.
 - **Built beyond the design's boards,** which the canvas doesn't draw yet:
   - The Kinds view, a chip after Series, its rows and the authors' drawn as the series board draws
     a series; an author's, a series' or a kind's page, drawn as a group's, a series' numbering its
@@ -589,6 +569,9 @@ Tablets and e-ink come in slices, each released on its own:
     book's files, with its place, where the boards show one place a book.
   - Details' Kind and Language rows, which Edit details edits, and its bar's Edit details without
     a More, as the actions sheet holds what's done to a book.
+  - Edit details' Kind, which the board's three books don't have; its numbered list's up and down
+    buttons, and the list scrolling a few books high; and Also write into the files' note naming
+    the formats it writes, where the board says "and comics".
 - **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
   the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
   out why.

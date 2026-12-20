@@ -448,7 +448,12 @@ private fun jobsFor(
             kept.groups.carryOver(from = book.fingerprint, to = fingerprint)
             kept.states.carryOver(from = book.fingerprint, to = fingerprint, path = saved.path)
             val format = BookFormat.of(saved.path)
-            kept.edits.carryOver(from = book.fingerprint, to = fingerprint) { edit ->
+            kept.edits.carryOver(
+                from = book.fingerprint,
+                to = fingerprint,
+                replaced =
+                    book.path.takeIf { File(it).absoluteFile == File(saved.path).absoluteFile },
+            ) { edit ->
                 if (written == null || format == null) edit else written.leftOf(edit, format)
             }
             library.lookSoon(setOfNotNull(serverIdOf(saved.path)))

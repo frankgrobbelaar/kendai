@@ -118,21 +118,34 @@ abstract class EditsDao : StampsDao() {
 
     /**
      * Gives the book [to] the edits of the book [from], unless it has its own, naming the same
-     * cover; then keeps those [left] of them, if any are, changed [at] then ([change]).
+     * cover; then keeps those [left] of them, if any are, changed [at] then ([change]). With
+     * [from]'s file at [replaced] written over, [from]'s edits let their cover go, unless another
+     * file of it is in the library: the cover let go, if one was.
      */
     @Transaction
     open suspend fun carryOver(
         from: String,
         to: String,
         at: Long,
+        replaced: String?,
         left: (EditEntity) -> EditEntity,
-    ) {
+    ): String? {
         val carried =
             editsOf(listOf(to)).singleOrNull()
                 ?: editsOf(listOf(from)).singleOrNull()?.copy(fingerprint = to, device = "")
-                ?: return
+                ?: return null
         change(listOf(left(carried)), at)
+        val had = editsOf(listOf(from)).singleOrNull()
+        val cover = had?.cover
+        if (replaced == null || cover == null || hasFileBesides(from, replaced)) return null
+        change(listOf(had.copy(cover = null)), at)
+        return cover
     }
+
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM copies WHERE fingerprint = :fingerprint AND path != :path)"
+    )
+    protected abstract suspend fun hasFileBesides(fingerprint: String, path: String): Boolean
 
     @Upsert protected abstract suspend fun put(edits: List<EditEntity>)
 
@@ -195,13 +208,21 @@ class Edits(
     /**
      * Gives the book [to], converted or cleaned up from the book [from], [from]'s edits, unless it
      * has its own, as [BookStates.carryOver] gives it its status: those [left] of them once its
-     * file says the rest itself, as when they were written into it.
+     * file says the rest itself, as when they were written into it. Saved over [from]'s file at
+     * [replaced], [from]'s edits let their cover go, unless another file of it is in the library,
+     * as there's no book of it left to show it: deleted, once no book's edits name it.
      */
     suspend fun carryOver(
         from: String,
         to: String,
+        replaced: String? = null,
         left: (EditEntity) -> EditEntity = { it },
-    ) = withContext(io) { if (from != to) dao.carryOver(from, to, clock(), left) }
+    ) =
+        withContext(io) {
+            if (from == to) return@withContext
+            val cover = dao.carryOver(from, to, clock(), replaced, left)
+            if (cover != null && !dao.names(cover)) covers.forget(cover)
+        }
 
     private companion object {
         /** Within the most values SQLite takes in one statement. */
