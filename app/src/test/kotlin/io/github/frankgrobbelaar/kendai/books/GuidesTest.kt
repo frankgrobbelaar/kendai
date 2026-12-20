@@ -103,6 +103,32 @@ class GuidesTest {
     }
 
     @Test
+    fun `a DOS guide without boxes is DOS's too, by the letters only DOS's writes`() = runTest {
+        // German's ü is a byte Windows-1252 has no letter for, and Spanish's í, ó and ñ are signs
+        // there, "Gu¡a".
+        val guides =
+            listOf(
+                listOf("Lösungsweg für Zelda", "Drücke die Taste."),
+                listOf("Guía en Español", "Pulse el botón."),
+            )
+
+        for ((at, written) in guides.withIndex()) {
+            val file =
+                SampleGuides.write(
+                    File(folder.root, "Dos$at.txt"),
+                    written.joinToString("\n", postfix = "\n"),
+                    charset("IBM437"),
+                    windows = true,
+                )
+
+            open(file).use { guide ->
+                assertEquals(written, guide.lines(0, guide.index.lines))
+                assertEquals(GuideEncoding.Dos, guide.index.encoding)
+            }
+        }
+    }
+
+    @Test
     fun `a guide's signs and leaders read as Windows-1252, as only DOS's boxes and rules say it's DOS's`() =
         runTest {
             val written =

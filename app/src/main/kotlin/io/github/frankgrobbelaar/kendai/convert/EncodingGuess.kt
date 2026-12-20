@@ -15,9 +15,10 @@ import java.nio.charset.CodingErrorAction
 /**
  * Which [TextEncoding] a guide was likely written in, from a [sample] of its bytes, likeliest
  * first: each reads them, and those that read them without a mistake come first, the one whose text
- * looks most like writing first among them, then in [TextEncoding]'s own order. A UTF-16 byte-order
- * mark puts its UTF-16 first of all, and then a sample that's mostly UTF-8 ([isMostlyUtf8]) puts
- * UTF-8 first, as the guide reader reads it as UTF-8 too.
+ * looks most like writing first among them, then in [TextEncoding]'s own order; but code page 437
+ * after the rest, unless the guide reader would read the guide in it ([readsAsDos]). A UTF-16
+ * byte-order mark puts its UTF-16 first of all, and then a sample that's mostly UTF-8
+ * ([isMostlyUtf8]) puts UTF-8 first, as the guide reader reads it as UTF-8 too.
  */
 internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
     val start = String(sample, 0, minOf(sample.size, 2), Charsets.ISO_8859_1)
@@ -28,12 +29,14 @@ internal fun rankedEncodings(sample: ByteArray): List<TextEncoding> {
             else -> null
         }
     val mostlyUtf8 = isMostlyUtf8(sample)
+    val dos = readsAsDos(sample)
     return TextEncoding.entries
         .map { readingOf(sample, it) }
         .sortedWith(
             compareByDescending<Reading> { it.encoding == marked }
                 .thenByDescending { mostlyUtf8 && it.encoding == TextEncoding.Utf8 }
                 .thenByDescending { it.strict }
+                .thenByDescending { dos || it.encoding != TextEncoding.Dos }
                 .thenByDescending { it.score }
         )
         .map { it.encoding }
@@ -58,6 +61,79 @@ internal fun readsBetter(sample: ByteArray, one: TextEncoding, other: TextEncodi
     val second = readingOf(sample, other)
     return compareValuesBy(first, second, { it.strict }, { it.score }) > 0
 }
+
+/**
+ * Whether [sample], of a guide that isn't UTF-8, is in DOS's code page 437 rather than
+ * Windows-1252, as the guide reader and Convert to UTF-8 both judge it: it has what only DOS's
+ * writes ([looksLikeDos]), and reads better so ([readsBetter]). A guide's signs alone, as © and £,
+ * which DOS's reads as letters, "⌐" and "ú", don't make it DOS's, though they read as well.
+ */
+internal fun readsAsDos(sample: ByteArray): Boolean =
+    looksLikeDos(sample) && readsBetter(sample, TextEncoding.Dos, TextEncoding.Windows1252)
+
+/**
+ * Whether [sample] has what only DOS's code page 437 writes: its lines and boxes ([drawsBoxes]); a
+ * byte Windows-1252 has no letter for, as DOS's ü, ì, Å, É and ¥ are; or one of DOS's á, í, ó, ú
+ * and ñ between two of ASCII's letters, where Windows-1252 has a sign, "Espa¤ol" for "Español".
+ */
+private fun looksLikeDos(sample: ByteArray): Boolean {
+    val bytes = String(sample, Charsets.ISO_8859_1)
+    return drawsBoxes(sample) ||
+        bytes.any { it in NOT_IN_WINDOWS_1252 } ||
+        (1 until bytes.length - 1).any {
+            bytes[it] in DOS_ACCENTS &&
+                bytes[it - 1].isAsciiLetter() &&
+                bytes[it + 1].isAsciiLetter()
+        }
+}
+
+private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
+
+/**
+ * Whether [sample] is drawn in DOS's lines, boxes and shading: three or more of their bytes in a
+ * row, 0xB0 to 0xDF in code page 437, as a box's edge or a rule is. A row of 0xB7s alone isn't, as
+ * it's Windows-1252's middle dot, which leaders are drawn with.
+ */
+private fun drawsBoxes(sample: ByteArray): Boolean {
+    var run = 0
+    var dots = true
+    for (byte in sample) {
+        val value = byte.toInt() and BYTE
+        if (value in DRAWN_FIRST..DRAWN_LAST) {
+            run++
+            dots = dots && value == MIDDLE_DOT
+            if (run >= DRAWN_RUN && !dots) return true
+        } else {
+            run = 0
+            dots = true
+        }
+    }
+    return false
+}
+
+/** The bytes code page 437 draws its lines, boxes and shading with. */
+private const val DRAWN_FIRST = 0xB0
+private const val DRAWN_LAST = 0xDF
+
+/** How many of them in a row draw, rather than spell, as accented capitals can. */
+private const val DRAWN_RUN = 3
+
+/** Windows-1252's middle dot, which leaders are drawn with. */
+private const val MIDDLE_DOT = 0xB7
+
+private const val BYTE = 0xFF
+
+/**
+ * The bytes Windows-1252 has no letter for, which code page 437 writes ü, ì, Å, É and ¥ with, as
+ * ISO 8859-1 reads them.
+ */
+private const val NOT_IN_WINDOWS_1252 = "\u0081\u008D\u008F\u0090\u009D"
+
+/**
+ * Code page 437's á, í, ó, ú and ñ, as ISO 8859-1 reads their bytes: a no-break space and signs in
+ * Windows-1252.
+ */
+private val DOS_ACCENTS = '\u00A0'..'\u00A4'
 
 /**
  * The part of the guide in [file] that shows how it's written: 64 KB from its first byte beyond
@@ -142,7 +218,8 @@ private fun decode(bytes: ByteArray, charset: Charset, action: CodingErrorAction
 /**
  * How much [text] looks like writing, up to 1 when all of it does: ASCII; words in one alphabet,
  * Latin or Cyrillic, with capitals where capitals go; kana; the commonest Chinese characters and
- * Hangul; and box drawing beside more of it, as DOS drew. What no writing holds, such as control
+ * Hangul; box drawing beside more of it, as DOS drew, but for a row of the same corner or side; and
+ * a currency sign before a digit, as a price is written. What no writing holds, such as control
  * characters, counts against it.
  */
 internal fun scoreOf(text: String): Float {
@@ -213,7 +290,8 @@ private fun weightAt(text: String, at: Int): Float {
         letter in HAN -> commonness(letter in COMMON_HAN)
         letter in HANGUL -> commonness(letter in COMMON_HANGUL)
         letter in HALF_WIDTH_KANA -> halfWidthKanaAt(text, at)
-        letter in BOX_DRAWING -> if (text.drawsAt(at - 1) || text.drawsAt(at + 1)) 1f else UNLIKELY
+        letter in BOX_DRAWING -> boxDrawingAt(text, at)
+        letter in CURRENCY && text.getOrNull(at + 1) in DIGITS -> 1f
         letter in LATIN_1_SIGNS -> DOUBTFUL
         else -> UNLIKELY
     }
@@ -247,6 +325,20 @@ private fun halfWidthKanaAt(text: String, at: Int): Float {
     val inWord = text.halfWidthAt(at - 1) || text.halfWidthAt(at + 1)
     val repeated = at >= 2 && text[at] == text[at - 1] && text[at] == text[at - 2]
     return if (inWord && !repeated) 1f else UNLIKELY
+}
+
+/**
+ * The weight of the box drawing at [at] in [text]: full beside more of it, as a box's edge is, but
+ * not as the third of one in a row, as no box is drawn with a row of corners or sides, unless it's
+ * a line across or shading; Windows-1252's leaders of middle dots read in code page 437 or KOI8-R
+ * are such a row.
+ */
+private fun boxDrawingAt(text: String, at: Int): Float {
+    val letter = text[at]
+    val beside = text.drawsAt(at - 1) || text.drawsAt(at + 1)
+    val row = at >= 2 && letter == text[at - 1] && letter == text[at - 2]
+    val drawnInRows = letter in ACROSS || letter in SHADING
+    return if (beside && (drawnInRows || !row)) 1f else UNLIKELY
 }
 
 private fun String.halfWidthAt(at: Int): Boolean = at in indices && this[at] in HALF_WIDTH_KANA
@@ -305,6 +397,16 @@ private val HANGUL = '\uAC00'..'\uD7A3'
 
 /** Box drawing, shades and blocks, and the square DOS drew with. */
 private val BOX_DRAWING = '\u2500'..'\u25A0'
+
+/**
+ * Box drawing that's drawn in rows of itself: lines across, as rules are, and shading and blocks.
+ */
+private const val ACROSS = "─━┄┅┈┉╌╍═"
+private val SHADING = '\u2580'..'\u25A0'
+
+/** Signs written before a price's digits. */
+private const val CURRENCY = "¢£¥€"
+private val DIGITS = '0'..'9'
 
 /** Latin-1's signs and punctuation, from the no-break space to the inverted question mark. */
 private val LATIN_1_SIGNS = '\u00A0'..'\u00BF'

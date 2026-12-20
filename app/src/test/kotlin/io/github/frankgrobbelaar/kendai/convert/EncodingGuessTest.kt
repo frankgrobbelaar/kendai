@@ -31,6 +31,11 @@ class EncodingGuessTest {
                 "Final Fantasy walkthrough, version 1.2\n$RUSSIAN" to "windows-1251",
                 "Final Fantasy walkthrough, version 1.2\n$JAPANESE" to "windows-31j",
                 HALF_WIDTH to "windows-31j",
+                // Not DOS's, as its signs and leaders of middle dots read in it as letters and
+                // corners, nor Windows-1250's, as its pound reads in it as "Ł".
+                SHOP to "windows-1252",
+                GERMAN to "IBM437",
+                SPANISH to "IBM437",
             )
         val expected =
             listOf(
@@ -50,6 +55,9 @@ class EncodingGuessTest {
                 TextEncoding.Windows1251,
                 TextEncoding.ShiftJis,
                 TextEncoding.ShiftJis,
+                TextEncoding.Windows1252,
+                TextEncoding.Dos,
+                TextEncoding.Dos,
             )
 
         for ((guide, writtenIn) in guides.zip(expected)) {
@@ -58,6 +66,23 @@ class EncodingGuessTest {
             assertEquals("$charset: $ranked", writtenIn, ranked.first())
             assertEquals(TextEncoding.entries.toSet(), ranked.toSet())
         }
+    }
+
+    @Test
+    fun `a guide is DOS's if it has what only DOS's writes, and reads better so`() {
+        val dos = charset("IBM437")
+        val windows = charset("windows-1252")
+
+        // Three or more of its drawing bytes in a row.
+        assertTrue(readsAsDos("╔═══╗ Items ────────".toByteArray(dos)))
+        assertTrue(readsAsDos("Go north, then ░▒▓".toByteArray(dos)))
+        // A letter Windows-1252 has none for, or one of "áíóúñ" between ASCII's letters.
+        assertTrue(readsAsDos(GERMAN.toByteArray(dos)))
+        assertTrue(readsAsDos(SPANISH.toByteArray(dos)))
+        // Two drawing bytes in a row are accented capitals as often, as "ÉÈ" is.
+        assertFalse(readsAsDos("╔╗ ╚╝".toByteArray(dos)))
+        assertFalse(readsAsDos(SHOP.toByteArray(windows)))
+        assertFalse(readsAsDos(FRENCH.toByteArray(windows)))
     }
 
     @Test
@@ -172,6 +197,15 @@ class EncodingGuessTest {
         val POLISH =
             unixLines("Zażółć gęślą jaźń. Příliš žluťoučký kůň úpěl ďábelské ódy. Idź na północ.")
         val CZECH = unixLines("Kůň úpěl ďábelské ódy. Jděte na sever a otevřete truhlu.")
+        val SHOP =
+            windowsLines(
+                "Copyright © 2004 by Ranger",
+                "Elixir ........ £29.99",
+                "Potion ········ 50",
+                "Ether  ········ 150",
+            )
+        val GERMAN = unixLines("Lösungsweg für Zelda. Drücke die Taste.")
+        val SPANISH = unixLines("Guía en Español. Pulse el botón para continuar.")
         val HALF_WIDTH = unixLines("ｱｲﾃﾑ: ﾎﾟｰｼｮﾝ x3", "※ ｷﾀﾍ ｽｽﾑ → ﾎﾞｽ ★")
         val SIMPLIFIED = unixLines("这是游戏的攻略指南。第三章：沉没的档案馆。向北走，点亮所有的灯笼，然后打开宝箱。")
         val TRADITIONAL = unixLines("這是遊戲的攻略指南。第三章：沉沒的檔案館。向北走，點亮所有的燈籠，然後打開寶箱。")

@@ -651,12 +651,14 @@ second `FetchedBooks`), until the user frees its room.
   them as one line. A guide is UTF-8 if it starts with UTF-8's byte-order mark, or if its letters
   read as UTF-8 outnumber the bytes that can't be four to one (`isMostlyUtf8`), as in a guide in
   UTF-8 that a Windows-1252 letter or two got into, which show as "�"; it's Windows-1252 otherwise,
-  as older guides are, or DOS's code page 437, as the oldest are, if it's drawn in its lines and
-  boxes, three or more of their bytes in a row (`drawsBoxes`), and where its bytes go beyond ASCII
-  reads better that way, as Convert to UTF-8 judges it (`plainEncodingOf`): their boxes and rules,
-  drawn in its letters, read in Windows-1252 as accented letters, "ÍÍÍ" for "═══". A guide's signs
-  alone, as © and £, which code page 437 reads as letters, "⌐" and "ú", don't make it DOS's, nor do
-  leaders of middle dots, which it reads as a box's edge. Bytes are
+  as older guides are, or DOS's code page 437, as the oldest are, if it has what only DOS's writes
+  and where its bytes go beyond ASCII reads better that way, as Convert to UTF-8 judges it too
+  (`readsAsDos`): its lines and boxes, three or more of their bytes in a row (`drawsBoxes`), which
+  Windows-1252 reads as accented letters, "ÍÍÍ" for "═══"; a byte Windows-1252 has no letter for,
+  as DOS's ü, É and ¥ are, which it reads as "�"; or one of DOS's á, í, ó, ú and ñ between two of
+  ASCII's letters, which it reads as a sign, "Espa¤ol" for "Español". A guide's signs alone, as ©
+  and £, which code page 437 reads as letters, "⌐" and "ú", don't make it DOS's, nor do leaders of
+  middle dots, which it reads as a box's edge. Bytes are
   counted as Android's decoder reads them (`Utf8Count`): a letter spelled the long way, half of a
   UTF-16 pair, or one past Unicode's last, shows a "�" for each of
   its bytes, and each counts as a byte that can't be UTF-8. Nul bytes near the start say it isn't
@@ -3479,16 +3481,20 @@ UTF-8.
   none, and lists the encodings it could be written in (`TextEncoding`), likeliest first
   (`rankedEncodings`): a UTF-16 byte-order mark puts its UTF-16 first; then UTF-8, if the bytes are
   mostly UTF-8 as the guide reader judges them (`isMostlyUtf8`), with a letter beyond ASCII at
-  least; then those that read the bytes without a mistake; then by how much the text each reads
-  looks like writing (`scoreOf`); then in `TextEncoding`'s order, code page 437 before Shift-JIS,
-  which reads its box drawing as half-width kana, and Windows-1252 last, as the reader reads it
-  already. ASCII, line breaks, kana, the symbols Japanese guides draw with (※, arrows, shapes,
-  stars, ♪ and ×), the commonest Chinese characters and Hangul syllables count fully; rarer ones,
-  and Latin-1's signs, half; control characters, private use and "�" against; a word that mixes
-  alphabets, has a capital in its middle, repeats a letter three times, or is accented Latin letters
-  alone, as Cyrillic read in a Latin code page is, a quarter; box drawing counts fully only beside
-  more of it, and half-width kana only in a word of them, and not as the third of one in a row, as
-  box drawing read as them is. Code page 437 is the device's, or kendai's own table, from Unicode's
+  least; then those that read the bytes without a mistake; then code page 437 after the rest,
+  unless the guide reader would read the guide in it (`readsAsDos`, see Text guides); then by how
+  much the text each reads looks like writing (`scoreOf`); then in `TextEncoding`'s order, code
+  page 437 before Shift-JIS, which reads its box drawing as half-width kana, and Windows-1252 last,
+  as the reader reads it already. ASCII, line breaks, kana, the symbols Japanese guides draw with
+  (※, arrows, shapes, stars, ♪ and ×), the commonest Chinese characters and Hangul syllables count
+  fully, as does a currency sign before a digit, as in a price; rarer ones, and Latin-1's other
+  signs, half; control characters, private use and "�" against; a word that mixes alphabets, has a
+  capital in its middle, repeats a letter three times, or is accented Latin letters alone, as
+  Cyrillic read in a Latin code page is, a quarter; box drawing counts fully only beside more of
+  it, and not as the third of one in a row unless it's a line across or shading, as a row of
+  corners is Windows-1252's middle dots read in code page 437 or KOI8-R; and half-width kana only
+  in a word of them, and not as the third of one in a row, as box drawing read as them is. Code
+  page 437 is the device's, or kendai's own table, from Unicode's
   mapping, if Android lacks it (`DosCharset`); Japanese, Chinese and Korean prefer Windows' code
   pages, which extend the standards. UTF-8 (`MendedUtf8`) keeps the guide's UTF-8 as it is and reads
   each stray byte as Windows-1252 does, so a quote pasted from Windows comes out right; kendai reads

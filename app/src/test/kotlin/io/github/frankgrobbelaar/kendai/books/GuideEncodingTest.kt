@@ -3,7 +3,6 @@ package io.github.frankgrobbelaar.kendai.books
 import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,19 +28,6 @@ class GuideEncodingTest {
             val bytes = line.toByteArray(encoding.charset)
             assertEquals("> " + lineOf(bytes, 0, bytes.size, encoding), shown(bytes, encoding))
         }
-    }
-
-    @Test
-    fun `DOS's lines and boxes are three of its drawing bytes in a row, but not leaders of dots`() {
-        val dos = charset("IBM437")
-
-        assertTrue(drawsBoxes("╔═══╗".toByteArray(dos)))
-        assertTrue(drawsBoxes("Items ────────".toByteArray(dos)))
-        assertTrue(drawsBoxes("░▒▓".toByteArray(dos)))
-        // Two in a row are accented capitals as often, as "ÉÈ" is.
-        assertFalse(drawsBoxes("╔╗ ╚╝".toByteArray(dos)))
-        assertFalse(drawsBoxes("Potion ········ 50".toByteArray(charset("windows-1252"))))
-        assertFalse(drawsBoxes("Copyright © 2004, £29.99".toByteArray(charset("windows-1252"))))
     }
 
     @Test
