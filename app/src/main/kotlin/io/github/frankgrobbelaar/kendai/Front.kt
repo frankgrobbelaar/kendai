@@ -7,7 +7,10 @@ import java.lang.ref.WeakReference
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Whether a kendai screen is in front, where a job's ending shows without a notification; and when
@@ -46,11 +49,20 @@ class Front(
     /** Each time kendai comes back into the front from the background, not as the phone turns. */
     val cameBack: Flow<Unit> = back.asSharedFlow()
 
+    private val showing = MutableStateFlow(false)
+
+    /**
+     * Whether kendai's in front, as that changes: from a screen starting till kendai goes into the
+     * background, so not for a moment as the phone turns.
+     */
+    val inFront: StateFlow<Boolean> = showing.asStateFlow()
+
     val shown: Boolean
         get() = started > 0
 
     override fun onStart(owner: LifecycleOwner) {
         started++
+        showing.value = true
         if (remaking || stopped.let { it != null && it.get() !== owner }) turns++
         remaking = false
         if (hidden) {
@@ -62,6 +74,11 @@ class Front(
     override fun onStop(owner: LifecycleOwner) {
         started--
         stopped = WeakReference(owner)
-        if (remade(owner)) remaking = true else hidden = started == 0
+        if (remade(owner)) {
+            remaking = true
+        } else {
+            hidden = started == 0
+            showing.value = !hidden
+        }
     }
 }

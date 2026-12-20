@@ -25,6 +25,7 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -116,6 +117,9 @@ internal class SyncDevice(
     /** The books open on this device, which its syncs take first. */
     var open = emptySet<String>()
 
+    /** Whether kendai's in front on this device, where a sync that stopped is tried again. */
+    val inFront = MutableStateFlow(true)
+
     /** What this device is called and what kind it is, as it says of itself. */
     var named = UserDevice("The $id", DeviceKind.Phone)
     private var ids = 0
@@ -143,6 +147,7 @@ internal class SyncDevice(
             io = StandardTestDispatcher(scope.testScheduler),
             clock = clock,
             openBooks = { open },
+            inFront = inFront,
         )
 
     suspend fun syncs() {

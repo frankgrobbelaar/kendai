@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** A sync that stops, tried again while kendai's open, as what stopped it allows. */
+/** A sync that stops, tried again while kendai's in front, as what stopped it allows. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SyncRetriesTest {
@@ -128,6 +128,44 @@ class SyncRetriesTest {
             assertEquals(5, phone.sync.started)
             assertEquals(1_000L + LAST, finished(phone).retryAt)
         }
+
+    @Test
+    fun `a try is made only while kendai's in front, and as it comes back if its time came`() =
+        runTest {
+            val phone = device("phone")
+            server.reachable = false
+            phone.syncs()
+
+            // Out of sight, as on a phone that doesn't freeze apps there, nothing's tried.
+            phone.inFront.value = false
+            phone.now += 2 * LAST
+            wait(2 * LAST)
+            assertEquals(1, phone.sync.started)
+
+            phone.inFront.value = true
+            runCurrent()
+
+            assertEquals(2, phone.sync.started)
+            assertEquals(phone.now + retryWait(2), finished(phone).retryAt)
+        }
+
+    @Test
+    fun `a try waits by the clock, which counts the time the phone slept`() = runTest {
+        val phone = device("phone")
+        server.reachable = false
+        phone.syncs()
+
+        // A minute asleep, out of sight, which waiting doesn't count.
+        phone.inFront.value = false
+        runCurrent()
+        phone.now += MINUTE
+        phone.inFront.value = true
+        wait(retryWait(1) - 2 * MINUTE)
+        assertEquals(1, phone.sync.started)
+        wait(MINUTE)
+
+        assertEquals(2, phone.sync.started)
+    }
 
     @Test
     fun `stopping syncing, or a sync that goes through meanwhile, tries nothing again`() = runTest {

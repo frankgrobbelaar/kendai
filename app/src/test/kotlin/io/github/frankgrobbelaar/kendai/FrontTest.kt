@@ -62,6 +62,21 @@ class FrontTest {
             assertTrue(front.shown)
         }
 
+    @Test
+    fun `kendai stays in front as the phone turns, till it goes into the background`() {
+        front.onStart(screen)
+        assertTrue(front.inFront.value)
+
+        turning = true
+        front.onStop(screen)
+        assertTrue(front.inFront.value)
+        front.onStart(screen)
+        turning = false
+        front.onStop(screen)
+
+        assertFalse(front.inFront.value)
+    }
+
     private fun screen() =
         object : LifecycleOwner {
             override val lifecycle = LifecycleRegistry.createUnsafe(this)

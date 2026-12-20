@@ -134,9 +134,9 @@ class AppContainer(
     val serverShares: ServerShares,
     /** Keeping this device in step with the user's others, through a folder on a server. */
     val sync: Sync,
+    /** Whether kendai's in front, as its screen starts and stops. */
+    val front: Front = Front(),
 ) {
-    val front = Front()
-
     /**
      * When kendai syncs of its own accord: as books open and close, as places settle, and as kendai
      * comes back with a book open.
@@ -171,8 +171,8 @@ class AppContainer(
 /** Jobs, asked for from outside it: on the job with [id], if there's one. */
 data class JobRequest(val id: Long?)
 
-/** Kendai's parts on a real device. */
-fun deviceContainer(application: Application): AppContainer {
+/** Kendai's parts on a real device, [front] saying whether kendai's in front. */
+fun deviceContainer(application: Application, front: Front = Front()): AppContainer {
     val files = DeviceFileSystem()
     val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library").build()
     val scope = reportingScope()
@@ -230,15 +230,17 @@ fun deviceContainer(application: Application): AppContainer {
         serverCheck = LiveServerCheck(::fileSystemFor),
         serverShares = LiveServerShares(::fileSystemFor),
         sync =
-            syncFor(application, store("sync"), database, locations, einkScreen, scope) {
+            syncFor(application, store("sync"), database, locations, einkScreen, scope, front) {
                 openBooks.open.value.keys
             },
+        front = front,
     )
 }
 
 /**
  * Sync, for this device, whose screen is e-ink if [einkScreen], keeping its settings in [store],
- * reaching the folder through [files] and syncing in [scope], the books [open] first.
+ * reaching the folder through [files] and syncing in [scope], the books [open] first, and trying a
+ * sync that stopped again while kendai's in [front].
  */
 private fun syncFor(
     application: Application,
@@ -247,6 +249,7 @@ private fun syncFor(
     files: FileSystem,
     einkScreen: Boolean,
     scope: CoroutineScope,
+    front: Front,
     open: () -> Set<String> = { emptySet() },
 ) =
     Sync(
@@ -256,6 +259,7 @@ private fun syncFor(
         thisDevice = { thisDevice(application, einkScreen) },
         scope = scope,
         openBooks = open,
+        inFront = front.inFront,
     )
 
 /**

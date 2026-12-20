@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,7 +38,7 @@ data class SyncState(
     val problem: SyncProblem? = null,
     /**
      * When the sync that stopped is tried again, in milliseconds since the epoch, by this device's
-     * clock, while one waits to be.
+     * clock, while one waits to be: then, or as kendai comes back into the front, if it isn't.
      */
     val retryAt: Long? = null,
     /** Whether a sync brought in changes dated more than a day ahead, not said yet. */
@@ -120,10 +121,12 @@ sealed interface SyncProblem {
  * Keeps this device in step with the user's others through the folder they picked on one of their
  * servers: places, bookmarks, highlights and notes, groups, statuses, favourites, hidden books and
  * edited details. It works quietly, in [scope], one sync at a time: one asked for while another
- * runs follows it. One that stops is tried again while kendai's open ([tryAgainAfter]): one its
+ * runs follows it. One that stops is tried again while kendai's in front ([tryAgainAfter]): one its
  * server didn't answer, a little later each time it stops in a row, till one goes through; one that
  * may need the user, as one that found its folder locked, hourly, a few times; and not one whose
- * folder has gone, or that its server didn't let in, which only the user can mend.
+ * folder has gone, or that its server didn't let in, which only the user can mend. Out of sight,
+ * where phones that don't freeze apps there keep kendai running, a try waits till kendai's back,
+ * and goes then if its time has come.
  *
  * Sync isn't a job. It's small, it's quick, and it's never asked for by name but on Sync now, so it
  * doesn't wait behind a long Clean up or show a notification for every pull of the library.
@@ -139,6 +142,8 @@ class Sync(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The books open now, by fingerprint, which a sync takes first. */
     private val openBooks: () -> Set<String> = { emptySet() },
+    /** Whether kendai's in front, where a sync that stopped is tried again. */
+    inFront: Flow<Boolean> = flowOf(true),
 ) {
     private val asked = Channel<Unit>(Channel.CONFLATED)
     private val waiting = mutableListOf<CompletableDeferred<Unit>>()
@@ -206,12 +211,16 @@ class Sync(
             }
         }
         scope.launch {
-            retry.collectLatest { next ->
-                if (next != null) {
-                    delay(next.wait)
-                    syncSoon()
+            combine(retry, inFront) { next, shown -> next.takeIf { shown } }
+                .collectLatest { next ->
+                    if (next != null) {
+                        // By the clock, as waiting doesn't count the time the phone slept, so one
+                        // whose time came out of sight goes at once; but no longer than it was to
+                        // wait, should the clock be put back.
+                        delay(minOf(next.at - clock(), next.wait))
+                        syncSoon()
+                    }
                 }
-            }
         }
     }
 
@@ -345,13 +354,13 @@ class Sync(
     }
 
     /**
-     * Has the sync that ended with [problem] tried again, if it stopped: one its server didn't
-     * answer, a little later each time it stops in a row ([retryWait]). One that found its folder
-     * locked, read-only or full, or went wrong in a way nobody foresaw, may need the user, so it's
-     * tried an hour later, [HOURLY_TRIES] times at most till kendai starts again or the user syncs
-     * ([syncNow]): kendai is kept running in the background on phones that don't freeze apps there.
-     * One whose folder has gone, or that its server didn't let in, isn't, as only the user can mend
-     * that, and trying a login again and again can lock an account out.
+     * Has the sync that ended with [problem] tried again, if it stopped, while kendai's in front:
+     * one its server didn't answer, a little later each time it stops in a row ([retryWait]). One
+     * that found its folder locked, read-only or full, or went wrong in a way nobody foresaw, may
+     * need the user, so it's tried an hour later, [HOURLY_TRIES] times at most till kendai starts
+     * again or the user syncs ([syncNow]). One whose folder has gone, or that its server didn't let
+     * in, isn't, as only the user can mend that, and trying a login again and again can lock an
+     * account out.
      */
     private fun tryAgainAfter(problem: SyncProblem?) {
         val stopped = problem as? SyncProblem.Stopped

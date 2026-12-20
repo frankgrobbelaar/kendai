@@ -2141,15 +2141,17 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   as they are. Choosing another folder forgets the places the other devices left, which that
   folder's sync brings back, so only its devices offer to go further. Whatever a sync trips over, its settings unreadable or memory run out too, ends that
   sync alone: the next one asked for still runs.
-- **Trying again:** a sync its server didn't answer is tried again while kendai's open, two
+- **Trying again:** a sync its server didn't answer is tried again while kendai's in front, two
   minutes later, then twice as long after each that stops in a row, up to an hour (`retryWait`),
   till one goes through; kendai syncs as it starts too, so a try that was waiting as it closed
-  comes then. A sync that found its folder locked, read-only or full, or went wrong in a way
-  nobody foresaw, may need the user, so it's tried an hour later, three times at most till kendai
-  starts again or the user taps Sync now (`HOURLY_TRIES`): Android 11 to 13 phones without the
-  cached-apps freezer keep kendai running in the background. Each try waits with one `delay`, which
-  doesn't count time the device slept: kendai syncs as a book opens or closes, and as it comes
-  back with one open, anyway. A sync whose folder has gone, or that its server didn't let in, isn't
+  comes then. Out of sight, where Android 11 to 13 phones without the cached-apps freezer keep
+  kendai running, a try waits till kendai's back in front (`Front.inFront`, which stays so as the
+  phone turns). It's timed by the clock, as a `delay` doesn't count time the device slept, so one
+  whose time came meanwhile goes as kendai comes back, but waits no longer than it was to, should
+  the clock be put back. A sync that found its folder locked, read-only or full, or went wrong in a
+  way nobody foresaw, may need the user, so it's tried an hour later, three times at most till
+  kendai starts again or the user taps Sync now (`HOURLY_TRIES`). A sync whose folder has gone, or
+  that its server didn't let in, isn't
   tried again by itself, as only the user can mend it, and trying a login again and again can lock
   an account out. Settings › Sync
   says when the next try is, by the time of day, as a time doesn't change each minute to be said
