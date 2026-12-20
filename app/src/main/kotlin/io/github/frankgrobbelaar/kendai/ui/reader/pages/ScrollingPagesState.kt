@@ -59,9 +59,10 @@ internal class ScrollingPagesState(
     private var pending: PagePlace? = start
 
     /**
-     * The page being read as the pages were laid out anew, while the row it's in is where the
-     * screen is: a page shown alone that came to be shown with the one beside it is still the
-     * reader's, though a row of two says it's at its first.
+     * The page being read as the pages were laid out anew, or the one a jump went to, while the row
+     * it's in is where the screen is: a page shown alone that came to be shown with the one beside
+     * it is still the reader's, as is the second of a row a jump went to, though a row of two says
+     * it's at its first.
      */
     private var reading: Int? = null
 
@@ -115,7 +116,9 @@ internal class ScrollingPagesState(
     }
 
     override fun goTo(place: PagePlace) {
-        column?.let { show(place, it) }
+        val column = column ?: return
+        reading = place.page
+        show(place, column)
     }
 
     /** Shows [place] in the pages as [column] lays them out. */
@@ -182,6 +185,7 @@ internal class ScrollingPagesState(
             pending = PagePlace(page)
             return
         }
+        reading = page
         val seen = column.scrollToSee(page, words, zoom, panX)
         panX = seen.panX
         list.requestScrollToItem(seen.scroll.row, seen.scroll.offset)

@@ -34,6 +34,18 @@ class TurningPagesStateTest {
     }
 
     @Test
+    fun `a jump to either page of the two shown is where the reader is`() {
+        state.layOut(Spreads(pages = 20, two = false))
+        state.layOut(Spreads(pages = 20, two = true))
+
+        // Page 10, the reader's, is shown with page 9.
+        state.goTo(9, null)
+
+        assertEquals(9, state.page())
+        assertEquals(PagePlace(page = 9), state.placeAmong(9..10))
+    }
+
+    @Test
     fun `zooming in the middle, as TalkBack asks, zooms in and a second time back out`() {
         state.eink = true
         state.box = IntSize(400, 800)

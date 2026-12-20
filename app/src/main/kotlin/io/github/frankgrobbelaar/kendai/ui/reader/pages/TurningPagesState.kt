@@ -69,14 +69,15 @@ internal class TurningPagesState(
     private var pending: Int? = start
 
     /**
-     * The page being read as the spreads were laid out anew, while the spread it's in is shown: a
-     * page shown alone that came to be shown with the one beside it is still the reader's.
+     * The page being read as the spreads were laid out anew, or the one a jump went to, while the
+     * spread it's in is shown: a page shown alone that came to be shown with the one beside it is
+     * still the reader's, as is the second of two a jump went to.
      */
     private var reading: Int? = null
 
     /**
      * The page being read, counting from 0: the first of the spread shown, or the other of its two,
-     * if that's the one the reader was on as the spreads were laid out anew.
+     * if that's the one the reader was on as the spreads were laid out anew, or a jump went to.
      */
     fun page(): Int? =
         pending
@@ -117,6 +118,7 @@ internal class TurningPagesState(
             pending = page
             return
         }
+        reading = page
         // The spread being read shows whole too, so words found on it are in view, as does the
         // half of a wide page they're on.
         resetZoom()

@@ -472,7 +472,9 @@ second `FetchedBooks`), until the user frees its room.
   Spreads laid out anew, as when two pages is turned on or off, leave a zoom as it is while the
   pages shown are the same, as a double page's alone are; when they change, though the first stays,
   as two pages become the first alone, the zoom starts afresh and the reader's told the pages shown,
-  which the bookmark button goes by (`FollowSpreads`). Where pages turn one by one, a wide page
+  which the bookmark button goes by (`FollowSpreads`). Of two pages shown together, the reader is
+  on the first, unless they were on the other as the pages were laid out anew, or a jump went to it
+  (`reading`). Where pages turn one by one, a wide page
   can show a half at a time, as the page bar's Split double pages has it for every comic and PDF
   (`ReadingDefaults.splitWide`, in DataStore, as no book keeps it): each half is a spread of its
   own, read first the left one, or the right in a book read right to left, its page drawn twice as

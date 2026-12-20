@@ -41,11 +41,30 @@ class ScrollingPagesStateTest {
     @Test
     fun `scrolled to another row of two, the reader is at its first page`() {
         state.layOut(column(two = false))
+        val two = column(two = true)
+        state.layOut(two)
+
+        scrollTo(two, page = 12)
+        assertEquals(11, state.place()?.page)
+        scrollTo(two, page = 10)
+        assertEquals(9, state.place()?.page)
+    }
+
+    @Test
+    fun `a jump to either page of the row shown is where the reader is`() {
+        state.layOut(column(two = false))
         state.layOut(column(two = true))
 
-        state.goTo(PagePlace(page = 12))
-        assertEquals(11, state.place()?.page)
-        state.goTo(PagePlace(page = 10))
+        // Page 10, the reader's, shares its row with page 9.
+        state.goTo(9, null)
         assertEquals(9, state.place()?.page)
+        state.goTo(PagePlace(page = 10))
+        assertEquals(10, state.place()?.page)
+    }
+
+    /** Scrolls the pages, as a finger does, so the top of [page] is at the top of the screen. */
+    private fun scrollTo(column: PageColumn, page: Int) {
+        val scroll = column.scrollTo(PagePlace(page = page), zoom = 1f)
+        state.list.requestScrollToItem(scroll.row, scroll.offset)
     }
 }

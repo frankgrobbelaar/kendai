@@ -26,7 +26,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - On a tablet, the contents or the search beside the page shrink toward their side as you swipe
   back, and close as you let go, or grow back if you don't.
 - A PDF scrolled two pages to a row stays on the page you were on as the panel beside it opens or
-  closes, rather than moving to the other page of its row.
+  closes, rather than moving to the other page of its row; and with two pages shown, the page a
+  link or a search goes to is where you are, rather than the one beside it.
 - A page turned in a fixed-layout book while it's laid out again, as the panel beside it opens or
   closes, turns once it's ready, rather than being lost.
 - Open with always lets you choose the app, in Android's chooser, even when one is set to open that
