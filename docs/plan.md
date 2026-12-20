@@ -311,42 +311,48 @@ Tablets and e-ink come in slices, each released on its own:
 
 ## Left for later
 
-- **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered for
-  good, on each device and in the sync files; tidying away the old once every device has it can come
-  if they grow. Edited details sync as one, the newest edit of a book winning whole rather than
-  field by field, and an edited cover stays on its device. The sync folder's chooser doesn't make
-  folders, as a kendai folder is made inside the one chosen.
-  Details edited on two devices before they first
-  synced, all stamped as never changed, sync as one edit, the device whose id comes later winning
-  whole; a field-by-field union could keep both. A device reinstalled syncs under a new id, the
-  places of its old one staying in the files for good; Settings › Sync can forget the old one, which
-  kendai doesn't tell from a new device by itself, as the owner decided on 2026-12-20. Files left alone,
-  unreadable or from a newer kendai, are read again at every sync, with the rest of their book's,
-  and one that isn't JSON kendai can read is read twice, the second time for its version; a note
-  kept of them could spare that. A book too big to sync, or dated past 2100, is noted with its file
-  there only while it has one, so one that went so with two there has both read again at every sync.
-  A book that went TooLate stays so once the clock is
-  put right, as every change made after one dated past 2100 is dated after it, Clear reading data
-  and taking a group away too; as no stamp past `LATEST_STAMP` ever leaves the device, dating those
-  now, once the clock is back before 2100, would be safe. A file dated just before 2100, which only
-  a clock set to the last moments of 2099 or a file made so makes, is taken, and a change made after
-  it is dated past 2100, so the book goes TooLate on each device that changes it. Taking only what's
-  dated a day before what's written wouldn't mend that: a change made after one taken from just
-  before that day would be written in a file no device reads, itself included, one more at every
-  sync, as files dated past 2100 were. Mending it would take a change after a stamp that late tying
-  with it, and then maybe losing to it.
-- **Syncing as you read, the small things**, from the review of Sync's second slice. Android 14
-  freezes an app soon after it goes into the background, which can cut short the sync that starts
-  then; kendai has no WorkManager, so that waits till something else needs one. A device
-  reinstalled syncs under a new id, so it's listed twice, by the same name, till the old one's
-  forgotten in Settings › Sync, or for 30 days; and a
-  foldable flips between phone and tablet, writing its entry in the devices' file again each time,
-  which wants a foldable to choose and try what it should say it is. A device with no place of its
-  own stamps its first opening after the newest place elsewhere, so opening a book there makes its
-  place the newest everywhere, on the same page as the others' or one before. A page turned within
-  three seconds of the book opening, or the phone turning, counts as where it's laid out, so if it's
-  the only one, it isn't kept, and an offer can still come after it; a layout slower than that, as a
-  long chapter's in e-ink, counts as reading on.
+- **Sync, left as it is,** as decided on 2026-12-20:
+  - What's been taken away, and when reading data was cleared, is remembered for good, on each
+    device and in the sync files. Tidying away the old once every device has it can come if they
+    grow.
+  - Files left alone, unreadable or from a newer kendai, are read again at every sync, with the rest
+    of their book's, and one that isn't JSON kendai can read is read twice, the second time for its
+    version. A book too big to sync, or dated past 2100, is noted with its file there only while it
+    has one, so one that went so with two there has both read again at every sync. A note kept of
+    them could spare those reads, which nobody has measured as slow.
+  - A book that went TooLate stays so once the clock is put right, as every change made after one
+    dated past 2100 is dated after it, Clear reading data and taking a group away too; as no stamp
+    past `LATEST_STAMP` ever leaves the device, dating those now, once the clock is back before
+    2100, would be safe. A file dated just before 2100, which only a clock set to the last moments
+    of 2099 or a file made so makes, is taken, and a change made after it is dated past 2100, so the
+    book goes TooLate on each device that changes it. Taking only what's dated a day before what's
+    written wouldn't mend that: a change made after one taken from just before that day would be
+    written in a file no device reads, itself included, one more at every sync, as files dated past
+    2100 were. Mending it would take a change after a stamp that late tying with it, and then maybe
+    losing to it. Either fix could lose changes, so neither is made.
+  - Edited details sync as one, the newest edit of a book winning whole rather than field by field,
+    and details edited on two devices before they first synced, all stamped as never changed, sync
+    as one edit, the device whose id comes later winning whole. An edited cover stays on its device.
+    They were wanted only if an older kendai reading the new files loses nothing, which can't be
+    had: one that writes a book's file again drops what it doesn't know, so a stamp for each field,
+    or a cover named in the file, is lost the first time it syncs; and a field's edit read without
+    its stamp either undoes a newer edit from elsewhere or leaves two devices differing.
+  - The sync folder's chooser doesn't make folders, as a kendai folder is made inside the one
+    chosen.
+  - A device reinstalled syncs under a new id, so it's listed twice, by the same name, till the old
+    one's forgotten in Settings › Sync, or for 30 days, and the old one's places stay in the files
+    for good. kendai doesn't tell it from a new device by itself.
+  - Android 14 freezes an app soon after it goes into the background, which can cut short the sync
+    that starts then. Syncing in the background would want WorkManager, which waits till something
+    else needs it.
+  - A foldable flips between phone and tablet, writing its entry in the devices' file again each
+    time, which wants a foldable to choose and try what it should say it is.
+  - The timing choices, which want e-ink to try: a device with no place of its own stamps its first
+    opening after the newest place elsewhere, so opening a book there makes its place the newest
+    everywhere, on the same page as the others' or one before. A page turned within three seconds
+    of the book opening, or the phone turning, counts as where it's laid out, so if it's the only
+    one, it isn't kept, and an offer can still come after it; a layout slower than that, as a long
+    chapter's in e-ink, counts as reading on.
 - **Banners in a guide, as decided:** the serifs some fonts draw over and under their letters, as
   Georgia11's `7MMF'` and `.JMML.`, are read aloud with a guide, as they look like codes, and a code
   lost is worse than a banner read aloud. Decided on 2026-12-20.
