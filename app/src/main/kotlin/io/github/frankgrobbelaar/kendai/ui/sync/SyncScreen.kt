@@ -1,6 +1,7 @@
 package io.github.frankgrobbelaar.kendai.ui.sync
 
 import android.icu.text.ListFormatter
+import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -66,6 +68,7 @@ import io.github.frankgrobbelaar.kendai.ui.kit.ruleUnder
 import io.github.frankgrobbelaar.kendai.ui.theme.Washi
 import io.github.frankgrobbelaar.kendai.ui.theme.WashiCorners
 import java.text.NumberFormat
+import java.util.Date
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
@@ -375,8 +378,8 @@ private fun FolderField(folder: SyncFolder, onClick: () -> Unit, modifier: Modif
 
 /**
  * How sync last went: syncing, when it last synced and through how many devices, which it names, or
- * not yet, and what went wrong if anything did, said as it changes; and that a sync brought in
- * changes dated far ahead, till it's been shown ([onAheadShow]).
+ * not yet, and what went wrong if anything did, and when it's tried again, said as it changes; and
+ * that a sync brought in changes dated far ahead, till it's been shown ([onAheadShow]).
  */
 @Composable
 private fun Status(
@@ -424,11 +427,8 @@ private fun Status(
                 )
             }
             if (problem != null) {
-                Text(
-                    text = problemText(problem, folder),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
+                // Not while the try is under way.
+                Problem(problem, folder, state.retryAt.takeUnless { state.syncing }, now)
             }
             if (state.ahead) {
                 val shows by rememberUpdatedState(onAheadShow)
@@ -439,6 +439,35 @@ private fun Status(
                     color = colors.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/**
+ * What went wrong syncing through [folder], and when the sync that stopped is tried again, if it is
+ * ([retryAt]), as it is [now].
+ */
+@Composable
+private fun Problem(
+    problem: SyncProblem,
+    folder: SyncFolder,
+    retryAt: Long?,
+    now: Long,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = problemText(problem, folder),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        if (retryAt != null) {
+            Text(
+                text = retryText(retryAt, now),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
     }
 }
@@ -534,6 +563,19 @@ private fun devicesText(devices: List<UserDevice>): String {
         }
     return ListFormatter.getInstance().format(listOf(named) + devices.drop(1).map { it.name })
 }
+
+/**
+ * "Trying again at 14:32", by the time of day as the device shows it, or "in a moment" once that's
+ * passed, as it is [now]. A time, not "in 4 minutes", so it isn't said again every minute.
+ */
+@Composable
+private fun retryText(at: Long, now: Long): String =
+    if (at <= now) {
+        stringResource(R.string.sync_retry_soon)
+    } else {
+        val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
+        stringResource(R.string.sync_retry, time)
+    }
 
 /** "2 minutes ago", "yesterday", or after a week, the date: "Dec 3". */
 private fun agoOf(millis: Long, now: Long): String {

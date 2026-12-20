@@ -793,6 +793,8 @@
     <string name="sync_ahead">A sync brought in changes dated more than a day ahead. Check the date and time on your devices.</string>
     <string name="sync_too_late">Some changes on this device are dated after 2100, so they stay here. Check its date and time.</string>
     <string name="sync_unexpected">Something went wrong while syncing.</string>
+    <string name="sync_retry">Trying again at %1$s.</string>
+    <string name="sync_retry_soon">Trying again in a moment.</string>
     <string name="sync_folder_title">Sync folder</string>
     <string name="sync_folder_what">Kendai will keep its notes in a kendai folder in %1$s.</string>
     <string name="sync_folder_used">Kendai syncs through %1$s already. This device will join in.</string>

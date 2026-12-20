@@ -1,16 +1,19 @@
 package io.github.frankgrobbelaar.kendai.ui.sync
 
+import android.text.format.DateFormat
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import io.github.frankgrobbelaar.kendai.sync.DeviceKind
 import io.github.frankgrobbelaar.kendai.sync.SyncProblem
 import io.github.frankgrobbelaar.kendai.sync.UserDevice
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
+import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -71,5 +74,25 @@ class SyncScreenTest {
 
         compose.onNodeWithText("Last synced just now · 2 devices").assertExists()
         compose.onNodeWithText("Galaxy S24 (this phone) and Galaxy Tab").assertExists()
+    }
+
+    @Test
+    fun `a sync that stopped says when it's tried again`() {
+        val at = System.currentTimeMillis() + 4 * 60_000L
+        val state =
+            SyncUiState(
+                servers = emptyList(),
+                folder = SyncFolder("server:nas/Books", "NAS", listOf("Books")),
+                problem = SyncProblem.NoAnswer,
+                retryAt = at,
+            )
+        compose.mainClock.autoAdvance = false
+        compose.setContent { KendaiTheme { SyncScreen(state, SyncActions()) } }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+
+        val time = DateFormat.getTimeFormat(RuntimeEnvironment.getApplication()).format(Date(at))
+        compose.onNodeWithText("NAS didn't answer.").assertExists()
+        compose.onNodeWithText("Trying again at $time.").assertExists()
     }
 }

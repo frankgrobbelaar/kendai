@@ -2051,6 +2051,15 @@ Settings › Sync (`sync/`, and `ui/sync/` for its screens).
   as they are. Choosing another folder forgets the places the other devices left, which that
   folder's sync brings back, so only its devices offer to go further. Whatever a sync trips over, its settings unreadable or memory run out too, ends that
   sync alone: the next one asked for still runs.
+- **Trying again:** a sync that stops is tried again while kendai's open, two minutes later, then
+  twice as long after each that stops in a row, up to an hour (`retryWait`), till one goes through;
+  kendai syncs as it starts too, so a try that was waiting as it closed comes then. The wait is
+  looked at each minute against the device's clock as well, as the wait doesn't count time the
+  device slept. A sync its server didn't let in isn't tried again, as only a change to the server's
+  settings mends it, and trying a login again and again can lock an account out. Settings › Sync
+  says when the next try is, by the time of day, as a time doesn't change each minute to be said
+  again. Stopping, choosing another folder, or a sync that goes through meanwhile tries nothing
+  again.
 - **Not a job:** a sync is small and quick, and never something to wait on, so it runs quietly in
   the app's scope rather than queueing behind a long Clean up, or showing a notification for every
   pull of the library. Settings › Sync says how the last one went: when it finished, and through how

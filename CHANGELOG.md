@@ -141,6 +141,10 @@ What changed in each version of kendai, newest first, in plain words. A release 
   same.
 - Moving a book to a folder on another of an SFTP server's disks works: kendai copies it there,
   then deletes the original, as it does on an SMB share over two disks.
+- A sync that stops, as when the server's out of reach, is tried again while kendai's open: two
+  minutes later, then a little later each time, up to an hour apart. Settings › Sync says when the
+  next try is. A server that turned kendai's login down isn't tried again by itself, as only its
+  details in Settings › Servers can mend that.
 - Sync: the same place bookmarked on two devices before they synced is one bookmark after it,
   keeping the name either was given, the newer if both were.
   Groups holding too many books to sync are said to, rather than counted as a book too big.

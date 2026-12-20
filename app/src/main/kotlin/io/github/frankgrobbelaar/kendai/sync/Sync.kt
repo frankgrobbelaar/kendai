@@ -14,9 +14,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -33,6 +35,11 @@ data class SyncState(
     val progress: SyncProgress? = null,
     /** What went wrong the last time sync ran, if anything did. */
     val problem: SyncProblem? = null,
+    /**
+     * When the sync that stopped is tried again, in milliseconds since the epoch, by this device's
+     * clock, while one waits to be.
+     */
+    val retryAt: Long? = null,
     /** Whether a sync brought in changes dated more than a day ahead, not said yet. */
     val ahead: Boolean = false,
     /**
@@ -111,7 +118,9 @@ sealed interface SyncProblem {
  * Keeps this device in step with the user's others through the folder they picked on one of their
  * servers: places, bookmarks, highlights and notes, groups, statuses, favourites, hidden books and
  * edited details. It works quietly, in [scope], one sync at a time: one asked for while another
- * runs follows it.
+ * runs follows it. One that stops is tried again while kendai's open, a little later each time it
+ * stops in a row ([retryWait]), till one goes through; but not one its server didn't let in, which
+ * only a change to the server's settings mends, and trying again could lock out.
  *
  * Sync isn't a job. It's small, it's quick, and it's never asked for by name but on Sync now, so it
  * doesn't wait behind a long Clean up or show a notification for every pull of the library.
@@ -133,6 +142,12 @@ class Sync(
     private val syncing = MutableStateFlow(false)
     private val problem = MutableStateFlow<SyncProblem?>(null)
     private val progress = MutableStateFlow<SyncProgress?>(null)
+
+    /** The next try at a sync that stopped, while one waits. */
+    private val retry = MutableStateFlow<Retry?>(null)
+
+    /** How many syncs in a row have stopped, for how long the next try waits ([retryWait]). */
+    @Volatile private var stoppedInARow = 0
 
     /** The sync running, to stop if sync is turned off or moves on. */
     @Volatile private var running: Job? = null
@@ -156,6 +171,7 @@ class Sync(
                 state.copy(devices = if (state.folder == null) emptyList() else devicesOf(others))
             }
             .combine(progress) { state, shown -> state.copy(progress = shown) }
+            .combine(retry) { state, next -> state.copy(retryAt = next?.at) }
 
     init {
         scope.launch {
@@ -170,6 +186,14 @@ class Sync(
                 started++
                 launch { syncNow() }.also { running = it }.join()
                 answered.forEach { it.complete(Unit) }
+            }
+        }
+        scope.launch {
+            retry.collectLatest { next ->
+                if (next != null) {
+                    waitFor(next)
+                    syncSoon()
+                }
             }
         }
     }
@@ -237,6 +261,9 @@ class Sync(
 
     /** Stops the sync running, and syncs through [folder] from now on, if any. */
     private suspend fun moveOn(folder: String?) {
+        // Nothing's tried again through the folder it leaves, even while the rest is done.
+        retry.value = null
+        stoppedInARow = 0
         // Not waited for, as a call to a server that's stopped answering can take a while to give
         // up. What it still writes in its records is safe: they name what's in a file exactly.
         running?.cancel()
@@ -250,12 +277,10 @@ class Sync(
     }
 
     private suspend fun syncNow() {
+        // Under way, it's the try that waited, if one did.
+        retry.value = null
         try {
-            val folder = settings.folder.first() ?: return
-            syncing.value = true
-            val report = runThrough(folder, settings.device()) ?: return
-            settings.synced(folder, clock())
-            problem.value = report.problem
+            syncThroughFolder()
         } catch (expected: CancellationException) {
             // Sync was stopped, or kendai is closing: let it. Otherwise something within cut it
             // short.
@@ -270,6 +295,42 @@ class Sync(
         } finally {
             syncing.value = false
             progress.value = null
+        }
+        tryAgainAfter(problem.value)
+    }
+
+    /** Syncs through the folder, if sync is on. */
+    private suspend fun syncThroughFolder() {
+        val folder = settings.folder.first() ?: return
+        syncing.value = true
+        val report = runThrough(folder, settings.device()) ?: return
+        settings.synced(folder, clock())
+        problem.value = report.problem
+    }
+
+    /**
+     * Has the sync that ended with [problem] tried again, if it stopped, waiting a little longer
+     * than last time if the one before stopped too. One that went through, or that its server
+     * didn't let in, isn't.
+     */
+    private fun tryAgainAfter(problem: SyncProblem?) {
+        val stopped = problem is SyncProblem.Stopped && problem != SyncProblem.SetUp
+        stoppedInARow = if (stopped) stoppedInARow + 1 else 0
+        val wait = retryWait(stoppedInARow)
+        retry.value = if (stopped) Retry(clock() + wait, wait) else null
+    }
+
+    /**
+     * Waits till [next] is due: as long as it waits, or less if this device's clock says it's due
+     * sooner, as it does once the device has slept, which the wait doesn't count. The clock's
+     * looked at each minute.
+     */
+    private suspend fun waitFor(next: Retry) {
+        var left = next.wait
+        while (left > 0 && clock() < next.at) {
+            val step = minOf(left, MINUTE)
+            delay(step)
+            left -= step
         }
     }
 
@@ -304,13 +365,30 @@ class Sync(
             null
         }
 
+    /** A try at a sync due [at] then, [wait] after the last. */
+    private data class Retry(val at: Long, val wait: Long)
+
     private companion object {
         const val TAG = "Sync"
+        const val MINUTE = 60_000L
 
         /** How recently another device has to have synced to be listed, in ms: 30 days. */
         const val SEEN_WITHIN = 30L * 24 * 60 * 60 * 1000
     }
 }
+
+/**
+ * How long to wait before trying a sync again after [stopped] in a row stopped, in ms: two minutes
+ * after the first, twice as long after each since, up to an hour.
+ */
+internal fun retryWait(stopped: Int): Long =
+    minOf(FIRST_RETRY shl (stopped - 1).coerceIn(0, MOST_DOUBLINGS), LAST_RETRY)
+
+private const val FIRST_RETRY = 2 * 60_000L
+private const val LAST_RETRY = 60 * 60_000L
+
+/** How many times the wait can double, past which it's longer than [LAST_RETRY] anyway. */
+private const val MOST_DOUBLINGS = 10
 
 /** What a sync that found [SyncReport] says went wrong, if anything did. */
 private val SyncReport.problem: SyncProblem.Found?

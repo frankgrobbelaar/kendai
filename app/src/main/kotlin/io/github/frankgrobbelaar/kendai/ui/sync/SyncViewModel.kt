@@ -67,6 +67,8 @@ data class SyncUiState(
     val progress: SyncProgress? = null,
     /** What went wrong the last time sync ran, if anything did. */
     val problem: SyncProblem? = null,
+    /** When the sync that stopped is tried again, in milliseconds since the epoch, if it is. */
+    val retryAt: Long? = null,
     /** Whether to say a sync brought in changes dated more than a day ahead. */
     val ahead: Boolean = false,
     /**
@@ -90,6 +92,7 @@ class SyncViewModel(private val sync: Sync, servers: Flow<List<Server>>) : ViewM
                     syncing = sync.syncing,
                     progress = sync.progress,
                     problem = sync.problem,
+                    retryAt = sync.retryAt,
                     ahead = sync.ahead || said,
                     devices = sync.devices,
                 )

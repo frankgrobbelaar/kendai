@@ -314,9 +314,8 @@ Tablets and e-ink come in slices, each released on its own:
 - **Sync's leftovers:** what's been taken away, and when reading data was cleared, is remembered for
   good, on each device and in the sync files; tidying away the old once every device has it can come
   if they grow. Edited details sync as one, the newest edit of a book winning whole rather than
-  field by field, and an edited cover stays on its device. A sync that fails waits for the next one
-  to be asked for, as kendai starts, on a pull or Sync now, rather than trying again by itself. The
-  sync folder's chooser doesn't make folders, as a kendai folder is made inside the one chosen.
+  field by field, and an edited cover stays on its device. The sync folder's chooser doesn't make
+  folders, as a kendai folder is made inside the one chosen.
   Details edited on two devices before they first
   synced, all stamped as never changed, sync as one edit, the device whose id comes later winning
   whole; a field-by-field union could keep both. A device reinstalled syncs under a new id, the
