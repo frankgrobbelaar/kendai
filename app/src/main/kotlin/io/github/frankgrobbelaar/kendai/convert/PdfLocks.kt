@@ -37,13 +37,25 @@ object PdfiumLocks : PdfLocks {
         }
 
     /** [file] opened with [password]: the document closes its descriptor once it's open. */
-    private fun open(file: File, password: String?): PdfDocument {
-        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        try {
-            return PdfiumCore().newDocument(descriptor, password)
-        } catch (e: IOException) {
-            descriptor.close()
-            throw e
+    private fun open(file: File, password: String?): PdfDocument =
+        openedFrom(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) {
+            PdfiumCore().newDocument(it, password)
         }
+}
+
+/**
+ * What [open] makes of [descriptor], which keeps it, as a PDF's document does; if [open] fails, in
+ * whatever way, the descriptor is closed, so a PDF that can't be opened doesn't keep its file open
+ * until it's collected, each time it's tried.
+ */
+internal inline fun <T> openedFrom(
+    descriptor: ParcelFileDescriptor,
+    open: (ParcelFileDescriptor) -> T,
+): T {
+    var opened = false
+    try {
+        return open(descriptor).also { opened = true }
+    } finally {
+        if (!opened) descriptor.close()
     }
 }
