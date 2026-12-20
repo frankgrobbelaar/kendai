@@ -686,36 +686,39 @@ second `FetchedBooks`), until the user frees its room.
   text. A guide in UTF-16 or Shift-JIS is read from a copy in UTF-8 instead (`copiedFrom`), so the
   scanner, the reader, search and sections only ever read encodings that keep ASCII's bytes as
   they are: UTF-16 as its byte-order mark says, or else, if it has zero bytes, in the byte order
-  that reads its first 8 KB as lines of text, with a line break and no other control character
-  (`utf16Of`); Shift-JIS where it reads best of the encodings Convert to UTF-8 ranks
-  (`rankedEncodings`, see Clean up), which takes a letter Shift-JIS writes in two bytes, as
-  Japanese has, not only its half-width kana, a byte each, which Windows-1252's leaders of middle
-  dots and arrows of » and « read as in it. Convert to UTF-8's `TextRecoder` writes the copy into
-  `cache/guides` when the guide is first opened, in the first half of the time it's read through
-  for, and written to the disk before it's renamed, so a phone reset then can't leave part of one;
-  the copy says it was last changed when the guide was before it was copied, so it's used while
-  that's still so, but not if the guide's size or date changed as it was copied, as a download still
-  under way changes them, so it's copied again the next time; it's deleted with its index, or,
-  without one, as when its guide was left as it was read through, as the next guide's index is kept.
-  The guide itself is never changed, and one there's no room to copy says so. Tabs become spaces to
-  the next of every eighth column, and control characters go. The index (`GuideIndex`) also holds
-  the guide's working width, the width its widest lines reach but for a stray few (the third widest
-  line's, or in a long guide the width one line in five hundred reaches), counted in columns as its
-  encoding reads its letters, a wide letter, as Chinese, Japanese and Korean are written, taking
-  two, as Unicode's East Asian Width table says (Wide and Fullwidth, `isWide`), and a mark that
-  combines with the letter before it, or a format character, as a joiner is, none, as wcwidth counts
-  them (`columnsOf`), tabs counted so too, between 20 and 100 columns; and its sections and
-  headings. It's kept in `cache/guides`, by fingerprint, for the twenty guides read last, and used
-  while the file's size and modified time are the same, which are read first; one that's damaged,
-  doesn't fit the file, or was made by a kendai that read guides otherwise, as before long lines
-  were split between words, or before wide letters took two columns and encodings were told as they
-  are now, is deleted and made again, and no count in it is believed past the bytes left to hold
-  what it counts, nor a line in it longer than lines are split at, so a forged one can't make a
-  guide one line that takes all the memory. An index that can't be kept, as when there's no room
-  left, doesn't stop the guide opening; it's read through again the next time, and only the kind of
-  failure is logged, not the guide's name. A known limit: a guide changed without changing its size
-  or modified time, as by a tool that puts the time back, keeps its old index, so its lines start in
-  the wrong places until it's changed again or the index is let go.
+  that reads its first 8 KB without a mistake or a nul, as a file that isn't text has: the one that
+  reads a line break, which the other reads as a letter no guide has, or else, as when its first
+  line is longer, the one in which its zero bytes are its letters' high bytes, as ASCII's letters
+  have, if three in four of them at least are on that side and a quarter of its letters have one;
+  control characters, as ANSI art's escapes, are let be (`utf16Of`); Shift-JIS where it reads best
+  of the encodings Convert to UTF-8 ranks (`rankedEncodings`, see Clean up), which takes a letter
+  Shift-JIS writes in two bytes, as Japanese has, not only its half-width kana, a byte each, which
+  Windows-1252's leaders of middle dots and arrows of » and « read as in it. Convert to UTF-8's
+  `TextRecoder` writes the copy into `cache/guides` when the guide is first opened, in the first
+  half of the time it's read through for, and written to the disk before it's renamed, so a phone
+  reset then can't leave part of one; the copy says it was last changed when the guide was before it
+  was copied, so it's used while that's still so, but not if the guide's size or date changed as it
+  was copied, as a download still under way changes them, so it's copied again the next time; it's
+  deleted with its index, or, without one, as when its guide was left as it was read through, as the
+  next guide's index is kept. The guide itself is never changed, and one there's no room to copy
+  says so. Tabs become spaces to the next of every eighth column, and control characters go. The
+  index (`GuideIndex`) also holds the guide's working width, the width its widest lines reach but
+  for a stray few (the third widest line's, or in a long guide the width one line in five hundred
+  reaches), counted in columns as its encoding reads its letters, a wide letter, as Chinese,
+  Japanese and Korean are written, taking two, as Unicode's East Asian Width table says (Wide and
+  Fullwidth, `isWide`), and a mark that combines with the letter before it, or a format character,
+  as a joiner is, none, as wcwidth counts them (`columnsOf`), tabs counted so too, between 20 and
+  100 columns; and its sections and headings. It's kept in `cache/guides`, by fingerprint, for the
+  twenty guides read last, and used while the file's size and modified time are the same, which are
+  read first; one that's damaged, doesn't fit the file, or was made by a kendai that read guides
+  otherwise, as before long lines were split between words, or before wide letters took two columns
+  and encodings were told as they are now, is deleted and made again, and no count in it is believed
+  past the bytes left to hold what it counts, nor a line in it longer than lines are split at, so a
+  forged one can't make a guide one line that takes all the memory. An index that can't be kept, as
+  when there's no room left, doesn't stop the guide opening; it's read through again the next time,
+  and only the kind of failure is logged, not the guide's name. A known limit: a guide changed
+  without changing its size or modified time, as by a tool that puts the time back, keeps its old
+  index, so its lines start in the wrong places until it's changed again or the index is let go.
 - **Reading a guide through** happens the first time it's opened, and takes a moment if it's long:
   the reader shows the guide's title and the way back, after a moment says it's opening, and once
   the reading through says how far it's got, says that, and that it's only this once, if its index

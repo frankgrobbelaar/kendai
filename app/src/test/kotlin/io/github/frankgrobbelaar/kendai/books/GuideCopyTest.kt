@@ -12,6 +12,9 @@ import org.junit.rules.TemporaryFolder
 class GuideCopyTest {
     @get:Rule val folder = TemporaryFolder()
 
+    private fun file(name: String, text: String, charset: String) =
+        File(folder.root, name).apply { writeBytes(text.toByteArray(charset(charset))) }
+
     @Test
     fun `UTF-16 is known by its byte-order mark, or by the byte order that reads it as lines`() {
         val le = TEXT.toByteArray(Charsets.UTF_16LE)
@@ -30,22 +33,32 @@ class GuideCopyTest {
     }
 
     @Test
-    fun `a file without zero bytes isn't UTF-16, nor is one that doesn't read as lines either way`() {
+    fun `UTF-16 without a line break so early is known by where its zero bytes are, escapes and all`() {
+        // A first line longer than the first 8 KB, as a rule drawn across is.
+        val long = "=".repeat(5_000) + "\nGo north.\n"
+        // ANSI art, coloured with escapes.
+        val ansi = "\u001B[1;33mWALKTHROUGH\u001B[0m\r\nGo north.\r\n"
+
+        assertEquals(TextEncoding.Utf16Le, copiedFrom(file("Long.txt", long, "UTF-16LE")))
+        assertEquals(TextEncoding.Utf16Be, copiedFrom(file("Long.txt", long, "UTF-16BE")))
+        assertEquals(TextEncoding.Utf16Le, utf16Of("Guide".toByteArray(Charsets.UTF_16LE)))
+        assertEquals(TextEncoding.Utf16Le, utf16Of(ansi.toByteArray(Charsets.UTF_16LE)))
+        assertEquals(TextEncoding.Utf16Be, utf16Of(ansi.toByteArray(Charsets.UTF_16BE)))
+    }
+
+    @Test
+    fun `a file with few zero bytes or none isn't UTF-16, nor is one with a nul either way`() {
         assertNull(utf16Of(TEXT.toByteArray()))
         assertNull(utf16Of(ByteArray(0)))
-        // A ZIP's start, and a nul between letters, which read as control characters, or without
-        // a line break, in both byte orders.
+        // A ZIP's start, and two zero bytes after letters, which read as a nul in both byte orders.
         assertNull(utf16Of(byteArrayOf(0x50, 0x4B, 3, 4, 0x14, 0, 0, 0)))
-        assertNull(utf16Of(byteArrayOf(0x50, 0x4B, 0, 3)))
-        // Nor is UTF-16 without a mark or a line break, which the scanner says isn't text.
-        assertNull(utf16Of("Guide".toByteArray(Charsets.UTF_16LE)))
+        assertNull(utf16Of(byteArrayOf(0x50, 0x4B, 0, 0)))
+        // Nor is text with a stray zero byte, which isn't text either.
+        assertNull(utf16Of("Walkthrough\r\nGo north.\u0000 Then east.\r\n".toByteArray()))
     }
 
     @Test
     fun `Shift-JIS is known by reading best in it, and a guide in another encoding reads as it is`() {
-        fun file(name: String, text: String, charset: String) =
-            File(folder.root, name).apply { writeBytes(text.toByteArray(charset(charset))) }
-
         assertEquals(
             TextEncoding.ShiftJis,
             copiedFrom(file("Japanese.txt", JAPANESE, "windows-31j")),
@@ -54,8 +67,8 @@ class GuideCopyTest {
         assertNull(copiedFrom(file("Unicode.txt", JAPANESE, "UTF-8")))
         assertNull(copiedFrom(file("Western.txt", "Café, © 2004\n", "windows-1252")))
         // DOS's box drawing is Shift-JIS's half-width kana, as Windows-1252's leaders of middle
-        // dots
-        // and arrows of » and « are, "ｷｷｷ": a letter it writes in two bytes says it's Shift-JIS.
+        // dots and arrows of » and « are, "ｷｷｷ": a letter it writes in two bytes says it's
+        // Shift-JIS.
         assertNull(copiedFrom(file("Dos.txt", DOS, "IBM437")))
         assertNull(
             copiedFrom(file("Leaders.txt", "Potion ··· 50\nEther ··· 150\n", "windows-1252"))
