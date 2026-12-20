@@ -459,12 +459,7 @@ Tablets and e-ink come in slices, each released on its own:
   to keep; and a page a book marks as reflowed among fixed ones, or fixed among reflowed ones, is
   shown as the rest of the book is, as Readium's navigators show a book either reflowed or fixed,
   never both. Decided on 2026-12-20.
-- **EPUB to MOBI and AZW3, the rest:** a try on a real Kindle, which has never been done. WOFF 2
-  fonts, compressed with Brotli, are left out of an AZW3, as Android can't undo Brotli: Google's
-  decoder (`org.brotli:dec`, MIT) is 98 KB, but was last released in 2017, and a WOFF 2 font's
-  `glyf` and `loca` tables come transformed, so rebuilding them as the W3C's WOFF 2.0 says would be
-  a few hundred lines more, for fonts EPUBs seldom have; the book keeps its look but for that font.
-  When a real book needs it.
+- **EPUB to MOBI and AZW3, the rest:** a try on a real Kindle, which has never been done.
 - **Converting PDFs, the hard parts:** a table whose cells run over two lines, or with fewer than
   two rows full, comes out as pieces of text. Polish, if real books need it.
 - **Conversions, as decided:** each leaves out what its format can't hold, or what the format's
@@ -481,6 +476,11 @@ Tablets and e-ink come in slices, each released on its own:
     only an equation set on its own is a picture of it; and a drop cap drawn as a picture, which
     is a picture of its own before its paragraph, without the letter, as only text says what a
     letter is, and reading it would take OCR.
+  - In an AZW3, a WOFF 2 font, compressed with Brotli, which Android can't undo: unpacking one
+    would take a Brotli decoder last released in 2017 (`org.brotli:dec`, MIT) and a few hundred
+    lines rebuilding the `glyf` and `loca` tables the W3C's WOFF 2.0 transforms; no WOFF 2 font
+    to test with can be made here without installing tools; EPUBs seldom carry one; and a font
+    left out only falls back to the reader's own face.
 - **Decided on 2026-12-20, each with what it shows for the owner to check:**
   - Open with always offers a choice, in Android's chooser, titled "Open with", even with an app
     set to open the book's kind of file; a comic's offers the apps that know it only by its older
