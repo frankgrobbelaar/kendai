@@ -3,7 +3,6 @@ package io.github.frankgrobbelaar.kendai.ui.reader
 import android.animation.ValueAnimator
 import android.graphics.Rect
 import android.view.View
-import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Rect as ScreenRect
@@ -11,8 +10,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.core.animation.doOnEnd
-import androidx.core.net.toUri
-import androidx.core.view.children
 import androidx.core.view.drawToBitmap
 import io.github.frankgrobbelaar.kendai.speech.CSS_SELECTOR
 import kotlin.coroutines.resume
@@ -284,33 +281,6 @@ internal fun View.pictureOfPage(): PagePicture? {
 internal suspend fun View.pageDrawn() {
     pageOnScreen()?.drawn()
 }
-
-/** The web view among this view's that's on the screen, showing the page. */
-private fun View.pageOnScreen(): WebView? = pagesOnScreen().firstOrNull()
-
-/**
- * The web views among this view's that are on the screen: one, or two as a page turns from one
- * chapter to the next.
- */
-private fun View.pagesOnScreen(): Sequence<WebView> =
-    webViews().filter { it.isShown && it.getLocalVisibleRect(Rect()) }
-
-/**
- * The web view among this view's that shows the chapter at [href]. Readium keeps the chapters
- * either side of the one on the screen ready, off it.
- */
-private fun View.webViewShowing(href: Url): WebView? =
-    webViews().firstOrNull {
-        it.isShown && it.url.orEmpty().toUri().path?.endsWith("/${href.path}") == true
-    }
-
-/** The web views among this view's: Readium's reader shows each chapter in one. */
-private fun View.webViews(): Sequence<WebView> =
-    when (this) {
-        is WebView -> sequenceOf(this)
-        is ViewGroup -> children.flatMap { it.webViews() }
-        else -> emptySequence()
-    }
 
 /**
  * The part of the page on the screen, from its top edge to its bottom one, in pixels down the web

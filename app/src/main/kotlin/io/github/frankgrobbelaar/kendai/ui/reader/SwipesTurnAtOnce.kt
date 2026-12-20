@@ -1,0 +1,65 @@
+package io.github.frankgrobbelaar.kendai.ui.reader
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import io.github.frankgrobbelaar.kendai.ui.reader.pages.awaitOnlyFinger
+import kotlin.math.abs
+
+/**
+ * A swipe across a book's pages turns them at once, as a comic's do in e-ink, where pages don't
+ * slide, rather than Readium's pager dragging them across: once a finger alone has gone further
+ * across than the touch slop, the touch is kendai's, so what's under it lets go, and as the finger
+ * lifts the page turns the way it went ([onSwipe]); swiping left brings the page on the right, as a
+ * tap there does. A page zoomed in that can still pan the way the finger heads ([canPan], told
+ * whether that's to its right) pans as before, and a finger held still first is choosing words, so
+ * its touch is the page's. A new [key] starts afresh, as [canPan] and [onSwipe] go with it.
+ */
+internal fun Modifier.swipesTurnAtOnce(
+    key: Any?,
+    canPan: (toRight: Boolean) -> Boolean,
+    onSwipe: (PageTurn) -> Unit,
+): Modifier =
+    pointerInput(key) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var across = 0f
+            var change = awaitOnlyFinger(down.id)
+            while (change != null) {
+                across += change.positionChange().x
+                if (abs(across) > viewConfiguration.touchSlop) {
+                    val held =
+                        change.uptimeMillis - down.uptimeMillis >=
+                            viewConfiguration.longPressTimeoutMillis
+                    // A finger moving left pans the page to its right.
+                    if (held || canPan(across < 0)) return@awaitEachGesture
+                    change.consume()
+                    across += swipeOf(down.id)
+                    onSwipe(if (across < 0) PageTurn.Right else PageTurn.Left)
+                    return@awaitEachGesture
+                }
+                change = awaitOnlyFinger(down.id)
+            }
+        }
+    }
+
+/**
+ * Takes every touch until the last finger lifts, as a swipe's, so nothing under it moves: how much
+ * further across the finger [id] went.
+ */
+private suspend fun AwaitPointerEventScope.swipeOf(id: PointerId): Float {
+    var across = 0f
+    do {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        for (change in event.changes) {
+            if (change.id == id) across += change.positionChange().x
+            change.consume()
+        }
+    } while (event.changes.any { it.pressed })
+    return across
+}

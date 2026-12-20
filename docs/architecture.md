@@ -510,7 +510,7 @@ second `FetchedBooks`), until the user frees its room.
   The place is the page shown, the first of two; the footer counts it as read, and the last page
   as the whole book, which Readium's progression never reaches. The slider's knob sits in the
   middle of the page, as a comic's does, so letting it go where it is stays on that page. Readium
-  is worked around five times:
+  is worked around six times:
   - It centres the pages in all the room it has, whatever room it's asked to keep clear, so the
     room for the footer, the read-aloud bar and the camera is left out of its view instead.
   - Its page for two pages side by side (`fixed-double-index.html`) sets the box around each page
@@ -531,6 +531,11 @@ second `FetchedBooks`), until the user frees its room.
     in the middle, as a comic's page alone is. The pairs stay as they were, as a page alone ends the
     pair before it either way; a book turned the other way while it's open keeps those pages in the
     centre until it opens again.
+  - Its pager follows a finger across, which an e-ink screen can't show smoothly, so in e-ink a
+    swipe turns the page at once, as a comic's does: once a finger alone has gone further across
+    than the touch slop, its touch is kendai's, so the page under it lets go, and the page turns as
+    the finger lifts (`swipesTurnAtOnce`). A page zoomed in pans as before while it can go the way
+    the finger heads, as its web view says (`pagePans`), and a finger held first is choosing words.
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a
   ZIP. A ZIP's pictures are read in any order. A ZIP Java can't read goes through libarchive too:
   names that aren't UTF-8 or that Android refuses, and pictures packed in ways Java can't unpack,
@@ -3215,8 +3220,8 @@ UTF-8.
   model, and `TapZonesViewModel`, which says only whether the zones show. E-ink mode is switched on
   for known e-ink makers (Onyx, Bigme, Meebook and others), with a setting to override. Page-turn
   buttons arrive as page and volume key events. The library's lists still scroll, there's no full
-  refresh yet, and a swipe still slides a book's page across, as Readium's pager follows the finger;
-  see the plan's Left for later.
+  refresh yet, and a swipe still slides a reflowed book's page across, as Readium's pager follows
+  the finger, though a fixed-layout book's turns at once; see the plan's Left for later.
 
 ## Accessibility
 

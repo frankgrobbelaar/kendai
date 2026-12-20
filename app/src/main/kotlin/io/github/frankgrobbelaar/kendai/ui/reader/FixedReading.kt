@@ -2,6 +2,7 @@
 
 package io.github.frankgrobbelaar.kendai.ui.reader
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.ReadingTheme
@@ -393,42 +396,11 @@ private fun BoxWithConstraintsScope.FixedPage(
     onVoices: () -> Unit,
 ) {
     var barHeight by remember { mutableStateOf(0.dp) }
-    val scope = rememberCoroutineScope()
     val controller = rendition.state.controller
     val highlighter = rememberHighlighter(controller, taps, jumps.links, state.tapSides)
     val kept = keptBars()
     val foot = pagesFootRoom(readAloud = speech != null, barHeight, kept)
-    // Laid out again, Readium leaves the pages it has shown where they were, so after one page or
-    // two side by side, or a new direction, those pages would show at the places of others: the
-    // pages are shown afresh as Readium lays them out. Until it has the book on the page, it lays
-    // them out as asked.
-    val laidOut = controller?.settings
-    key(
-        laidOut?.readingProgression?.let { it == ReadingProgression.RTL } ?: rendition.rightToLeft,
-        laidOut?.spreads ?: twoPages,
-    ) {
-        FixedWebRendition(
-            state = rendition.state,
-            // Readium centres the pages in all the room it has, whatever it's asked to keep clear,
-            // so the room kept for the camera at the side, as for a comic, for the bars Android
-            // keeps and for the foot is left out of it.
-            modifier =
-                Modifier.windowInsetsPadding(
-                        WindowInsets.displayCutout
-                            .only(WindowInsetsSides.Horizontal)
-                            .union(kept.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    )
-                    .padding(bottom = foot)
-                    .pageActions(pageActionLabels(), { controller?.turnIn(scope, it) }, taps.toggle)
-                    .then(highlighter.taps.placing),
-            backgroundColor = state.desk,
-            windowInsets = WindowInsets(),
-            inputListener = highlighter.taps,
-            hyperlinkListener = highlighter.taps,
-            decorationListener = highlighter.taps,
-            textSelectionActionModeCallback = highlighter.selection,
-        )
-    }
+    FixedPages(state, rendition, twoPages, kept, foot, highlighter, taps)
     if (footShown) {
         PageFoot(
             state = state,
@@ -457,6 +429,59 @@ private fun BoxWithConstraintsScope.FixedPage(
         lookAt = { controller?.selectionLook(pageTaps::onScreen) },
         find = { it.selected(pageTaps, actions.highlights.lettersOf) },
     )
+}
+
+/**
+ * The [rendition]'s pages as Readium shows them, [twoPages] side by side or not, clear of the bars
+ * Android [kept] and of the [foot]: a tap at a side, or TalkBack's actions, turns them, and in
+ * e-ink a swipe does at once; a tap that isn't a page turn, a link or on a highlight goes to
+ * [taps], and the [highlighter] takes the rest.
+ */
+@Composable
+private fun FixedPages(
+    state: ReaderUiState.Reading,
+    rendition: Rendition.Fixed,
+    twoPages: Boolean,
+    kept: WindowInsets,
+    foot: Dp,
+    highlighter: Highlighter,
+    taps: BarsToggle,
+) {
+    val scope = rememberCoroutineScope()
+    val screen = LocalView.current
+    val controller = rendition.state.controller
+    // Laid out again, Readium leaves the pages it has shown where they were, so after one page or
+    // two side by side, or a new direction, those pages would show at the places of others: the
+    // pages are shown afresh as Readium lays them out. Until it has the book on the page, it lays
+    // them out as asked.
+    val laidOut = controller?.settings
+    key(
+        laidOut?.readingProgression?.let { it == ReadingProgression.RTL } ?: rendition.rightToLeft,
+        laidOut?.spreads ?: twoPages,
+    ) {
+        FixedWebRendition(
+            state = rendition.state,
+            // Readium centres the pages in all the room it has, whatever it's asked to keep clear,
+            // so the room kept for the camera at the side, as for a comic, for the bars Android
+            // keeps and for the foot is left out of it.
+            modifier =
+                Modifier.windowInsetsPadding(
+                        WindowInsets.displayCutout
+                            .only(WindowInsetsSides.Horizontal)
+                            .union(kept.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    )
+                    .padding(bottom = foot)
+                    .einkSwipes(state.eink, screen, controller, scope)
+                    .pageActions(pageActionLabels(), { controller?.turnIn(scope, it) }, taps.toggle)
+                    .then(highlighter.taps.placing),
+            backgroundColor = state.desk,
+            windowInsets = WindowInsets(),
+            inputListener = highlighter.taps,
+            hyperlinkListener = highlighter.taps,
+            decorationListener = highlighter.taps,
+            textSelectionActionModeCallback = highlighter.selection,
+        )
+    }
 }
 
 /**
@@ -653,6 +678,19 @@ private const val PAGE_SIDE = "page"
 /** Where Readium serves the book's own files to its pages. */
 private const val BOOK_HOST = "readium_package"
 private val BOOK_ROOT = checkNotNull(AbsoluteUrl("https://$BOOK_HOST/"))
+
+/**
+ * In [eink], where pages don't slide, a swipe turns [pages] at once, in [scope], rather than
+ * Readium's pager dragging them across, unless the page on the [screen] is zoomed in and can pan
+ * the way the finger heads.
+ */
+private fun Modifier.einkSwipes(
+    eink: Boolean,
+    screen: View,
+    pages: OverflowController?,
+    scope: CoroutineScope,
+): Modifier =
+    if (eink) swipesTurnAtOnce(pages, screen::pagePans) { pages?.turnIn(scope, it) } else this
 
 /** Turns the pages as TalkBack asks, which has no coroutine of its own to turn them in. */
 private fun OverflowController.turnIn(scope: CoroutineScope, move: PageTurn) {

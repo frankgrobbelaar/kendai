@@ -193,7 +193,7 @@ internal fun Modifier.dragToPan(
  * The next move of the finger [id], while it's the only one down; null once it's lifted, or a
  * second finger makes it a pinch, which is the pinch's.
  */
-private suspend fun AwaitPointerEventScope.awaitOnlyFinger(id: PointerId): PointerInputChange? {
+internal suspend fun AwaitPointerEventScope.awaitOnlyFinger(id: PointerId): PointerInputChange? {
     val event = awaitPointerEvent(PointerEventPass.Initial)
     val change = event.changes.firstOrNull { it.id == id }
     return change?.takeIf { it.pressed && event.changes.count { other -> other.pressed } == 1 }

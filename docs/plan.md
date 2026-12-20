@@ -468,15 +468,16 @@ Tablets and e-ink come in slices, each released on its own:
     Large.
   - There's no full refresh: the E-ink reader board's "full refresh every 6 pages" needs a setting,
     whose place and choices aren't on the boards. A design.
-  - A swipe slides a reflowed book's page across, as it does a fixed-layout book's (below), as
-    Readium 3.4.0's pager follows the finger, though taps and the keys turn at once.
+  - A swipe slides a reflowed book's page across, as Readium 3.4.0's pager follows the finger,
+    though taps and the keys turn at once; a fixed-layout book's turns at once.
   - Under predictive back, a sheet's rule stays put while the sheet shrinks.
   - A question's window, made still in e-ink, stays still if e-ink is turned off while it's open
     (`StillWindow`); moot while the switch is only in Settings.
-- **Fixed-layout EPUBs, the rest:** zooming in, by pinching, is Readium's and isn't kept with the
-  place; in e-ink a swipe slides the page across, though taps and the keys turn at once; and a page
-  a book marks as reflowed among fixed ones, or fixed among reflowed ones, is shown as the rest of
-  the book is. Polish, if real books need it.
+- **Fixed-layout EPUBs, as decided:** zooming in, by pinching, is Readium's and isn't kept with the
+  place, as Readium's fixed-layout view says nothing of how far it's zoomed in, or where, for kendai
+  to keep; and a page a book marks as reflowed among fixed ones, or fixed among reflowed ones, is
+  shown as the rest of the book is, as Readium's navigators show a book either reflowed or fixed,
+  never both. Decided on 2026-12-20.
 - **EPUB to MOBI, the rest:** what MOBI 6 can't show, or the format pages don't say how it
   would: colours, fonts, a picture's size, a drawing's (SVG) own markup, of which only an `image`
   inside is kept, and a table in another's cell, which runs on; the TBS trailing entries that

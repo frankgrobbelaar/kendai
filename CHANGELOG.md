@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
+  sliding it across; a page zoomed in still pans.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,
   is in the middle of the screen, as a comic's is, rather than on its side of the spine beside an
   empty page.
