@@ -156,10 +156,7 @@ private constructor(
                 val dpi =
                     if (longest != null) longest * POINTS / maxOf(shape.first, shape.second)
                     // PDFBox may count the pages differently, mending a damaged PDF its own way.
-                    else
-                        fittedDpi(scanned.getOrNull(index) ?: SAVED_DPI, shape, mostPixels).let {
-                            if (shrunk) minOf(it, SHRUNK_DPI) else it
-                        }
+                    else savedDpi(scanned.getOrNull(index), shape, mostPixels, shrunk)
                 val width = (shape.first * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val height = (shape.second * dpi / POINTS).roundToInt().coerceAtLeast(1)
                 val bitmap = createBitmap(width, height)
@@ -207,6 +204,21 @@ private constructor(
         private fun shapeOf(width: Int, height: Int): Pair<Float, Float> =
             if (width > 0 && height > 0) width.toFloat() to height.toFloat()
             else A4_WIDTH to A4_HEIGHT
+
+        /**
+         * The resolution a page [shape] points big is drawn at to be saved: as it was [scanned], or
+         * the usual if that isn't known, kept to [most] pixels ([fittedDpi]), and to what Shrink
+         * keeps if it's [shrunk].
+         */
+        internal fun savedDpi(
+            scanned: Float?,
+            shape: Pair<Float, Float>,
+            most: Int,
+            shrunk: Boolean,
+        ): Float {
+            val dpi = fittedDpi(scanned ?: SAVED_DPI, shape, most)
+            return if (shrunk) minOf(dpi, SHRUNK_DPI) else dpi
+        }
 
         /** [dpi], or less for a page so big it would be more than [most] pixels, or too long. */
         private fun fittedDpi(dpi: Float, shape: Pair<Float, Float>, most: Int): Float {

@@ -3039,7 +3039,10 @@ asks for a language, and fixing details.
     only what places pictures, so text, whose fonts aren't there, isn't read: each picture's size
     where it's drawn largest says how many pixels 300 dpi gives it. One with more is scaled down to
     that, decoded by Android if it's a JPEG, at half its size or less where that still gives enough,
-    or by PDFBox, and saved again in its place: a fax if it was black and white, or a JPEG at 75 or
+    or by PDFBox, taking one pixel in every few; a black and white one is read whole, a bit a pixel,
+    and a pixel scaled down is black if any of those it stands for is, so a line a pixel wide in a
+    fax scanned finer isn't lost, unless its bits would take more memory than a picture decoded
+    whole may. Each is saved again in its place: a fax if it was black and white, or a JPEG at 75 or
     its own quality if that's lower, grey only if it was grey or every pixel is, so a signature or
     an icon keeps its colour, and with its ICC profile, if it has one, and as many components, so
     its colours stay as they were. One that wouldn't come out smaller keeps its bytes, and so does

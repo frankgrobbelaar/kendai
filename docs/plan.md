@@ -375,11 +375,6 @@ Tablets and e-ink come in slices, each released on its own:
   - A picture or comic page just over half as big again as Shrink keeps it is decoded whole before
     it's scaled down, as a comic's page already is when it's drawn, which a device with little
     memory may not have room for; the job then says the book's too big. Polish.
-  - A black and white picture Shrink scales down in place is decoded by PDFBox taking one pixel in
-    every few, so a line a pixel wide in a 600 dpi fax can vanish. Decoding it whole, or keeping a
-    pixel black if any it stands for is, would keep it. Polish.
-  - CleanerTest's test of a 600 dpi scan drawn again halves the page in its own FakePdfPages, so
-    it doesn't test that PdfPageSource draws at no more than 300 dpi. Polish.
   - On a page that isn't whitened, as a comic's isn't by default, a scanned comic's spine shadow
     counts as art, so the crop keeps that edge; with Whiten on, it's paper, and cut. Polish, if
     it's seen.

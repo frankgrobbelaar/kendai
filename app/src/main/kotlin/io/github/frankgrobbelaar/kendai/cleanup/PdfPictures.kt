@@ -1,5 +1,6 @@
 package io.github.frankgrobbelaar.kendai.cleanup
 
+import android.graphics.Bitmap
 import com.tom_roush.pdfbox.contentstream.PDFStreamEngine
 import com.tom_roush.pdfbox.contentstream.operator.Operator
 import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor
@@ -64,24 +65,22 @@ internal object PdfPictures {
         // A JPEG is decoded by Android, at half its size or less where that still gives enough, and
         // its quality kept.
         val jpeg = if (isJpeg) stream.createRawInputStream().use { it.readBytes() } else null
-        val bitmap =
+        val picture =
             try {
-                if (jpeg != null) decodedAtMost(jpeg, width * height, shorter = null)
-                else
-                    image.getImage(null, subsampling(image, width, height))?.let {
-                        scaledDown(it, width, height)
-                    }
+                when {
+                    jpeg != null ->
+                        decodedAtMost(jpeg, width * height, shorter = null)?.let(::pictureOf)
+                    isBlackAndWhite(image) && fitsWhole(image, mostPixels) ->
+                        blackAndWhite(image, width, height)
+                    else ->
+                        image.getImage(null, subsampling(image, width, height))?.let {
+                            pictureOf(scaledDown(it, width, height))
+                        }
+                }
             } catch (_: Exception) {
                 // A picture that can't be decoded is left as it is.
                 null
             } ?: return
-        // A few coloured pixels, a signature's or an icon's, keep a picture in colour.
-        val picture =
-            try {
-                bitmap.toPicture(faintColour = true)
-            } finally {
-                bitmap.recycle()
-            }
         val saved = savedAgain(image, picture, jpeg?.let(Jpeg::qualityOf))
         if (saved.bytes.size < stream.length) saved.into(stream, picture.width, picture.height)
     }
@@ -97,7 +96,7 @@ internal object PdfPictures {
         val quality = minOf(SHRUNK_QUALITY, own ?: SHRUNK_QUALITY)
         val grey = if (profile != null) profile == 1 else picture.grey
         return when {
-            image.bitsPerComponent == 1 && space == COSName.DEVICEGRAY ->
+            isBlackAndWhite(image) ->
                 Saved(fax(picture.luminance()), COSName.CCITTFAX_DECODE, 1, COSName.DEVICEGRAY)
             grey ->
                 Saved(
@@ -140,6 +139,51 @@ internal object PdfPictures {
             colours &&
             !image.isStencil &&
             image.bitsPerComponent in 1..Byte.SIZE_BITS
+    }
+
+    /**
+     * [bitmap] as a picture, let go of: a few coloured pixels, a signature's, keep it in colour.
+     */
+    private fun pictureOf(bitmap: Bitmap): Picture =
+        try {
+            bitmap.toPicture(faintColour = true)
+        } finally {
+            bitmap.recycle()
+        }
+
+    /** Whether [image] is black and white: a bit a pixel, in grey. */
+    private fun isBlackAndWhite(image: PDImageXObject): Boolean =
+        image.bitsPerComponent == 1 &&
+            image.cosObject.getDictionaryObject(COSName.COLORSPACE) == COSName.DEVICEGRAY
+
+    /**
+     * Whether black and white [image]'s bits, read whole, take no more memory than a picture of
+     * [mostPixels] decoded whole does, four bytes a pixel.
+     */
+    private fun fitsWhole(image: PDImageXObject, mostPixels: Int): Boolean =
+        image.width.toLong() * image.height <= mostPixels.toLong() * Int.SIZE_BYTES * Byte.SIZE_BITS
+
+    /**
+     * Black and white [image], read whole, scaled down to [width] by [height]: each pixel black if
+     * any of those it stands for is, so a line a pixel wide in a fax scanned finer is kept, which
+     * taking one pixel in every few, as PDFBox does, could lose. Its bits are read as its filters
+     * leave them, with 0 for black, as grey has it; a picture whose Decode array turns them about
+     * isn't shrunk.
+     */
+    private fun blackAndWhite(image: PDImageXObject, width: Int, height: Int): Picture {
+        val bits = image.createInputStream().use { it.readBytes() }
+        val rowBytes = (image.width + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS
+        // The column of the scaled down picture each of the picture's columns falls in.
+        val across = IntArray(image.width) { (it.toLong() * width / image.width).toInt() }
+        val plane = Plane(width, height).apply { levels.fill(WHITE.toByte()) }
+        for (row in 0 until image.height) {
+            val y = (row.toLong() * height / image.height).toInt()
+            for (x in 0 until image.width) {
+                val byte = bits[row * rowBytes + x / Byte.SIZE_BITS].toInt()
+                if (byte and (HIGH_BIT ushr (x % Byte.SIZE_BITS)) == 0) plane[across[x], y] = 0
+            }
+        }
+        return Picture(listOf(plane))
     }
 
     /** How many of [image]'s pixels PDFBox reads one of, across and down, to give enough. */
@@ -248,6 +292,9 @@ internal object PdfPictures {
 
     /** What makes a picture's look depend on more than its own pixels. */
     private val UNSHRINKABLE = listOf(COSName.SMASK, COSName.MASK, COSName.DECODE, COSName.F)
+
+    /** The first pixel's bit in a byte of a picture of a bit a pixel. */
+    private const val HIGH_BIT = 0x80
 
     private val READABLE =
         setOf(
