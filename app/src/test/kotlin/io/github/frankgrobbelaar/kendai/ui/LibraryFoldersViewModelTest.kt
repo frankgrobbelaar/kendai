@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
 import io.github.frankgrobbelaar.kendai.library.Samples
+import io.github.frankgrobbelaar.kendai.library.TakenOut
 import io.github.frankgrobbelaar.kendai.servers.ReversingCipher
 import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
@@ -293,7 +294,9 @@ class LibraryFoldersViewModelTest {
 
     /** What [file] has written down: the folders taken out, each with its books kept offline. */
     private fun writtenIn(file: File): Map<String, Set<String>> =
-        Json.decodeFromString(file.readText())
+        Json.decodeFromString<Map<String, TakenOut>>(file.readText()).values.associate {
+            it.path to it.kept.keys
+        }
 
     @Test
     fun `a folder taken out as kendai ends lets its books kept offline go as it next starts`() =
@@ -344,6 +347,69 @@ class LibraryFoldersViewModelTest {
             library.removeFolder("server:nas/Films")
             library.addFolders(listOf("server:nas/Films"))
             libraryOf(written).clearLeftovers()
+
+            assertEquals(emptyList<String>(), freed.value)
+            assertEquals(emptyMap<String, Set<String>>(), writtenIn(written))
+        }
+
+    @Test
+    fun `a folder inside one taken out, added before it's let go, keeps its books kept offline`() =
+        runTest {
+            foldersScreen("server:nas/Comics")
+            shelve("Nemo", "server:nas/Comics/Marvel/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            shelve("Typee", "server:nas/Comics/Typee.cbz", "server:nas/Comics", BookFormat.Cbz)
+            kept += listOf("Nemo", "Typee")
+
+            // Marvel, in Comics, is added while Undo's offered, before a look finds Nemo there.
+            val comics = library.removeFolder("server:nas/Comics")
+            library.addFolders(listOf("server:nas/Comics/Marvel"))
+            library.letGo(CompletableDeferred(comics)).join()
+
+            assertEquals(listOf("Typee"), freed.value)
+        }
+
+    @Test
+    fun `a folder added back with one in it left out lets go of that one's books kept offline`() =
+        runTest {
+            val written = File(folder.root, "folders-taken-out.json")
+            foldersScreen("server:nas/Comics", takenOut = written)
+            shelve("Nemo", "server:nas/Comics/Marvel/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            shelve("Typee", "server:nas/Comics/Typee.cbz", "server:nas/Comics", BookFormat.Cbz)
+            kept += listOf("Nemo", "Typee")
+
+            // Added back with Marvel left out, but kendai ends before letting it go.
+            library.removeFolder("server:nas/Comics")
+            library.addFolders(
+                listOf("server:nas/Comics"),
+                leftOut = setOf("server:nas/Comics/Marvel"),
+            )
+            libraryOf(written).clearLeftovers()
+
+            assertEquals(listOf("Nemo"), freed.value)
+            assertEquals(emptyMap<String, Set<String>>(), writtenIn(written))
+        }
+
+    @Test
+    fun `a folder taken out again before it was let go keeps its books for the second Undo`() =
+        runTest {
+            val written = File(folder.root, "folders-taken-out.json")
+            foldersScreen("server:nas/Comics", takenOut = written)
+            shelve("Nemo", "server:nas/Comics/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            kept += "Nemo"
+
+            // Taken out, added back and found by a look, then taken out again, before the first
+            // is let go: the second's Undo may still put Nemo back.
+            val first = library.removeFolder("server:nas/Comics")
+            library.addFolders(listOf("server:nas/Comics"))
+            database
+                .library()
+                .putCopy(
+                    CopyEntity("server:nas/Comics/Nemo.cbz", "Nemo", "server:nas/Comics", 1, 1)
+                )
+            val second = library.removeFolder("server:nas/Comics")
+            library.letGo(CompletableDeferred(first)).join()
+            assertEquals(mapOf("server:nas/Comics" to setOf("Nemo")), writtenIn(written))
+            library.putBack(second)
 
             assertEquals(emptyList<String>(), freed.value)
             assertEquals(emptyMap<String, Set<String>>(), writtenIn(written))

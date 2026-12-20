@@ -378,8 +378,7 @@ class Library(
      * them out.
      */
     suspend fun removeFolder(path: String): RemovedFolder {
-        val removed = withContext(io) { dao.removeFolder(path) }
-        takenOutFolders.takenOut(removed)
+        val removed = takenOutFolders.takeOut { withContext(io) { dao.removeFolder(path) } }
         forgetUnheld()
         lookSoon()
         return removed
@@ -411,8 +410,10 @@ class Library(
 
     /**
      * Lets the folder taken out go once [removed], as it's no longer to be put back: its books kept
-     * offline free their room, but those on a server the library looks through again by then. In
-     * the library's own scope, as the screen that took it out may be closing.
+     * offline free their room, but those on a server the library looks through again by then, or
+     * with a file where it looks again, as in a folder inside it added back, and those another
+     * folder taken out keeps for Undo. In the library's own scope, as the screen that took it out
+     * may be closing.
      */
     fun letGo(removed: Deferred<RemovedFolder>): Job = scope.launch {
         takenOutFolders.letGo(removed.await(), staying = booksOnServers())

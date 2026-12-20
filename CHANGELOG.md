@@ -78,7 +78,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Move or copy from the Folders view leaves a book with another copy in the folder you choose
   where it is, rather than putting a second there, as "Kokoro (1).epub".
 - A server folder taken out of the library and added back before Undo runs out, or before kendai
-  next starts, keeps its books kept offline, rather than letting them go.
+  next starts, keeps its books kept offline, rather than letting them go, and so does a folder
+  inside it added, or the same folder taken out again while Undo is offered.
 - A book cleaned up or given new details and saved in its own place while the library is looking
   through its folders shows as soon as the library finds it, rather than only after it looks again.
 - A cover picked from your pictures is never written into a book cut short, even after the power

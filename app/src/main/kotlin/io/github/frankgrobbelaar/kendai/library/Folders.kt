@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
 /** A folder inside one of the library's that's left out of it, which looks don't go into. */
@@ -15,8 +16,9 @@ import kotlinx.coroutines.flow.Flow
 /**
  * One of the library's folders taken out of it ([FoldersDao.removeFolder]), as it was: its [path],
  * the files found in it ([copies]), the folders [hidden] in it and [leftOut] of it that went with
- * it, and the books [missing] that were last seen in it, to put back ([FoldersDao.putBack]); and
- * the books [leaving] with it, whose files on servers all went, by their fingerprints.
+ * it, and the books [missing] that were last seen in it, to put back ([FoldersDao.putBack]); the
+ * books [leaving] with it, whose files on servers all went, by their fingerprints; and its [id],
+ * which tells it from the same folder taken out again.
  */
 data class RemovedFolder(
     val path: String,
@@ -25,6 +27,7 @@ data class RemovedFolder(
     val leftOut: List<String> = emptyList(),
     val leaving: Set<String> = emptySet(),
     val missing: List<MissingEntity> = emptyList(),
+    val id: String = UUID.randomUUID().toString(),
 )
 
 /**
