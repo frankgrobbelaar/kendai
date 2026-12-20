@@ -4,8 +4,10 @@ import android.util.Log
 import io.github.frankgrobbelaar.kendai.books.FetchFailure
 import io.github.frankgrobbelaar.kendai.books.FetchedBooks
 import io.github.frankgrobbelaar.kendai.books.failureOf
+import io.github.frankgrobbelaar.kendai.cleanup.clearKept
 import io.github.frankgrobbelaar.kendai.convert.ConvertException
 import io.github.frankgrobbelaar.kendai.convert.ConvertFailure
+import io.github.frankgrobbelaar.kendai.files.FileSystem
 import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.files.serverIdOf
@@ -16,12 +18,14 @@ import java.io.IOException
 /**
  * Servers' books on the phone, for jobs: one to convert or clean up is done from its copy kept
  * [offline], or [fetched] to be read, or else fetched into that cache first, and one saved on a
- * server is kept on the phone too, so it opens without being fetched back. [onChanged] is told of a
- * server one of whose books changed since the library looked.
+ * server is kept on the phone too, so it opens without being fetched back. The servers' [files] say
+ * whether a book still isn't the one a job was chosen for. [onChanged] is told of a server one of
+ * whose books changed since the library looked.
  */
 internal class ServerCopies(
     private val offline: FetchedBooks,
     private val fetched: FetchedBooks,
+    private val files: FileSystem,
     private val onChanged: (serverId: String) -> Unit,
 ) {
     /**
@@ -32,8 +36,11 @@ internal class ServerCopies(
      * meanwhile, so the cache can't drop it. One that isn't the book the library knew is done as it
      * is now, its own fingerprint handed on, unless the job was [chosen] for the book as it was, as
      * Clean up's pages and Convert to UTF-8's encoding are: that fails, with
-     * [ConvertFailure.Changed], as a book on the phone changed in place since does. A book that
-     * can't be fetched fails with a [ConvertException], saying why.
+     * [ConvertFailure.Changed], as a book on the phone changed in place since does, and what a
+     * paused Clean up made of the book as it was goes ([changedSince]). Noted beside [partial], so
+     * the job's Try again says so at once, without fetching the book again, while its server's file
+     * is still of another size or time. A book that can't be fetched fails with a
+     * [ConvertException], saying why.
      */
     suspend fun <T> onDevice(
         book: JobBook,
@@ -42,33 +49,73 @@ internal class ServerCopies(
         fetching: (Float) -> Unit,
         block: suspend (file: File, fingerprint: String) -> T,
     ): T {
-        val serverId = serverIdOf(book.path) ?: return onPhone(book, chosen, block)
+        val serverId = serverIdOf(book.path) ?: return onPhone(book, partial, chosen, block)
+        val changed = File("${partial.path}$CHANGED")
+        if (chosen && changed.exists() && stillChanged(book)) changedSince(partial)
         val copy = copyOf(book, partial, fetching)
         if (copy.fingerprint != book.fingerprint) {
             onChanged(serverId)
             if (chosen) {
                 copy.close()
-                throw ConvertException(ConvertFailure.Changed)
+                noteChanged(changed)
+                changedSince(partial)
             }
         }
+        changed.delete()
         return copy.use { block(it.file, it.fingerprint) }
+    }
+
+    /**
+     * Whether [book]'s file on its server is still of another size, or changed at another time,
+     * than the one the job was chosen for, if that's known; one gone isn't, and fails as fetched.
+     */
+    private suspend fun stillChanged(book: JobBook): Boolean {
+        if (book.modified == 0L) return false
+        val found =
+            try {
+                files.find(book.path)
+            } catch (e: FileSystemException) {
+                throw ConvertException(failureOf(e).asConvertFailure, e)
+            } catch (e: IOException) {
+                throw ConvertException(failureOf(e).asConvertFailure, e)
+            }
+        return found != null && (found.size != book.size || found.modified != book.modified)
+    }
+
+    /** Notes in [changed] that a job's book changed since it was chosen for it, if it can. */
+    private fun noteChanged(changed: File) {
+        try {
+            changed.createNewFile()
+        } catch (_: IOException) {
+            // Try again fetches the book again to tell.
+        }
     }
 
     /**
      * Does [block] with [book]'s own file on the phone, unless the job was [chosen] for the book as
      * it was and it's been changed in place since, by another app, a sync or a Clean up saved in
-     * its place: that fails, with [ConvertFailure.Changed]. One that's gone says so as it's opened.
+     * its place: that fails ([changedSince], beside [partial]). One that's gone says so as it's
+     * opened.
      */
     private suspend fun <T> onPhone(
         book: JobBook,
+        partial: File,
         chosen: Boolean,
         block: suspend (file: File, fingerprint: String) -> T,
     ): T {
         val file = File(book.path)
-        if (chosen && file.isFile && Fingerprint.of(file) != book.fingerprint) {
-            throw ConvertException(ConvertFailure.Changed)
-        }
+        if (chosen && file.isFile && Fingerprint.of(file) != book.fingerprint) changedSince(partial)
         return block(file, book.fingerprint)
+    }
+
+    /**
+     * Fails with [ConvertFailure.Changed], as a job's book changed since it was chosen for it: what
+     * a paused Clean up made of the book as it was, in the job's folder with its [partial] file,
+     * goes too, as Try again can't use it.
+     */
+    private fun changedSince(partial: File): Nothing {
+        partial.parentFile?.let(::clearKept)
+        throw ConvertException(ConvertFailure.Changed)
     }
 
     /**
@@ -117,6 +164,9 @@ internal class ServerCopies(
 
     private companion object {
         const val TAG = "Jobs"
+
+        /** Beside a job's partial file, noting its book changed since the job was chosen for it. */
+        const val CHANGED = ".changed"
     }
 }
 

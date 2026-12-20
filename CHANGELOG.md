@@ -169,7 +169,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   twice.
   A book converted after it changed on its server, before kendai looked again, is converted as it
   is now, and saved in its place; one cleaned up or converted to UTF-8 after it changed on its
-  server stops, saying so, as what was chosen for it may not fit it any more. A phone whose clock
+  server stops, saying so, as what was chosen for it may not fit it any more, and Try again says so
+  at once, without getting the book again, while it's still changed. A phone whose clock
   is a day or more ahead no longer deletes a book another device is still saving on that server.
 - Keeping books offline: Try again carries on each book from where it stopped, even when another
   book comes first or the connection drops just as it carries on, unless it's changed on its server

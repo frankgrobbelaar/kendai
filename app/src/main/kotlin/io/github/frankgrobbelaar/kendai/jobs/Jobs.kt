@@ -96,7 +96,7 @@ class Jobs(
 ) {
     private val journal = JobsJournal(File(folder, JOURNAL))
     private val savedFiles = SavedFiles(files)
-    private val copies = ServerCopies(offline, fetched, onChanged)
+    private val copies = ServerCopies(offline, fetched, files, onChanged)
     private val jobs = MutableStateFlow(emptyList<Job>())
 
     /**

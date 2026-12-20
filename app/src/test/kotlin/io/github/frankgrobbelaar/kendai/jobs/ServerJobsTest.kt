@@ -477,6 +477,28 @@ class ServerJobsTest {
         }
 
     @Test
+    fun `a Clean up stopped as its book changed on its server says so again without fetching it`() =
+        runTest {
+            val jobs = jobs()
+            val scan = onNas("Scan.pdf")
+            nas.put("/Books/Scan.pdf", "Scan.pdf, written again".toByteArray(), modified = 2)
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+            // Pages made of the book as it was, by a run paused before it changed.
+            File(kept, "$id/made/${scan.fingerprint}").mkdirs()
+            advanceUntilIdle()
+
+            assertEquals(mapOf(scan.path to ConvertFailure.Changed), jobs.job(id).failures)
+            assertFalse(File(kept, "$id/made").exists())
+            val read = nas.read
+            jobs.retry(id)
+            advanceUntilIdle()
+
+            assertEquals(mapOf(scan.path to ConvertFailure.Changed), jobs.job(id).failures)
+            assertEquals(read, nas.read)
+        }
+
+    @Test
     fun `a new book whose name's answer is lost isn't saved twice`() = runTest {
         val jobs = jobs()
         val kokoro = onNas("Kokoro.fb2")

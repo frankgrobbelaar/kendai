@@ -707,6 +707,14 @@ private const val TEXTS = "texts"
 private const val PAGES = "pages"
 private const val MADE = "made"
 
+/**
+ * Clears what a Clean up kept in its job's [folder] for a paused job to carry on from, as one
+ * stopped as its book changed since, which Try again can't carry on from, does.
+ */
+internal fun clearKept(folder: File) {
+    File(folder, MADE).deleteRecursively()
+}
+
 /** The longest side of a page drawn only to be looked at, in pixels, here and on the screen. */
 internal const val LOOK_SIDE = 1600
 

@@ -2220,7 +2220,10 @@ moving and copying books' files run as jobs.
   their screens found it, which the job's book's fingerprint is, so the job stops, saying the file
   changed since the job was added (`ConvertFailure.Changed`), and the library looks again. So it
   does for a book on the phone changed in place before its job runs, or while it's paused, by
-  another app, a sync or another Clean up saved in its place.
+  another app, a sync or another Clean up saved in its place. The pages a paused Clean up made of
+  the book as it was go then, as Try again can't use them; and a note beside the job's partial file
+  has Try again say so at once, without fetching the book again, while its server's file is still
+  of another size or time than the book the job was chosen for.
   A book that can't be fetched fails, saying why: gone, no room on the phone, or its server out of
   reach or turning kendai away ("Couldn't get it from its server", `ConvertFailure.NotFetched`).
 - **Cleaning up** is a job for one book (`Job.cleanup`: the fixes, the pages in their
