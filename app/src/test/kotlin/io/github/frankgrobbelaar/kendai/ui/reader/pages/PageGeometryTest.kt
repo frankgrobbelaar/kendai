@@ -222,6 +222,18 @@ class PageGeometryTest {
     }
 
     @Test
+    fun `a link's spot, which has no width, goes to the screen's left, as what's read from it starts there`() {
+        val column = column(List(6) { 0.7f })
+        val spot = PageBox(left = 0.5f, top = 0.1f, right = 0.5f, bottom = 0.1f)
+
+        // 10 + 490 across at twice the size, even from a pan that has it on the screen already.
+        assertEquals(1_000f, column.scrollToSee(page = 3, spot, zoom = 2f, panX = 0f).panX, 0.5f)
+        assertEquals(1_000f, column.scrollToSee(page = 3, spot, zoom = 2f, panX = 500f).panX, 0.5f)
+        // As far as the pages pan.
+        assertEquals(500f, column.scrollToSee(page = 3, spot, zoom = 1.5f, panX = 0f).panX, 0.5f)
+    }
+
+    @Test
     fun `words near the top of their page are gone to with the page's top, and the pan kept`() {
         val column = column(List(6) { 0.7f })
         val words = PageBox(left = 0.1f, top = 0.1f, right = 0.2f, bottom = 0.12f)

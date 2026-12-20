@@ -605,8 +605,7 @@ Tablets and e-ink come in slices, each released on its own:
   says the one before, then the second sentence there; marking the first itself, here and after a
   jump while paused, would mean kendai splitting the text where it jumped as the speech reader
   does, with its own `sentencesIn` over Readium's content iterator. Polish.
-- **The small things from 0.39.0's and 0.39.1's reviews.** Two jobs that end within 0.2 s of each
-  other are said as one, the later: the words wait 200 ms, and words that come meanwhile take their
-  place. Convert to CBZ and Clean up read a comic over 100 MB whose pictures aren't stored in their
-  pages' order two or three times through. And Pause and Cancel on a server that has stopped
-  answering are tried by unit tests only, as the emulator can't stall a connection. Polish.
+- **The small things from 0.39.0's and 0.39.1's reviews.** Convert to CBZ and Clean up read a comic
+  over 100 MB whose pictures aren't stored in their pages' order two or three times through. And
+  Pause and Cancel on a server that has stopped answering are tried by unit tests only, as the
+  emulator can't stall a connection. Polish.

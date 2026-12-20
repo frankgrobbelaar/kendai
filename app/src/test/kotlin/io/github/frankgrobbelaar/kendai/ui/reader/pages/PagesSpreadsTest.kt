@@ -172,10 +172,11 @@ class PagesSpreadsTest : PagesScreenHarness() {
     }
 
     /**
-     * Follows the link on the first page of a book read right to left, its double pages split, to a
-     * place on the double page after it, [across] as far across as it says.
+     * Follows the link on the first page of a book read right to left, or left to right if it's not
+     * [rightToLeft], its double pages split, to a place on the double page after it, [across] as
+     * far across as it says.
      */
-    private fun followToDoublePage(across: Float?) {
+    private fun followToDoublePage(across: Float?, rightToLeft: Boolean = true) {
         val pdf =
             FakePdf(
                 List(3) { emptyList() },
@@ -186,7 +187,7 @@ class PagesSpreadsTest : PagesScreenHarness() {
             pdf()
                 .copy(
                     aspects = persistentListOf(UPRIGHT, DOUBLE, UPRIGHT),
-                    layout = PageLayout(twoPages = false, rightToLeft = true),
+                    layout = PageLayout(twoPages = false, rightToLeft = rightToLeft),
                     splitWide = true,
                     links = PageLinks(pdf),
                 )
@@ -202,10 +203,10 @@ class PagesSpreadsTest : PagesScreenHarness() {
     }
 
     @Test
-    fun `split, a link lands on the half of a double page where it goes, in a book read right to left`() {
-        followToDoublePage(across = 0.25f)
+    fun `split, a link lands on the half of a double page where it goes, not the one read first`() {
+        followToDoublePage(across = 0.75f, rightToLeft = false)
 
-        // Its left half, which is read second.
+        // Its right half, which is read second in a book read left to right.
         compose.onNodeWithContentDescription("Page 2, second half").assertExists()
     }
 

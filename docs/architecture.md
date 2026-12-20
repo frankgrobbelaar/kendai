@@ -608,8 +608,9 @@ second `FetchedBooks`), until the user frees its room.
   - Its pager follows a finger across, which an e-ink screen can't show smoothly, so in e-ink a
     swipe turns the page at once, as a comic's does: once a finger alone has gone further than the
     touch slop, its touch is kendai's, so the page under it lets go, and if it went mostly across,
-    the page turns as the finger lifts (`swipesTurnAtOnce`). A drag mostly up or down turns nothing,
-    and is kendai's all the same, so the pager doesn't slide by however far a finger drifts across.
+    40 dp or more, the page turns as the finger lifts (`swipesTurnAtOnce`). A drag mostly up or
+    down, or a nudge, turns nothing, and is kendai's all the same, so the pager doesn't slide by
+    however far a finger drifts across.
     A page zoomed in pans as before while it can go the way the finger heads, across or up and down,
     as its web view says (`pagePans`), and a finger held first is choosing words.
 - **Archives:** what a comic's file really is comes from its first bytes, since a CBR is often a

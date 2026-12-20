@@ -178,7 +178,8 @@ internal class PageColumn(
      * The scroll and pan at [zoom] that show [words] on [page]: their top a third of the way down
      * the screen, if they're lower, with the page still across the middle of the screen, as the
      * page being read is; and across, their middle in the middle of the screen, as far as the pages
-     * pan, unless they're on the screen already at [panX]. Without [words], the top of the page.
+     * pan, unless they're on the screen already at [panX], or a spot with no width, as a link's, at
+     * the screen's left, as what's read from it starts there. Without [words], the top of the page.
      */
     fun scrollToSee(page: Int, words: PageBox?, zoom: Float, panX: Float): Zoomed {
         val row = spreads.indexOf(page)
@@ -225,8 +226,12 @@ internal class PageColumn(
         if (words == null) return panX
         val left = (leftOf(page) + words.left * pageWidths[page]) * zoom
         val right = (leftOf(page) + words.right * pageWidths[page]) * zoom
-        if (left >= panX && right <= panX + width) return panX
-        return ((left + right) / 2 - width / 2).coerceIn(0f, maxPan(zoom))
+        // A spot with no width, as a link's, goes to the screen's left, as what's read from it
+        // starts there.
+        val spot = words.left == words.right
+        if (!spot && left >= panX && right <= panX + width) return panX
+        val pan = if (spot) left else (left + right) / 2 - width / 2
+        return pan.coerceIn(0f, maxPan(zoom))
     }
 
     /** How far across the screen [page] starts, before zooming: a row's pages are in its middle. */
