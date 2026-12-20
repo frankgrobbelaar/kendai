@@ -8,7 +8,8 @@ import io.github.frankgrobbelaar.kendai.books.OutlineEntry
  * page through quickly is split. The contents are the outline, or else those headings with the ones
  * under them. A line of the outline points at the part on its page that it names, as a heading
  * does, or else at the page's first. [title] names a chapter with nothing else to name it. Where
- * each page's parts start is marked as EPUB marks a printed book's pages ([pageMark]).
+ * each page's text starts is marked as EPUB marks a printed book's pages ([pageMark]), in the
+ * middle of a paragraph carried on to it from the page before.
  */
 internal class PdfLayout(
     private val parts: List<PdfPart>,
@@ -121,7 +122,9 @@ internal class PdfLayout(
     private fun bodyOf(range: IntRange): String = buildString {
         for (i in range) {
             val id = if (i in pointedAt && i != range.first) " id=\"${anchorOf(i)}\"" else ""
-            if (i == 0 || parts[i - 1].page != parts[i].page) append(pageMark(parts[i].page))
+            if (i == 0 || lastPageOf(parts[i - 1]) != parts[i].page) {
+                append(pageMark(parts[i].page))
+            }
             when (val part = parts[i]) {
                 is PdfPart.Picture ->
                     append(
@@ -135,7 +138,7 @@ internal class PdfLayout(
                 }
                 is PdfPart.Text -> {
                     val tag = if (part.level == 0) "p" else "h${part.level}"
-                    append("<$tag$id>").append(escape(part.text)).append("</$tag>")
+                    append("<$tag$id>").append(markedText(part)).append("</$tag>")
                 }
                 is PdfPart.Table -> {
                     append("<table$id>")
@@ -219,6 +222,20 @@ internal class PdfLayout(
             }
 
         private fun levelOf(part: PdfPart): Int = (part as? PdfPart.Text)?.level ?: 0
+
+        /** The page [part] ends on: a paragraph's carried on to a later one, else its own. */
+        private fun lastPageOf(part: PdfPart): Int =
+            (part as? PdfPart.Text)?.later?.lastOrNull()?.page ?: part.page
+
+        /** [part]'s text made safe, with where each page it carries on to starts marked. */
+        private fun markedText(part: PdfPart.Text): String = buildString {
+            var from = 0
+            for ((page, at) in part.later) {
+                append(escape(part.text.substring(from, at))).append(pageMark(page))
+                from = at
+            }
+            append(escape(part.text.substring(from)))
+        }
 
         /** How much [part] counts towards a chapter's length. */
         private fun lengthOf(part: PdfPart): Int =

@@ -24,12 +24,23 @@ internal data class PdfLine(
     val cells: List<PdfCell> = emptyList(),
 )
 
+/** Where [page], counted from 0, starts in a paragraph carried on to it: at its letter [at]. */
+internal data class PdfPageStart(val page: Int, val at: Int)
+
 /** A part of a PDF made into a book, and the page it starts on, counted from 0. */
 internal sealed interface PdfPart {
     val page: Int
 
-    /** A paragraph, or a heading at [level] 1, 2 or 3. */
-    data class Text(override val page: Int, val text: String, val level: Int = 0) : PdfPart
+    /**
+     * A paragraph, or a heading at [level] 1, 2 or 3, and where in its [text] each page it carries
+     * on to starts ([later]).
+     */
+    data class Text(
+        override val page: Int,
+        val text: String,
+        val level: Int = 0,
+        val later: List<PdfPageStart> = emptyList(),
+    ) : PdfPart
 
     /** A page without text that shows something, which the book shows as a picture. */
     data class Picture(override val page: Int) : PdfPart
@@ -378,7 +389,7 @@ internal class PdfParagraphs(
             when {
                 block !is Lines || last !is Lines -> out += block
                 !acrossPages && block.page != last.page -> out += block
-                block.carries && carriesOn(last.lines.last(), block) -> last.lines += block.lines
+                block.carries && carriesOn(last.lines.last(), block) -> last.carryOn(block)
                 else -> out += block
             }
         }
@@ -493,7 +504,7 @@ internal class PdfParagraphs(
                 PdfPart.Figure(
                     block.page,
                     box.grown(lines.first().size * EQUATION_MARGIN),
-                    textOf(lines),
+                    textOf(lines).first,
                 )
             }
             is Lines -> {
@@ -504,7 +515,9 @@ internal class PdfParagraphs(
                     } else {
                         0
                     }
-                PdfPart.Text(block.page, textOf(block.lines), level)
+                val (text, starts) = textOf(block.lines)
+                val later = block.turns.map { (line, page) -> PdfPageStart(page, starts[line]) }
+                PdfPart.Text(block.page, text, level, later)
             }
         }
 
@@ -550,26 +563,43 @@ internal class PdfParagraphs(
             ?: (i + 1 until blocks.size).firstNotNullOfOrNull { text(blocks[it]) }
     }
 
-    /** [lines] as one paragraph's text, the words broken at the end of a line made whole. */
-    private fun textOf(lines: List<PdfLine>): String {
+    /**
+     * [lines] as one paragraph's text, the words broken at the end of a line made whole, and where
+     * each line starts in it: a line that ends a broken word at the start of that word.
+     */
+    private fun textOf(lines: List<PdfLine>): Pair<String, List<Int>> {
         val text = StringBuilder(lines.first().text)
+        val starts = mutableListOf(0)
         for (line in lines.drop(1)) {
-            val end = text.last()
-            val start = line.text.first()
-            val broken = end in HYPHENS && text.length > 1 && text[text.length - 2].isLetter()
-            when {
-                end == SOFT_HYPHEN -> text.setLength(text.length - 1)
-                // A word broken across lines is made whole; one with a hyphen of its own, such
-                // as a name, keeps it.
-                broken -> if (start.isLowerCase()) text.setLength(text.length - 1)
-                end == DASH || start in CLOSERS || start in PAUSES -> Unit
-                // Chinese and Japanese, as Thai, have no spaces between their words.
-                unspaced(end) || unspaced(start) -> Unit
-                else -> text.append(' ')
-            }
+            val whole = endBefore(text, line.text.first())
+            starts += if (whole) text.indexOfLast { it.isWhitespace() } + 1 else text.length
             text.append(line.text)
         }
-        return text.toString().replace(SOFT_HYPHEN.toString(), "")
+        // Soft hyphens are left out, and the lines start that much sooner.
+        val soft = text.indices.filter { text[it] == SOFT_HYPHEN }
+        val unhyphened = text.toString().replace(SOFT_HYPHEN.toString(), "")
+        return unhyphened to starts.map { at -> at - soft.count { it < at } }
+    }
+
+    /**
+     * Ends a paragraph's [text] so far for a line starting with [start] to follow it: with a word
+     * broken at its end made whole, or a space, or nothing between a script's letters without
+     * spaces between its words. Whether a broken word was made whole.
+     */
+    private fun endBefore(text: StringBuilder, start: Char): Boolean {
+        val end = text.last()
+        val broken = end in HYPHENS && text.length > 1 && text[text.length - 2].isLetter()
+        when {
+            end == SOFT_HYPHEN -> text.setLength(text.length - 1)
+            // A word broken across lines is made whole; one with a hyphen of its own, such as a
+            // name, keeps it.
+            broken -> if (start.isLowerCase()) text.setLength(text.length - 1)
+            end == DASH || start in CLOSERS || start in PAUSES -> Unit
+            // Chinese and Japanese, as Thai, have no spaces between their words.
+            unspaced(end) || unspaced(start) -> Unit
+            else -> text.append(' ')
+        }
+        return end == SOFT_HYPHEN || broken && start.isLowerCase()
     }
 
     /** A paragraph's or heading's lines, a table, or a page shown as a picture. */
@@ -585,9 +615,22 @@ internal class PdfParagraphs(
     /** A displayed equation's lines, which the book shows as a picture of them. */
     private class Equation(val page: Int, val lines: MutableList<PdfLine>) : Block
 
-    /** Lines of a paragraph or heading; one that [carries] starts a page or a column. */
+    /**
+     * Lines of a paragraph or heading; one that [carries] starts a page or a column. Carried on
+     * over pages, it says which of its lines start the later ones ([turns]).
+     */
     private class Lines(val page: Int, val lines: MutableList<PdfLine>, val carries: Boolean) :
         Block {
+        /** Each line that starts a later page, and the page, counted from 0. */
+        val turns = mutableListOf<Pair<Int, Int>>()
+
+        /** This paragraph carried on with [block]'s lines, which may be on a later page. */
+        fun carryOn(block: Lines) {
+            val on = turns.lastOrNull()?.second ?: page
+            if (block.page != on) turns += lines.size to block.page
+            lines += block.lines
+        }
+
         val size: Float
             get() = lines.first().size
 

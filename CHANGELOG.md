@@ -206,7 +206,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   waiting.
 - A PDF's highlights show in the EPUB converted from it, on the same words, those on their own
   page where the words come more than once: the EPUB marks where each of the PDF's pages starts,
-  as an EPUB marks a printed book's pages.
+  as an EPUB marks a printed book's pages, in the middle of a paragraph carried over from the page
+  before too.
 - An EPUB converted to MOBI keeps more of its look: styles for a paragraph after another, a list's
   first item and the like apply, small capitals show as capitals a size smaller, and what the book
   hides stays hidden. What a Kindle book's styles say for MOBIs alone counts too, so a fallback for

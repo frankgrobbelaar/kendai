@@ -1,5 +1,8 @@
 package io.github.frankgrobbelaar.kendai.books
 
+import io.github.frankgrobbelaar.kendai.convert.PdfLayout
+import io.github.frankgrobbelaar.kendai.convert.PdfPageStart
+import io.github.frankgrobbelaar.kendai.convert.PdfPart
 import io.github.frankgrobbelaar.kendai.library.Samples
 import io.github.frankgrobbelaar.kendai.places.PagePlace
 import io.github.frankgrobbelaar.kendai.places.toLocator
@@ -7,6 +10,7 @@ import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -94,6 +98,29 @@ class WordMovesTest {
 
             assertEquals(book.readingOrder[1].url(), moved.href)
             assertEquals("Call me ", moved.text.before)
+            book.close()
+        }
+
+    @Test
+    fun `words carried over to the top of a page go to the find there, not one further down`() =
+        runTest {
+            val more = "Some years ago, never mind how long precisely. "
+            val carried = "${more.repeat(20)}It saw the whale. ${more.repeat(2)}"
+            val parts =
+                listOf(
+                    PdfPart.Text(
+                        0,
+                        carried,
+                        later = listOf(PdfPageStart(1, carried.indexOf("the whale"))),
+                    ),
+                    PdfPart.Text(1, "Then the whale dived. ${more.repeat(20)}"),
+                )
+            val book = book(PdfLayout(parts, 2, emptyList(), "Moby-Dick").chapters.single().body)
+            val moves = WordMoves.of(book)
+
+            val moved = moves.highlight(highlighted("the whale", page = 1, pages = 2))
+
+            assertTrue(moved.text.before.orEmpty().endsWith("It saw "))
             book.close()
         }
 

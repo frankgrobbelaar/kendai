@@ -253,9 +253,11 @@ second `FetchedBooks`), until the user frees its room.
     with one that points at one place at most, at the biggest headings that come more than once. A
     chapter longer than 100,000 characters is split, as FB2's are. The contents are the outline,
     each line pointing at the heading it names on its page, or else at the page's first paragraph;
-    without one, the headings. Where each page's paragraphs, tables and pictures start is marked as
-    EPUB 3 and ARIA mark a printed book's page breaks (`pagebreak`, `doc-pagebreak`), with the
-    page's number, which shows nothing; `ChapterText` reads the marks back, so the PDF's
+    without one, the headings. Where each page's text starts is marked as EPUB 3 and ARIA mark a
+    printed book's page breaks (`pagebreak`, `doc-pagebreak`), with the page's number, which shows
+    nothing: before its first paragraph, table or picture, or in the middle of a paragraph carried
+    over from the page before, where the page's lines start (`PdfPart.Text.later`), a word broken
+    over the pages marked at its start. `ChapterText` reads the marks back, so the PDF's
     highlights find their words on their page.
   - A page without text that shows something, as a drawing does, is a picture in the book, and the
     first page is the cover. The PDF's title and authors are the book's details, its authors those

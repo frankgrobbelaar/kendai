@@ -302,6 +302,28 @@ class PdfParagraphsTest {
     }
 
     @Test
+    fun `a paragraph carried on over a page says where the page starts, before a word broken there`() {
+        val first = line("The first page ends in the middle of a", 0)
+        val pages =
+            listOf(
+                listOf(first, line("sentence, which carries on over the", 1)),
+                listOf(line("page, and ends there.", 0, right = 200f)),
+            )
+        val broken =
+            listOf(
+                listOf(first, line("sentence, which carries on over the pa-", 1)),
+                listOf(line("ge, and ends there.", 0, right = 200f)),
+            )
+        val text =
+            "The first page ends in the middle of a sentence, which carries on over the page, and " +
+                "ends there."
+        val carried = PdfPart.Text(0, text, later = listOf(PdfPageStart(1, text.indexOf("page,"))))
+
+        assertEquals(listOf(carried), PdfParagraphs(pages) { false }.parts)
+        assertEquals(listOf(carried), PdfParagraphs(broken) { false }.parts)
+    }
+
+    @Test
     fun `a paragraph carries on in the next column`() {
         val half = LEFT + (RIGHT - LEFT) / 2
         val page =

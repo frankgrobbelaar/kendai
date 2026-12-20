@@ -258,6 +258,26 @@ class PdfLayoutTest {
     }
 
     @Test
+    fun `a page a paragraph carries on to is marked in it, where the page's text starts`() {
+        val words = "It runs on over & past the page."
+        val carried = PdfPart.Text(0, words, later = listOf(PdfPageStart(1, words.indexOf("past"))))
+        val parts = listOf(carried, text(1, "Its own."), text(2, "The next."))
+
+        val layout = PdfLayout(parts, 3, emptyList(), "Fallback")
+
+        val mark = { page: Int -> PdfLayout.pageMark(page) }
+        assertEquals(
+            """
+            ${mark(0)}<p>It runs on over &amp; ${mark(1)}past the page.</p>
+            <p>Its own.</p>
+            ${mark(2)}<p>The next.</p>
+            """
+                .trimIndent() + "\n",
+            layout.chapters.single().body,
+        )
+    }
+
+    @Test
     fun `a page shown as a picture is one, and text is made safe`() {
         val parts = listOf(text(0, "Fish & <chips>"), PdfPart.Picture(5))
 
