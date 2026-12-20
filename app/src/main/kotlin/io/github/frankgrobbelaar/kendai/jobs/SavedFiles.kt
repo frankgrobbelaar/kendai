@@ -88,11 +88,8 @@ internal sealed interface Planned {
 internal sealed interface Written {
     data class At(val place: String) : Written
 
-    /**
-     * Not saved, saying [why]; a book saved in another's place on a server that's left beside it,
-     * as the other couldn't be removed, says where it was [placed], for the next try.
-     */
-    data class Failed(val why: SaveFailure, val placed: String? = null) : Written
+    /** Not saved, saying [why]. */
+    data class Failed(val why: SaveFailure) : Written
 }
 
 /**
@@ -172,8 +169,10 @@ internal class SavedFiles(private val files: FileSystem) {
      * Saves [made] as [place], in place of the book it's [replacing], if any, for a job saving
      * [byItself] or not ([plan]): where it was saved, or why it couldn't be, leaving things as they
      * were. On a server, where a name can be taken between planning and saving, the name may then
-     * take a number, unless the user [asked] for it; and the book an earlier try [placed] there,
-     * but couldn't remove what it's [replacing] for, is carried on with, if it's still there whole.
+     * take a number, unless the user [asked] for it. There, each name the book's about to be given
+     * goes to [noting] first, so a try whose answer is lost, or that kendai stops, leaves it where
+     * the next finds it: the book an earlier try [placed] in the same folder is carried on with, if
+     * it's still there whole, rather than saved there twice, unless the user asked for a name.
      */
     suspend fun write(
         made: File,
@@ -182,15 +181,18 @@ internal class SavedFiles(private val files: FileSystem) {
         asked: Boolean = false,
         byItself: Boolean = false,
         placed: String? = null,
+        noting: (String) -> Unit = {},
     ): Written {
         if (serverIdOf(place) != null) {
             return try {
                 val saved =
-                    placed?.takeIf { onServer { isCopyOf(made, it) } }
-                        ?: uploaded(made, place, replacing, byItself, numbered = !asked)
+                    placed
+                        ?.takeIf { !asked && parentOf(it) == parentOf(place) }
+                        ?.takeIf { onServer { isCopyOf(made, it) } }
+                        ?: uploaded(made, place, replacing, byItself, numbered = !asked, noting)
                 Written.At(replaced(saved, place, replacing))
             } catch (e: SaveException) {
-                Written.Failed(e.why, e.placed)
+                Written.Failed(e.why)
             }
         }
         val why = writeOnDevice(made, File(place), replacing?.let { File(it.path) })
@@ -253,7 +255,8 @@ internal class SavedFiles(private val files: FileSystem) {
      * whole there, and given its name, or if that's been taken meanwhile and it can be [numbered],
      * the first numbered one free. The book it's [replacing], for a job saving [byItself] or not,
      * is checked again just before, as an upload can take minutes ([plan]); one taking the place of
-     * a book in its own format is given a numbered name ([replaced]). Where it is then.
+     * a book in its own format is given a numbered name ([replaced]). Each name it's given is
+     * passed to [noting] first ([write]). Where it is then.
      */
     private suspend fun uploaded(
         made: File,
@@ -261,12 +264,14 @@ internal class SavedFiles(private val files: FileSystem) {
         replacing: JobBook?,
         byItself: Boolean,
         numbered: Boolean,
+        noting: (String) -> Unit,
     ): String {
         val part = join(parentOf(place), partName())
         try {
             onServer { upload(made, part) }
             replacing?.let { replaceFailure(it, byItself) }?.let { throw SaveException(it) }
-            return onServer { placed(part, nameOf(place), numbered || replacing?.path == place) }
+            val name = nameOf(place)
+            return onServer { placed(part, name, numbered || replacing?.path == place, noting) }
         } finally {
             // Whatever stopped the save, even its coroutine being cancelled.
             withContext(NonCancellable) { clearQuietly(part) }
@@ -303,8 +308,8 @@ internal class SavedFiles(private val files: FileSystem) {
      * Deletes the [original] that the book [saved] on its server replaces. If that fails, the new
      * file goes again, so the book isn't there twice, but only once the original's found still
      * there: one that's gone was deleted, its answer lost on the way. One that can't be found out
-     * about stays, with the new file, and the save fails, saying where that is, for the next try to
-     * carry on with.
+     * about stays, with the new file, and the save fails: the next try carries on with that, as
+     * where it is was noted before it took its name ([write]).
      */
     private suspend fun removeOriginal(original: String, saved: String) {
         try {
@@ -315,7 +320,7 @@ internal class SavedFiles(private val files: FileSystem) {
                 true -> clearQuietly(saved)
                 null -> Unit
             }
-            throw SaveException(e.why, e, placed = saved)
+            throw SaveException(e.why, e)
         }
     }
 
@@ -398,9 +403,15 @@ internal class SavedFiles(private val files: FileSystem) {
 
     /**
      * Gives the hidden [part] its [name] in its folder, or, if it's [numbered], the first numbered
-     * one free, should that be taken: where it now is.
+     * one free, should that be taken: where it now is. Each name is passed to [noting] before it's
+     * given, as the answer can be lost, or kendai stopped, once the part has it.
      */
-    private suspend fun placed(part: String, name: String, numbered: Boolean): String {
+    private suspend fun placed(
+        part: String,
+        name: String,
+        numbered: Boolean,
+        noting: (String) -> Unit,
+    ): String {
         val folder = parentOf(part)
         // A name asked for is tried as it is: the server says if it's taken, as renaming never
         // replaces a file.
@@ -408,6 +419,7 @@ internal class SavedFiles(private val files: FileSystem) {
             if (numbered) files.list(folder).mapTo(HashSet()) { it.name.lowercase() } else setOf()
         repeat(if (numbered) TRIES else 1) {
             val target = join(folder, freeName(name, taken))
+            noting(target)
             try {
                 check(renamed(part, target)) { "A part is in the folder its file is for" }
                 return target
@@ -593,12 +605,6 @@ internal class SavedFiles(private val files: FileSystem) {
     }
 }
 
-/**
- * A save that can't go on, saying [why], and where a book saved in another's place on a server was
- * left beside it, if it was ([Written.Failed.placed]).
- */
-private class SaveException(
-    val why: SaveFailure,
-    cause: Throwable? = null,
-    val placed: String? = null,
-) : Exception(why.name, cause)
+/** A save that can't go on, saying [why]. */
+private class SaveException(val why: SaveFailure, cause: Throwable? = null) :
+    Exception(why.name, cause)

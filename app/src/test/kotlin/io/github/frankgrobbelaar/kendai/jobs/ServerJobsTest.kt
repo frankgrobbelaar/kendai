@@ -14,7 +14,6 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.files.Entry
 import io.github.frankgrobbelaar.kendai.files.FakeServer
 import io.github.frankgrobbelaar.kendai.files.FileSystem
-import io.github.frankgrobbelaar.kendai.files.FileSystemException
 import io.github.frankgrobbelaar.kendai.files.Locations
 import io.github.frankgrobbelaar.kendai.files.Sink
 import io.github.frankgrobbelaar.kendai.files.Source
@@ -28,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -389,28 +389,88 @@ class ServerJobsTest {
     fun `saving again after a server stops answering as the original goes saves the book once`() =
         runTest {
             val scan = onNas("Scan.pdf")
-            // The original deleted, with the answer lost on the way, and the server out of reach.
-            nasFiles =
-                object : FileSystem by nas {
-                    override suspend fun delete(path: String) {
-                        try {
-                            nas.delete(path)
-                        } catch (e: FileSystemException.Unreachable) {
-                            nas.reachable = false
-                            throw e
-                        }
-                    }
-                }
             val jobs = jobs()
             val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
             val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
             advanceUntilIdle()
+            // The original deleted, with the answer lost on the way, and the server out of reach.
             nas.answersLost += "/Books/Scan.pdf"
+            nas.outOfReachOnceLost = true
 
             assertEquals(SaveOutcome.Failed(SaveFailure.OutOfReach), jobs.save(id, Saving.Replace))
             assertEquals(setOf("/Books/Scan (1).pdf"), nas.paths)
             nas.reachable = true
             val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+        }
+
+    @Test
+    fun `saving again after a server stops answering as the book takes its name saves it once`() =
+        runTest {
+            val scan = onNas("Scan.pdf")
+            val jobs = jobs()
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            val id = jobs.cleanUp(scan, cleanup, BookFormat.Pdf)
+            advanceUntilIdle()
+            // Named beside its original, with the answer lost on the way, and the server out of
+            // reach, so the rename can't be told to have gone through.
+            nas.answersLost += "/Books/Scan (1).pdf"
+            nas.outOfReachOnceLost = true
+
+            assertEquals(SaveOutcome.Failed(SaveFailure.OutOfReach), jobs.save(id, Saving.Replace))
+            assertEquals(setOf("/Books/Scan.pdf", "/Books/Scan (1).pdf"), nas.paths)
+            nas.reachable = true
+            val outcome = jobs.save(id, Saving.Replace)
+
+            assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
+            assertEquals(setOf("/Books/Scan.pdf"), nas.paths)
+            assertEquals("Cleaned up Scan.pdf", text("/Books/Scan.pdf"))
+        }
+
+    @Test
+    fun `a new book whose name's answer is lost isn't saved twice`() = runTest {
+        val jobs = jobs()
+        val kokoro = onNas("Kokoro.fb2")
+        val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+        advanceUntilIdle()
+        nas.answersLost += "/Books/Kokoro.epub"
+        nas.outOfReachOnceLost = true
+
+        assertEquals(SaveOutcome.Failed(SaveFailure.OutOfReach), jobs.save(id, Saving.NewFiles()))
+        nas.reachable = true
+        val outcome = jobs.save(id, Saving.NewFiles())
+
+        assertEquals(listOf("server:nas/Books/Kokoro.epub"), outcome.savedAs)
+        assertEquals(setOf("/Books/Kokoro.fb2", "/Books/Kokoro.epub"), nas.paths)
+    }
+
+    @Test
+    fun `a book named beside its original as kendai stops is carried on with once it starts again`() =
+        runTest {
+            val closing = scopeOnTest()
+            // Stopped once the book has its name beside its original, before that's deleted.
+            nasFiles =
+                object : FileSystem by nas {
+                    override suspend fun delete(path: String) {
+                        if (path == "/Books/Scan.pdf" && closing.isActive) closing.cancel()
+                        nas.delete(path)
+                    }
+                }
+            val before = jobs(closing)
+            val scan = onNas("Scan.pdf")
+            val cleanup = Cleanup(Fixes(), pages = listOf(PlannedPage(0)))
+            val id = before.cleanUp(scan, cleanup, BookFormat.Pdf)
+            advanceUntilIdle()
+            launch { before.save(id, Saving.Replace) }
+            advanceUntilIdle()
+            assertEquals(setOf("/Books/Scan.pdf", "/Books/Scan (1).pdf"), nas.paths)
+
+            val after = jobs()
+            advanceUntilIdle()
+            val outcome = after.save(id, Saving.Replace)
 
             assertEquals(listOf("server:nas/Books/Scan.pdf"), outcome.savedAs)
             assertEquals(setOf("/Books/Scan.pdf"), nas.paths)

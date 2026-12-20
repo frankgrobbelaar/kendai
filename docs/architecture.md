@@ -2348,10 +2348,12 @@ moving and copying books' files run as jobs.
   book is uploaded, as that can take minutes, and deleted only once the book has its name, one
   already gone counting as deleted. If the delete fails, the new file goes again, but only once
   the original's found still there: one that's gone was deleted, its answer lost on the way, and
-  one that can't be found out about stays with the new file, and the save fails, noting in the job
-  where the new file is (`Job.placed`): saving in its place again carries on with that file, if
-  it's still there whole, rather than saving the book there twice. A rename whose
-  answer is lost is tried once more, unless it went through. As a server can't rename over a file,
+  one that can't be found out about stays with the new file, and the save fails. Each name a book
+  is about to be given on its server is written down in the job first (`Job.placed`), so a try
+  whose rename or delete loses its answer, or that kendai stops between the two, leaves the book
+  where the next finds it: saving again, under a name the user didn't type, carries on with that
+  file, if it's still there whole and in the folder the book's saved in, rather than saving the
+  book there twice. A rename whose answer is lost is tried once more, unless it went through. As a server can't rename over a file,
   a book replacing one in its own format is saved under a numbered name first, "Scan (1).pdf", and
   takes the original's name once that's deleted: never under a hidden name alone, and if the name
   can't be taken back, it stays numbered. One whose original has gone takes its name at once, as a

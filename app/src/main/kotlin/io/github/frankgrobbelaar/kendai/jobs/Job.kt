@@ -60,9 +60,10 @@ data class Job(
      */
     val replaces: Boolean = false,
     /**
-     * Where each book saved in another's place on a server was left beside it, by the other's path,
-     * as removing the other failed: saving it in its place again carries on with it, if it's still
-     * there whole, rather than saving the book there twice.
+     * Where a try to save each book on a server put it, by its original's path, written down before
+     * it took that name: saving it again carries on with it, if it's still there whole, rather than
+     * saving the book there twice, as when the try's answer was lost, kendai was stopped, or the
+     * book it replaces couldn't be removed.
      */
     val placed: Map<String, String> = emptyMap(),
     @Transient val progress: Progress = Progress(),

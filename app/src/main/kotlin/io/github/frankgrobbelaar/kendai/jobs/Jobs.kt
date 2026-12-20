@@ -818,12 +818,17 @@ class Jobs(
                     return SaveOutcome.Failed(SaveFailure.NotAllowed)
                 }
             val original = book.takeIf { saving == Saving.Replace }
-            // Left beside its original by a try that couldn't remove it.
-            val placed = job.placed[book.path]?.takeIf { original != null }
-            val written = savedFiles.write(made, place, original, asked, job.replaces, placed)
+            val placed = job.placed[book.path]
+            val written =
+                savedFiles.write(made, place, original, asked, job.replaces, placed) { name ->
+                    // Written down before the book takes the name on its server, so a try whose
+                    // answer is lost, or that kendai stops, leaves it where the next finds it.
+                    change(job.id) { it.copy(placed = it.placed + (book.path to name)) }
+                    writeDown()
+                }
             val at =
                 when (written) {
-                    is Written.Failed -> return failed(job, book, written)
+                    is Written.Failed -> return SaveOutcome.Failed(written.why)
                     is Written.At -> written.place
                 }
             val size = job.made.getValue(book.path).size
@@ -869,18 +874,6 @@ class Jobs(
             } catch (_: Exception) {
                 // As said above.
             }
-        }
-
-        /**
-         * Why [book], one of [job]'s, wasn't saved, as [written] says, noting down where it was
-         * left on its server beside its original, if it was, for the next try to carry on with.
-         */
-        private fun failed(job: Job, book: JobBook, written: Written.Failed): SaveOutcome {
-            written.placed?.let { placed ->
-                change(job.id) { it.copy(placed = it.placed + (book.path to placed)) }
-                writeDown()
-            }
-            return SaveOutcome.Failed(written.why)
         }
     }
 

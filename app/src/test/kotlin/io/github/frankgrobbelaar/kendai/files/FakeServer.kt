@@ -100,6 +100,11 @@ class FakeServer(private val host: String = "nas") : FileSystem {
      */
     val answersLost: MutableList<String> = CopyOnWriteArrayList()
 
+    /**
+     * Whether a change whose answer is lost leaves it out of reach, till it's [reachable] again.
+     */
+    @Volatile var outOfReachOnceLost = false
+
     /** The files deleted so far, in order. */
     val deleted = CopyOnWriteArrayList<String>()
 
@@ -304,6 +309,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     private fun answering(vararg paths: String) {
         val lost = answersLost.firstOrNull { it in paths } ?: return
         answersLost.remove(lost)
+        if (outOfReachOnceLost) reachable = false
         throw FileSystemException.Unreachable(host)
     }
 
