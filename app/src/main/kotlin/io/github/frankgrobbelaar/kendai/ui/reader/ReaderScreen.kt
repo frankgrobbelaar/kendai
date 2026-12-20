@@ -810,6 +810,7 @@ internal fun BoxScope.BackTo(
     kept: WindowInsets,
     onBack: () -> Unit,
     onStartAgain: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     BackChip(
         offer = offer,
@@ -817,7 +818,8 @@ internal fun BoxScope.BackTo(
         onBack = onBack,
         onStartAgain = onStartAgain,
         modifier =
-            Modifier.align(Alignment.BottomStart)
+            modifier
+                .align(Alignment.BottomStart)
                 .windowInsetsPadding(
                     WindowInsets.displayCutout.union(kept).only(WindowInsetsSides.Horizontal)
                 )

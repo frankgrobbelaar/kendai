@@ -5,6 +5,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- A guide read aloud brings the sentence it reads up from under the way back after a jump, rather
+  than reading it there, hidden, as it could be in a window half the screen's height.
 - Reading a guide aloud passes over rows of marks beside its words, as dots leading to a page,
   rules beside a heading, long arrows and a table's lines, rather than naming each mark; and a guide
   justified with runs of spaces between its words is read in sentences across its lines, rather

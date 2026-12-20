@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +31,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -427,7 +430,8 @@ private fun GuideEffects(
  * [jumps] over them, or, for a finished guide, the way to start again, and TalkBack's [barActions]
  * on each; a link jumps to its section, and words landing on a line from a jump land once it's set.
  * Words [found] are marked, and the sentence read aloud, which [follower] follows once a finger on
- * the guide is lifted. The bottom of the window is kept clear unless the [footShown] does that.
+ * the guide is lifted, clear of the way back. The bottom of the window is kept clear unless the
+ * [footShown] does that.
  */
 @Composable
 private fun GuideText(
@@ -485,20 +489,41 @@ private fun GuideText(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        val from = state.jumps.latest?.from
-        BackTo(
-            offer =
-                from?.let {
-                    BackOffer.ToLine(state.lines.index.sectionAt(it.line)?.code, it.line + 1)
-                } ?: startAgainOffer(state.startAgain, state.further),
-            eink = state.eink,
-            foot = 4.dp + bottom,
-            // The guide keeps Android's bars on the screen.
-            kept = WindowInsets.systemBars,
-            onBack = jumps::back,
-            onStartAgain = jumps::startAgain,
-        )
+        GuideBackTo(state, jumps, follower, bottom)
     }
+}
+
+/**
+ * The way back after the latest of the guide's [jumps], to the line it started from, or for a
+ * finished guide the way to start again, floating over the guide above the [bottom] of the window
+ * it keeps clear. It tells the [follower] how much of the screen's foot it covers, so the sentence
+ * read aloud is kept clear of it.
+ */
+@Composable
+private fun BoxScope.GuideBackTo(
+    state: GuideUiState.Reading,
+    jumps: GuideJumps,
+    follower: GuideFollower,
+    bottom: Dp,
+) {
+    val from = state.jumps.latest?.from
+    val offer =
+        from?.let { BackOffer.ToLine(state.lines.index.sectionAt(it.line)?.code, it.line + 1) }
+            ?: startAgainOffer(state.startAgain, state.further)
+    // The way back's height, with the room under it, from the foot of the window.
+    var chip by remember { mutableIntStateOf(0) }
+    val under = with(LocalDensity.current) { bottom.roundToPx() }
+    SideEffect { follower.covered = if (offer != null) chip - under else 0 }
+    BackTo(
+        offer = offer,
+        eink = state.eink,
+        foot = 4.dp + bottom,
+        // The guide keeps Android's bars on the screen.
+        kept = WindowInsets.systemBars,
+        onBack = jumps::back,
+        onStartAgain = jumps::startAgain,
+        modifier = Modifier.onSizeChanged { chip = it.height },
+    )
 }
 
 /**

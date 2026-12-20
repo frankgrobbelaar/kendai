@@ -2635,7 +2635,10 @@ author a book doesn't name, which the phone's media controls can then show as "n
     sentence a jump starts at is marked, but isn't a move, as the jump has taken the guide there.
     The screen follows each move once, keeping the last it followed as it's made anew
     (`GuideFollower`). A sentence all on the screen stays where it is; otherwise its first row
-    comes to the top, unless it's there already, the sentence longer than the screen. One on the
+    comes to the top, unless it's there already, the sentence longer than the screen. The way back
+    after a jump floats over the foot of the screen, so a sentence under it isn't all on the
+    screen (`GuideFollower.covered`): it comes to the top too, as in a window half the screen's
+    height the way back covers a good share of the guide. One on the
     screen, if only in part, is slid to, or moved to at once in e-ink; one elsewhere is gone to at
     once, as near as how many letters a row holds tells, and then exactly, once its line is set, as
     the screen keeps how each of its lines is set (`SetLines`). Zoomed in, the zoom stays, and the

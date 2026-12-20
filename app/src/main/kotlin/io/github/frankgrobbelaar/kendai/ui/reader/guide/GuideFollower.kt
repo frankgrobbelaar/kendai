@@ -60,14 +60,20 @@ internal class GuideFollower(
     var touching by mutableStateOf(false)
 
     /**
-     * Brings [sentence] onto the screen, unless it's all on it: its first row comes to the top,
-     * unless it's there already, the sentence too long for the screen. Zoomed in, the screen pans
-     * to its start, if that's off it, bringing it to the left margin, or to the right edge for
-     * words that run right to left. A move the reader is making finishes first, as following would
-     * take the guide from under their fingers: a finger on it, a fling or a turn sliding. A
-     * sentence on the screen, if only in part, is slid to, unless turns are made at once, as in
-     * e-ink; one elsewhere is gone to at once, as near as can be told before its line is set, and
-     * then exactly, once it is.
+     * How much of the foot of the screen what floats over the guide covers, the way back after a
+     * jump, in pixels: a sentence under it isn't all on the screen.
+     */
+    var covered by mutableIntStateOf(0)
+
+    /**
+     * Brings [sentence] onto the screen, unless it's all on it, clear of what floats over its foot
+     * ([covered]): its first row comes to the top, unless it's there already, the sentence too long
+     * for the screen. Zoomed in, the screen pans to its start, if that's off it, bringing it to the
+     * left margin, or to the right edge for words that run right to left. A move the reader is
+     * making finishes first, as following would take the guide from under their fingers: a finger
+     * on it, a fling or a turn sliding. A sentence on the screen, if only in part, is slid to,
+     * unless turns are made at once, as in e-ink; one elsewhere is gone to at once, as near as can
+     * be told before its line is set, and then exactly, once it is.
      */
     suspend fun follow(sentence: GuideSentence) {
         awaitStill()
@@ -100,7 +106,7 @@ internal class GuideFollower(
 
     /**
      * How far down the screen [sentence]'s first row is, to scroll it to the top: 0 if the sentence
-     * is all on the screen, or its line isn't set.
+     * is all on the screen, clear of what's [covered] at its foot, or its line isn't set.
      */
     private fun distanceTo(sentence: GuideSentence): Int {
         val start = set[sentence.line] ?: return 0
@@ -109,7 +115,7 @@ internal class GuideFollower(
         val bottom = end?.let {
             scroll.topOf(sentence.endLine)?.plus(it.rowBottom(sentence.endColumn - 1))
         }
-        val shown = top >= 0 && bottom != null && bottom <= scroll.height
+        val shown = top >= 0 && bottom != null && bottom <= scroll.height - covered
         return if (shown) 0 else top
     }
 

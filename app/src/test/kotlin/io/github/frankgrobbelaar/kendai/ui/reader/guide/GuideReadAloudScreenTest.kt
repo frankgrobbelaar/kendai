@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -237,6 +238,27 @@ class GuideReadAloudScreenTest : GuideScreenTesting() {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h440dp")
+    fun `in a short window, a sentence under the way back comes to the top, clear of it`() {
+        openAloud()
+        goToFind(NEAR)
+        val way = compose.onNodeWithText("Back to line 1").fetchSemanticsNode().boundsInRoot
+        val top = moves.last().line
+
+        // A line the way back floats over, all on the screen but for it.
+        val under =
+            (top..top + SCREEN_LINES).first { line ->
+                val row = compose.onAllNodesWithText(saidLine(line)).fetchSemanticsNodes()
+                row.singleOrNull()?.boundsInRoot?.center?.y?.let { it in way.top..way.bottom } ==
+                    true
+            }
+        voice = GuideVoice(saidSentence(under), move = 1)
+        compose.waitForIdle()
+
+        assertEquals(under, moves.last().line)
+    }
+
+    @Test
     fun `zoomed in, the guide keeps its zoom, and pans to where the sentence starts`() {
         openAloud(WIDE_GUIDE)
         compose.onRoot().performTouchInput { spread(Offset(width * NEAR_LEFT, centerY)) }
@@ -345,6 +367,9 @@ class GuideReadAloudScreenTest : GuideScreenTesting() {
         const val ON_SCREEN = 5
         const val NEAR = 40
         const val FAR = 200
+
+        /** More lines of [SAID_GUIDE] than a screen shows. */
+        const val SCREEN_LINES = 40
 
         const val DRAG = 200f
         const val PINCH = 100f
