@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -290,6 +291,10 @@ class LibraryFoldersViewModelTest {
             assertEquals(listOf("Nemo"), freed.value)
         }
 
+    /** What [file] has written down: the folders taken out, each with its books kept offline. */
+    private fun writtenIn(file: File): Map<String, Set<String>> =
+        Json.decodeFromString(file.readText())
+
     @Test
     fun `a folder taken out as kendai ends lets its books kept offline go as it next starts`() =
         runTest {
@@ -297,18 +302,20 @@ class LibraryFoldersViewModelTest {
             foldersScreen(
                 "server:nas/Comics",
                 "server:nas/Shows",
-                "$root/Films",
+                "server:nas/Films",
                 takenOut = written,
             )
             shelve("Nemo", "server:nas/Comics/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
             shelve("Omoo", "server:nas/Shows/Omoo.epub", "server:nas/Shows")
-            shelve("Typee", "$root/Films/Typee.epub", "$root/Films")
+            shelve("Typee", "server:nas/Films/Typee.epub", "server:nas/Films")
             kept += listOf("Nemo", "Omoo", "Typee")
-            // Films is put back with Undo, Shows let go, and Comics is still offered for Undo as
-            // kendai ends.
-            library.putBack(library.removeFolder("$root/Films"))
+            // Films is put back with Undo, which forgets it was taken out, Shows let go, and
+            // Comics is still offered for Undo as kendai ends.
+            library.putBack(library.removeFolder("server:nas/Films"))
+            assertEquals(emptyMap<String, Set<String>>(), writtenIn(written))
             library.letGo(CompletableDeferred(library.removeFolder("server:nas/Shows"))).join()
             library.removeFolder("server:nas/Comics")
+            assertEquals(mapOf("server:nas/Comics" to setOf("Nemo")), writtenIn(written))
 
             // As kendai starts again.
             libraryOf(written).clearLeftovers()
@@ -317,6 +324,29 @@ class LibraryFoldersViewModelTest {
             // Let go of once.
             libraryOf(written).clearLeftovers()
             assertEquals(listOf("Omoo", "Nemo"), freed.value)
+        }
+
+    @Test
+    fun `a folder taken out and added back before it's let go keeps its books kept offline`() =
+        runTest {
+            val written = File(folder.root, "folders-taken-out.json")
+            foldersScreen("server:nas/Comics", "server:nas/Films", takenOut = written)
+            shelve("Nemo", "server:nas/Comics/Nemo.cbz", "server:nas/Comics", BookFormat.Cbz)
+            shelve("Typee", "server:nas/Films/Typee.epub", "server:nas/Films")
+            kept += listOf("Nemo", "Typee")
+
+            // Comics is added back while Undo's offered, before a look finds its books again,
+            // then let go as Undo isn't offered any more.
+            val comics = library.removeFolder("server:nas/Comics")
+            library.addFolders(listOf("server:nas/Comics"))
+            library.letGo(CompletableDeferred(comics)).join()
+            // Films is added back too, but kendai ends before letting it go.
+            library.removeFolder("server:nas/Films")
+            library.addFolders(listOf("server:nas/Films"))
+            libraryOf(written).clearLeftovers()
+
+            assertEquals(emptyList<String>(), freed.value)
+            assertEquals(emptyMap<String, Set<String>>(), writtenIn(written))
         }
 
     @Test

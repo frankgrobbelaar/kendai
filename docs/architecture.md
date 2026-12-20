@@ -1702,10 +1702,12 @@ second `FetchedBooks`), until the user frees its room.
   keep their room until it's let go, so Undo puts them back still kept: once Undo isn't offered, as
   another folder's taken out, or the screen closes, they free it (`Library.letGo`, in the library's
   own scope, as the screen may be closing), but those found on a server the library looks through
-  again by then. Until then they're written down (`TakenOutFolders`, `folders-taken-out.json`, as
-  `KeptFromOldShares` writes its own), so those of a folder kendai ended before letting go, as when
-  it's swiped away while Undo is offered, free their room as it next starts
-  (`Library.clearLeftovers`, `TakenOutFolders.letGoLeftovers`). Undo's time running out lets go only
+  again by then, and all of them if the library looks through the folder itself again, added back
+  meanwhile, as its next look finds them there. Until then they're written down (`TakenOutFolders`,
+  `folders-taken-out.json`, as `KeptFromOldShares` writes its own), so those of a folder kendai
+  ended before letting go, as when it's swiped away while Undo is offered, free their room as it
+  next starts, unless their folder's back by then (`Library.clearLeftovers`,
+  `TakenOutFolders.letGoLeftovers`). Undo's time running out lets go only
   the folder it was for (`forgetRemoved` with its `RemovedItem.id`), not one taken out a moment
   later. Taking the folder out, and Undo putting it back, run in the library's own scope too
   (`removeFolderSoon`, `putBackSoon`), so a screen closed straight after still has them done, and

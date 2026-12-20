@@ -16,7 +16,9 @@ import kotlinx.serialization.json.Json
  * The folders taken out of the library that Undo may still put back, by their paths, each with its
  * books kept offline, by their fingerprints, which keep their room until it's let go. Written down
  * in [file], if there's one, so the books of a folder kendai ended before letting go, as when it's
- * swiped away while Undo is offered, are still let go: as it next starts ([letGoLeftovers]).
+ * swiped away while Undo is offered, are still let go: as it next starts ([letGoLeftovers]). A
+ * folder the library looks through again by then, added back meanwhile, keeps its books' room, as
+ * its next look finds them there.
  */
 internal class TakenOutFolders(
     private val file: File?,
@@ -24,6 +26,8 @@ internal class TakenOutFolders(
     private val keptOffline: () -> Set<String>,
     /** Frees the room a book kept offline takes, by its fingerprint. */
     private val freeOffline: suspend (String) -> Unit,
+    /** The library's folders, and those left out of them, as they are now. */
+    private val tree: suspend () -> FolderTree,
     private val io: CoroutineDispatcher,
 ) {
     private val one = Mutex()
@@ -46,18 +50,21 @@ internal class TakenOutFolders(
 
     /**
      * Lets the folder [removed] took out go: its books kept offline free their room, but those
-     * [staying] in the library, as on a server it looks through again by then.
+     * [staying] in the library, as on a server it looks through again by then, or all of them if it
+     * looks through the folder again.
      */
     suspend fun letGo(removed: RemovedFolder, staying: Set<String>) {
-        val kept = keptOffline()
-        (removed.leaving - staying).filter { it in kept }.forEach { freeOffline(it) }
+        if (!tree().includes(removed.path)) {
+            val kept = keptOffline()
+            (removed.leaving - staying).filter { it in kept }.forEach { freeOffline(it) }
+        }
         done(removed.path, removed.leaving)
     }
 
     /**
      * Lets go the folders taken out as kendai ran before, that it ended before letting go, as
      * [letGo] would have: their books kept offline free their room, but those [staying] in the
-     * library, asked only if there are any.
+     * library, asked only if there are any, and those of a folder it looks through again.
      */
     suspend fun letGoLeftovers(staying: suspend () -> Set<String>) {
         val left = one.withLock {
@@ -65,8 +72,11 @@ internal class TakenOutFolders(
             before
         }
         if (left.isEmpty()) return
+        val now = tree()
+        val (back, gone) = left.entries.partition { now.includes(it.key) }
         // Kept offline as their folders were taken out: freeing one gone since does nothing.
-        (left.values.flatten().toSet() - staying()).forEach { freeOffline(it) }
+        val freeing = gone.flatMap { it.value }.toSet() - back.flatMap { it.value }.toSet()
+        if (freeing.isNotEmpty()) (freeing - staying()).forEach { freeOffline(it) }
         left.forEach { (path, kept) -> done(path, kept) }
     }
 

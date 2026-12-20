@@ -179,7 +179,8 @@ class Library(
 
     private val keptFromOldShares = KeptFromOldShares(oldShares, io)
 
-    private val takenOutFolders = TakenOutFolders(takenOut, keptOffline, freeOffline, io)
+    private val takenOutFolders =
+        TakenOutFolders(takenOut, keptOffline, freeOffline, tree = dao::treeNow, io = io)
 
     /** The servers whose PDFs waited for the reader to close its own. */
     private val pdfsWaiting = MutableStateFlow(emptySet<String>())

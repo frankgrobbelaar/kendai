@@ -40,6 +40,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   several books at once or, with Name it with its series too, for one.
 - Move or copy says where the books come from, as Delete does, and its size is only what goes
   into the folder you're in: a book with a copy there already stays as it is.
+- A server folder taken out of the library and added back before Undo runs out, or before kendai
+  next starts, keeps its books kept offline, rather than letting them go.
 - A cover picked from your pictures while Also write into the files is off is written into the
   book as you picked it once you write its details, rather than not at all.
 - Shrink keeps the thin lines of a black and white scan it scales down in a PDF whose pages are
