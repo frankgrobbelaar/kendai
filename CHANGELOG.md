@@ -51,6 +51,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
 - Details shows how many pages a PDF or a comic has before it's ever opened, counted from its file,
   and a PDF's description, from its subject. On a server, only a CBZ's pages are counted, as the
   rest would be downloaded each time.
+- A folder added to the library inside one left out of another folder of it now shows its books
+  under itself alone, not under the other folder too, and each counts only its own books.
 - Writing a book's edited details into its file no longer leaves a copy of the cover picked for it
   behind in kendai's storage.
 - A PDF whose author line lists its authors with "and", as "Neil Gaiman and Terry Pratchett", or

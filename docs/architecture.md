@@ -1210,8 +1210,11 @@ second `FetchedBooks`), until the user frees its room.
   library has folders on (`Place`): the device, then each server in the order it was added, named as
   it is now. Each holds only its own folders and counts only their books, each once however many
   copies of it there are, as every count of books does, and a server's top folder in the library is
-  its tab's top. Settings › Library folders has a section for each place the same way. Home's offer
-  to add a server comes in above its first book: a home page at its top moves up to show it, and one
+  its tab's top. A library folder chosen inside one left out of another holds its own books, as the
+  look finds them: they show under it alone, not under the other too, inside the folder left out,
+  and each counts only its own, there and in Settings › Library folders (`libraryFoldersOn`,
+  `shelfOf`). Settings › Library folders has a section for each place the same way. Home's offer to
+  add a server comes in above its first book: a home page at its top moves up to show it, and one
   scrolled down stays put. Once a server's folders are chosen, a snackbar counts its books as
   they're found, each book once however many folders it's in, and stays until ten seconds after the
   look ends. A screen reader hears it twice: that books are being found, as it comes into sight (its

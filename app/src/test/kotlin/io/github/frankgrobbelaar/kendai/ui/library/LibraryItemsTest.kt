@@ -101,6 +101,26 @@ class LibraryItemsTest {
     }
 
     @Test
+    fun `a library folder inside one left out holds its own books, shown under it alone`() {
+        val kept = "$books/Skipped/Kept"
+        val shelved = library + shelved("$kept/Typee.epub", "Typee")
+        val roots = listOf(books, download, kept)
+        fun shelf(folder: String?) =
+            shelfOf(shelved, roots, Place.Device, folder, SortAndView(SortBy.Title), item)
+
+        assertEquals(
+            listOf(BookCount(6), BookCount(1, BookKind.Document), BookCount(1, BookKind.Book)),
+            shelf(null).folders.map { it.count },
+        )
+        assertEquals(BookCount(8), shelf(null).count)
+        // Books shows no way into the folder it leaves out, as it holds none of its books.
+        assertEquals(listOf("Classics", "Comics"), shelf(books).folders.map { it.name })
+        assertEquals(BookCount(6), shelf(books).count)
+        assertEquals(listOf(Crumb("Kept", kept)), shelf(kept).crumbs)
+        assertEquals(listOf("Typee"), shelf(kept).books.map { it.title })
+    }
+
+    @Test
     fun `the way down to a folder starts at its library folder`() {
         val deep = shelf("$books/Classics/Russian")
 

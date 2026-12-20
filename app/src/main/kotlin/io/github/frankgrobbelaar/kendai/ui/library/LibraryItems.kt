@@ -101,18 +101,27 @@ internal fun placesOf(roots: List<String>, servers: List<Server>): List<Place> {
 }
 
 /**
- * The library's folders on [place], each with the books in it, by [shelved]. A server's top folder
- * is named after the server.
+ * The library's folders on [place], each with the books it holds, by [shelved]. A server's top
+ * folder is named after the server.
  */
 internal fun libraryFoldersOn(
     shelved: List<ShelvedBook>,
     roots: List<String>,
     place: Place,
-): List<FolderItem> =
-    roots.on(place).map { root ->
+): List<FolderItem> {
+    val here = roots.on(place)
+    return here.map { root ->
         val name = if (place is Place.OnServer && isServerTop(root)) place.name else nameOf(root)
-        FolderItem(root, name, countOf(shelved.filter { it.path.startsWith("$root/") }))
+        FolderItem(root, name, countOf(shelved.filter { holderOf(it, here) == root }))
     }
+}
+
+/**
+ * The library's folder among [roots] that holds [book]: the deepest it's in, as one can be inside
+ * another only within a folder left out of that one, which leaves its books to it.
+ */
+private fun holderOf(book: ShelvedBook, roots: List<String>): String? =
+    rootOf(parentOf(book.path), roots)
 
 /** Those of these folders that are on [place]. */
 private fun List<String>.on(place: Place) = filter { serverIdOf(it) == place.serverId }
@@ -164,7 +173,8 @@ internal fun shelfOf(
     val root = shown?.let { rootOf(it, here) }
     if (shown == null || root == null) return topOf(shelved, roots, place)
     val prefix = "$shown/"
-    val inside = shelved.filter { it.path.startsWith(prefix) }
+    // Not those of a library folder inside it, which hold their own.
+    val inside = shelved.filter { it.path.startsWith(prefix) && holderOf(it, here) == root }
     val (own, deeper) = inside.partition { parentOf(it.path) == shown }
     val folders =
         deeper
