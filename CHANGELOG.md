@@ -44,6 +44,8 @@ What changed in each version of kendai, newest first, in plain words. A release 
   book as you picked it once you write its details, rather than not at all.
 - Shrink keeps the thin lines of a black and white scan it scales down in a PDF whose pages are
   kept as they are: a line a pixel wide is no longer lost.
+- Folders on the phone are chosen in kendai, as a server's are, from the first run's Add another
+  folder and Settings › Library folders, so Download can be added, and folders inside one left out.
 - In e-ink, a swipe across a fixed-layout book's page turns it at once, as a tap does, rather than
   sliding it across; a page zoomed in still pans, and a drag up or down never turns it.
 - A fixed-layout book's page shown alone where two pages show side by side, as a cover often is,

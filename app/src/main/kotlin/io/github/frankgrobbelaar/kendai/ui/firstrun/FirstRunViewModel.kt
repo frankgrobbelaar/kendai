@@ -14,7 +14,9 @@ import io.github.frankgrobbelaar.kendai.files.StorageAccess
 import io.github.frankgrobbelaar.kendai.files.nameOf
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
+import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
+import io.github.frankgrobbelaar.kendai.library.FolderTree
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.ShelvedBook
 import io.github.frankgrobbelaar.kendai.ui.library.BookItem
@@ -73,8 +75,6 @@ data class FirstRunUiState(
     val step: FirstRunStep = FirstRunStep.Welcome,
     /** The folders to choose from, or null while kendai looks for them. */
     val choices: List<FolderChoice>? = null,
-    /** Whether the folder just picked turned out not to be on the device. */
-    val notOnDevice: Boolean = false,
     val progress: Progress = Progress(),
 ) {
     val ticked: Int
@@ -103,6 +103,9 @@ class FirstRunViewModel(
 
     /** Looking for folders with books in, at most once at a time. */
     private var search: Job? = null
+
+    /** The folders kendai's chooser left out of those chosen in it, left out as they're added. */
+    private var leftOut = emptySet<String>()
 
     // Books found so far, kept through the moment between the look ending and its count arriving.
     private val foundSoFar = library.finding.scan(0) { last, finding -> finding?.found ?: last }
@@ -186,40 +189,54 @@ class FirstRunViewModel(
         }
     }
 
-    /** A folder picked with Android's picker, ticked; null for one that isn't on the device. */
-    fun pick(path: String?) {
-        if (path == null) {
-            local.update { it.copy(notOnDevice = true) }
-            return
-        }
-        local.update { it.copy(notOnDevice = false) }
-        if (local.value.choices.orEmpty().any { it.path == path }) {
-            local.update { state ->
-                state.copy(
-                    choices =
-                        state.choices?.map { if (it.path == path) it.copy(ticked = true) else it }
-                )
-            }
-            return
-        }
-        viewModelScope.launch {
-            val choice =
-                FolderChoice(path, nameOf(path), suggestions.countOrNone(path), ticked = true)
-            // Picked twice while it was being counted: it joins once.
-            local.update { state ->
-                if (state.choices.orEmpty().any { it.path == path }) state
-                else state.copy(choices = state.choices.orEmpty() + choice)
+    /**
+     * The folders chosen in kendai's chooser for the device, each ticked among the choices, or
+     * joining them ticked, counted without the folders [FolderChanges.leftOut] of them, which [add]
+     * leaves out too.
+     */
+    fun chose(changes: FolderChanges) {
+        leftOut = leftOut + changes.leftOut
+        val tree = FolderTree(changes.added, changes.leftOut)
+        changes.added.forEach { path ->
+            viewModelScope.launch {
+                val count =
+                    try {
+                        suggestions.count(path, tree = tree)
+                    } catch (_: FileSystemException) {
+                        BookCount(0)
+                    }
+                // One among the choices already, suggested or chosen before, is ticked, not added.
+                local.update { state ->
+                    val choices = state.choices.orEmpty()
+                    state.copy(
+                        choices =
+                            if (choices.none { it.path == path }) {
+                                choices + FolderChoice(path, nameOf(path), count, ticked = true)
+                            } else {
+                                choices.map {
+                                    if (it.path == path) it.copy(count = count, ticked = true)
+                                    else it
+                                }
+                            }
+                    )
+                }
             }
         }
     }
 
-    /** Adds the ticked folders to the library and starts looking for their books. */
+    /**
+     * Adds the ticked folders to the library, leaving out what kendai's chooser left out of them,
+     * and starts looking for their books.
+     */
     fun add() {
         val ticked = local.value.choices.orEmpty().filter { it.ticked }
         if (ticked.isEmpty()) return
         expected = ticked.sumOf { it.count.books }
+        val paths = ticked.map { it.path }
+        // Left out only inside a folder still ticked.
+        val within = leftOut.filter { out -> paths.any { out.startsWith("$it/") } }.toSet()
         viewModelScope.launch {
-            library.addFolders(ticked.map { it.path })
+            library.addFolders(paths, leftOut = within)
             goTo(FirstRunStep.Finding)
         }
     }
@@ -241,7 +258,7 @@ class FirstRunViewModel(
                 try {
                     suggestions.find()
                 } catch (_: FileSystemException) {
-                    // The top of the device can't be read: say nothing was found, and offer a pick.
+                    // The top of the device can't be read: say nothing was found; one's chosen.
                     emptyList()
                 }
             // Folders of documents alone are often bank statements and manuals: not ticked.
@@ -253,11 +270,11 @@ class FirstRunViewModel(
                     ticked = it.count.kind != BookKind.Document,
                 )
             }
-            // Folders picked while kendai looked keep their place and their tick.
+            // Folders chosen while kendai looked keep their place and their tick.
             local.update { state ->
-                val picked = state.choices.orEmpty()
+                val chosen = state.choices.orEmpty()
                 state.copy(
-                    choices = suggested.filter { s -> picked.none { it.path == s.path } } + picked
+                    choices = suggested.filter { s -> chosen.none { it.path == s.path } } + chosen
                 )
             }
         }

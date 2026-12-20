@@ -2,8 +2,6 @@ package io.github.frankgrobbelaar.kendai.ui.firstrun
 
 import android.icu.text.ListFormatter
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +25,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -53,10 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.files.openAllFilesAccess
-import io.github.frankgrobbelaar.kendai.files.pathOfPicked
+import io.github.frankgrobbelaar.kendai.ui.folders.ChooseFoldersRoute
 import io.github.frankgrobbelaar.kendai.ui.kit.BookCover
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
@@ -80,29 +84,43 @@ fun FirstRunRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-            if (tree != null) viewModel.pick(pathOfPicked(tree))
-        }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     // Android's settings are another app: look again whenever kendai comes back.
     LifecycleResumeEffect(viewModel) {
         viewModel.recheckAccess()
         onPauseOrDispose {}
     }
-    BackHandler(enabled = state.step == FirstRunStep.Access || state.step == FirstRunStep.Choose) {
-        viewModel.back()
+    if (choosing) {
+        // Kendai's chooser for the device, whose own state goes as it closes.
+        CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
+            ChooseFoldersRoute(
+                serverId = null,
+                onFinish = { choosing = false },
+                onBack = { choosing = false },
+                // Over the first run's own background, keeping clear of Android's bars, as it does.
+                modifier =
+                    modifier.background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
+                arrange = { viewModel.chose(it) },
+            )
+        }
+    } else {
+        BackHandler(
+            enabled = state.step == FirstRunStep.Access || state.step == FirstRunStep.Choose
+        ) {
+            viewModel.back()
+        }
+        FirstRunScreen(
+            state = state,
+            onStart = viewModel::start,
+            onAllow = { openAllFilesAccess(context) },
+            onBack = viewModel::back,
+            onToggle = viewModel::toggle,
+            onAnother = { choosing = true },
+            onAdd = viewModel::add,
+            onOpenLibrary = onDone,
+            modifier = modifier,
+        )
     }
-    FirstRunScreen(
-        state = state,
-        onStart = viewModel::start,
-        onAllow = { openAllFilesAccess(context) },
-        onBack = viewModel::back,
-        onToggle = viewModel::toggle,
-        onAnother = { picker.launch(null) },
-        onAdd = viewModel::add,
-        onOpenLibrary = onDone,
-        modifier = modifier,
-    )
 }
 
 /**
@@ -367,7 +385,7 @@ private fun Choose(
             )
             if (choices != null) {
                 Choices(choices, onToggle)
-                Another(notOnDevice = state.notOnDevice, onAnother = onAnother)
+                Another(onAnother = onAnother)
             }
         }
         InkButton(
@@ -411,9 +429,9 @@ private fun Choices(
     }
 }
 
-/** Add another folder with Android's picker, and a word on changing them later. */
+/** Add another folder, in kendai's chooser, and a word on changing them later. */
 @Composable
-private fun Another(notOnDevice: Boolean, onAnother: () -> Unit, modifier: Modifier = Modifier) {
+private fun Another(onAnother: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier) {
         LinkButton(
@@ -422,13 +440,6 @@ private fun Another(notOnDevice: Boolean, onAnother: () -> Unit, modifier: Modif
             icon = KendaiIcons.Add,
             modifier = Modifier.padding(top = 8.dp),
         )
-        if (notOnDevice) {
-            Text(
-                text = stringResource(R.string.choose_not_on_device, deviceWord()),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.primary,
-            )
-        }
         Text(
             text = stringResource(R.string.choose_note),
             style = MaterialTheme.typography.bodySmall,

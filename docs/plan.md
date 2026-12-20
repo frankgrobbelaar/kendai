@@ -356,12 +356,13 @@ Tablets and e-ink come in slices, each released on its own:
 - **Banners in a guide, as decided:** the serifs some fonts draw over and under their letters, as
   Georgia11's `7MMF'` and `.JMML.`, are read aloud with a guide, as they look like codes, and a code
   lost is worse than a banner read aloud. Decided on 2026-12-20.
-- **Choosing folders inside kendai.** "Add another folder" uses Android's folder picker, which won't
-  pick the Download folder itself or the top of the storage. Iteration 8 built a folder chooser for
-  servers, but it's a server's throughout: it takes a server's id, name and top folder, says a
-  server's failures, builds its crumbs from a server's path, and looks through that server alone
-  once folders are added. The device would need words of its own on a screen the boards drew for
-  servers, and the first run's Add another folder feeds its suggestions, so it's more than polish.
+- **Choosing the device's folders, the rest:**
+  - The top of the storage itself isn't offered, as kendai names a library folder by its own name,
+    and the top's is a number, as 0: offering it means naming it after the device wherever a
+    folder's named.
+  - In the first run, the chooser opened again doesn't tick what the first run has ticked, and the
+    first run keeps only its step through kendai being closed behind its back, so what's chosen in
+    it, and left out, is chosen again, as its ticks are. Polish.
 - **Clean up, the small things**, from slice 1. Pages are turned, moved a place at a time and
   removed with tools, not dragged; the crop can't be moved by hand, and a page's fixes can't differ
   from the rest, which each want a board. A PDF with text whose pages are drawn again loses its
@@ -544,6 +545,9 @@ Tablets and e-ink come in slices, each released on its own:
   - Edit details' Kind, which the board's three books don't have; its numbered list's up and down
     buttons, and the list scrolling a few books high; and Also write into the files' note naming
     the formats it writes, where the board says "and comics".
+  - Choosing the device's folders, from the first run's Add another folder and Settings › Library
+    folders: the server's chooser in the device's words, "Choose folders on this phone", its path
+    from Device, and its failures shown with a folder rather than a server.
 - **Keyboard on turning,** polish: turning the phone while typing in the library's search still puts
   the keyboard away. The search keeps that it was up, but it doesn't come back on the emulator; find
   out why.

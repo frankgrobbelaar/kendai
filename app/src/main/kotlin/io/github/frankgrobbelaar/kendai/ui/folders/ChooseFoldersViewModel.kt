@@ -121,11 +121,19 @@ enum class TickWhy {
 
 @Immutable
 data class ChooseFoldersUiState(
-    /** The server's name. */
+    /** The server's name, or empty on the device ([onDevice]) or for a server that's gone. */
     val server: String = "",
-    /** The folders from the server's top down to the one open, by name. */
+    /** Whether the folders are the device's own, not a server's. */
+    val onDevice: Boolean = false,
+    /**
+     * The folders from the top of the device or the server down to the one open, by name, but for
+     * the top, which is named after the device or the server.
+     */
     val crumbs: List<String> = emptyList(),
-    /** The folder open, if it holds books itself, to choose with all it holds. */
+    /**
+     * The folder open, if it holds books itself, to choose with all it holds: unnamed at a server's
+     * top, which is named after the server, and never the device's top.
+     */
     val here: FolderChoice? = null,
     /** The folders in the one open, or null while they're listed. */
     val folders: List<FolderChoice>? = null,
@@ -141,13 +149,14 @@ data class ChooseFoldersUiState(
     val failure: ListingFailure? = null,
     /** The changes were made: the chooser can close. */
     val saved: Boolean = false,
-    /** Where the library's folders on the server are, which are chosen already. */
+    /** Where the library's folders on the device or the server are, which are chosen already. */
     val held: Set<String> = emptySet(),
-    /** Where the folders left out of the library's on the server are. */
+    /** Where the folders left out of the library's on the device or the server are. */
     val leftOut: Set<String> = emptySet(),
 ) {
     /**
-     * The library's folders on the server, and those left out of them, as the changes make them.
+     * The library's folders on the device or the server, and those left out of them, as the changes
+     * make them.
      */
     val tree = FolderTree(held - takingOut + chosen, leftOut - puttingBack + leavingOut)
 
@@ -232,20 +241,23 @@ data class ChooseFoldersUiState(
 }
 
 /**
- * Choosing which folders on a server join the library: the server's folders, a level at a time,
- * each with the books it holds, as kendai's own folder chooser shows them.
+ * Choosing which folders on the device, or on the server with [serverId], join the library: its
+ * folders, a level at a time, each with the books it holds, as kendai's own folder chooser shows
+ * them. Saving makes the changes in the library, or, for the first run, hands them to it to make
+ * with the rest it adds ([arrange]).
  */
 class ChooseFoldersViewModel(
-    private val serverId: String,
+    private val serverId: String?,
     private val servers: Servers,
     private val files: FileSystem,
     private val library: Library,
     private val saved: SavedStateHandle,
+    private val arrange: suspend (FolderChanges) -> Unit = library::arrange,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(ChooseFoldersUiState())
+    private val mutableState = MutableStateFlow(ChooseFoldersUiState(onDevice = serverId == null))
     val state: StateFlow<ChooseFoldersUiState> = mutableState.asStateFlow()
 
-    private val counter = FolderSuggestions(files, root = "", onServer = true)
+    private val counter = FolderSuggestions(files, root = "", onServer = serverId != null)
 
     /** Where the folder open is listed and counted, cancelled as another opens. */
     private var opened = folderScope()
@@ -258,8 +270,11 @@ class ChooseFoldersViewModel(
      */
     private val treeKnown = CompletableDeferred<Unit>()
 
-    /** The server's top folder, as a location. */
-    private var top = serverLocation(serverId, "/")
+    /** The top folder: the device's storage, or the server's, as a location. */
+    private var top = serverId?.let { serverLocation(it, "/") } ?: library.storageRoot
+
+    /** The device's Android folder, which the library doesn't look in, so isn't offered. */
+    private val android = "${library.storageRoot}/Android".takeIf { serverId == null }
 
     init {
         mutableState.update {
@@ -271,22 +286,24 @@ class ChooseFoldersViewModel(
             )
         }
         viewModelScope.launch {
-            val server = servers.find(serverId)
-            if (server == null) {
-                mutableState.update { it.copy(failure = ListingFailure.Gone) }
-                return@launch
+            if (serverId != null) {
+                val server = servers.find(serverId)
+                if (server == null) {
+                    mutableState.update { it.copy(failure = ListingFailure.Gone) }
+                    return@launch
+                }
+                top = serverLocation(serverId, server.root)
+                mutableState.update { it.copy(server = server.name) }
             }
-            top = serverLocation(serverId, server.root)
-            mutableState.update { it.copy(server = server.name) }
             list(saved[FOLDER] ?: top)
         }
         viewModelScope.launch {
             library.tree.collect { tree ->
-                val onServer = { path: String -> serverIdOf(path) == serverId }
+                val inPlace = { path: String -> serverIdOf(path) == serverId }
                 mutableState.update {
                     it.copy(
-                        held = tree.folders.filterTo(mutableSetOf(), onServer),
-                        leftOut = tree.leftOut.filterTo(mutableSetOf(), onServer),
+                        held = tree.folders.filterTo(mutableSetOf(), inPlace),
+                        leftOut = tree.leftOut.filterTo(mutableSetOf(), inPlace),
                     )
                 }
                 treeKnown.complete(Unit)
@@ -299,7 +316,7 @@ class ChooseFoldersViewModel(
         list(location)
     }
 
-    /** Up a folder; false at the server's top, where Back leaves the chooser. */
+    /** Up a folder; false at the top, where Back leaves the chooser. */
     fun up(): Boolean {
         val open = saved.get<String>(FOLDER) ?: top
         if (open == top) return false
@@ -335,13 +352,13 @@ class ChooseFoldersViewModel(
     /**
      * Makes the changes: adds the folders chosen to the library, takes out its folders unticked,
      * leaves out those unticked inside its folders and puts back those ticked again, then looks
-     * through them.
+     * through them; or, for the first run, hands them to it ([arrange]).
      */
     fun save() {
         val state = mutableState.value
         if (!state.changed) return
         viewModelScope.launch {
-            library.arrange(
+            arrange(
                 FolderChanges(state.chosen, state.leavingOut, state.puttingBack, state.takingOut)
             )
             mutableState.update { it.copy(saved = true) }
@@ -361,7 +378,7 @@ class ChooseFoldersViewModel(
         opened = folderScope()
         mutableState.update {
             it.copy(
-                crumbs = crumbsOf(location, it.server),
+                crumbs = crumbsOf(location),
                 here = null,
                 folders = null,
                 failure = null,
@@ -371,7 +388,10 @@ class ChooseFoldersViewModel(
             val (entries, ids) =
                 try {
                     // In its turn among the counts, as the last folder's may still be asked for.
-                    val entries = counter.listAfresh(location).filterNot { it.name.startsWith(".") }
+                    val entries =
+                        counter.listAfresh(location).filterNot {
+                            it.name.startsWith(".") || it.path == android
+                        }
                     entries to idsOf(location, entries.filter { it.isFolder })
                 } catch (e: FileSystemException) {
                     mutableState.update { it.copy(failure = listingFailureOf(e)) }
@@ -379,8 +399,10 @@ class ChooseFoldersViewModel(
                 }
             val books = entries.filter { !it.isFolder }.mapNotNull { BookFormat.of(it.name) }
             val name = mutableState.value.crumbs.lastOrNull().orEmpty()
+            // The top of the device's storage isn't offered itself: kendai names a folder by its
+            // own name, and the top's is a number, as 0.
             val here =
-                if (books.isEmpty()) null
+                if (books.isEmpty() || serverId == null && location == top) null
                 else
                     FolderChoice(
                         location,
@@ -454,9 +476,13 @@ class ChooseFoldersViewModel(
         }
     }
 
-    /** The names from the server's top down to [location], the top named after the server. */
-    private fun crumbsOf(location: String, server: String): List<String> =
-        listOf(server) + serverPathOf(location).split('/').filter { it.isNotEmpty() }
+    /** The names of the folders from the top of the device or the server down to [location]. */
+    private fun crumbsOf(location: String): List<String> {
+        val path =
+            if (serverId == null) location.removePrefix(library.storageRoot)
+            else serverPathOf(location)
+        return path.split('/').filter { it.isNotEmpty() }
+    }
 
     companion object {
         private const val FOLDER = "folder"
@@ -465,7 +491,14 @@ class ChooseFoldersViewModel(
         private const val PUTTING_BACK = "puttingBack"
         private const val TAKING_OUT = "takingOut"
 
-        fun factory(serverId: String): ViewModelProvider.Factory = viewModelFactory {
+        /**
+         * The chooser for the device's folders, or the server's with [serverId], making the changes
+         * in the library, or, for the first run, handing them to [arrange].
+         */
+        fun factory(
+            serverId: String?,
+            arrange: (suspend (FolderChanges) -> Unit)? = null,
+        ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as KendaiApplication).container
                 ChooseFoldersViewModel(
@@ -474,6 +507,7 @@ class ChooseFoldersViewModel(
                     files = container.locations,
                     library = container.library,
                     saved = createSavedStateHandle(),
+                    arrange = arrange ?: container.library::arrange,
                 )
             }
         }

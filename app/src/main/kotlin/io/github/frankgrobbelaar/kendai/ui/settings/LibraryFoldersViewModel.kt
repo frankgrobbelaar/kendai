@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -49,8 +48,6 @@ data class LibraryFoldersUiState(
     val places: List<PlaceFolders>? = null,
     /** Every server, as Add a folder offers them, each named as it is now. */
     val servers: List<Place.OnServer> = emptyList(),
-    /** Whether the folder just picked turned out not to be on the device. */
-    val notOnDevice: Boolean = false,
     /** The folders hidden from the library, the device's first, then by name. */
     val hiddenFolders: List<HiddenFolderItem> = emptyList(),
     /**
@@ -108,8 +105,6 @@ class LibraryFoldersViewModel(
     private val storageRoot: String,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
-    private val notOnDevice = MutableStateFlow(false)
-
     /** The folder just taken out, with what went with it once it's gone. */
     private val removal = MutableStateFlow<Removal?>(null)
 
@@ -158,13 +153,8 @@ class LibraryFoldersViewModel(
             .flowOn(compute)
 
     val state: StateFlow<LibraryFoldersUiState> =
-        combine(folders, notOnDevice, hidden, removal) {
-                folders,
-                notOnDevice,
-                (hiddenFolders, hiddenBooks),
-                removal ->
+        combine(folders, hidden, removal) { folders, (hiddenFolders, hiddenBooks), removal ->
                 folders.copy(
-                    notOnDevice = notOnDevice,
                     hiddenFolders = hiddenFolders,
                     hiddenBooks = hiddenBooks,
                     removed = removal?.item,
@@ -176,16 +166,6 @@ class LibraryFoldersViewModel(
                 LibraryFoldersUiState(),
             )
 
-    /** Adds a folder picked with Android's picker; null for one that isn't on the device. */
-    fun add(path: String?) {
-        notOnDevice.value = path == null
-        if (path == null) return
-        viewModelScope.launch {
-            library.addFolders(listOf(path))
-            library.lookSoon()
-        }
-    }
-
     /**
      * Takes [path] out of the library; its files stay where they are. Until [forgetRemoved], [undo]
      * puts it back, and the folder taken out before it is let go. Taken out and put back in the
@@ -193,7 +173,6 @@ class LibraryFoldersViewModel(
      * waits for a folder that was never taken out.
      */
     fun remove(path: String) {
-        notOnDevice.update { false }
         val name =
             state.value.places.orEmpty().flatMap { it.folders }.find { it.path == path }?.name
                 ?: nameOf(path)

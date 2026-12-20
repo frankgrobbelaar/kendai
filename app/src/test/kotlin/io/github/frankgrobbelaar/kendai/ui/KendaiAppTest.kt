@@ -275,6 +275,37 @@ class KendaiAppTest {
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
+    fun `the device's folders are chosen in kendai from Library folders, Download too`() {
+        val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
+        Samples.epub(File(app.root, "Download/Kokoro.epub").apply { parentFile?.mkdirs() })
+        compose.setContent { KendaiTheme { KendaiApp() } }
+        place("Settings").performClick()
+        compose.onNodeWithText("Folders").performScrollTo().performClick()
+
+        // Without a server, Add a folder goes straight to the device's folders.
+        compose.waitForText("Add a folder")
+        compose.onNodeWithText("Add a folder").performClick()
+        compose.waitForText("Choose folders on this phone")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription("Choose Download")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Choose Download").performClick()
+        compose.onNodeWithText("Add 1 folder").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription("Remove Download on this device")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithText("Library folders").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
     fun `Settings › Sync goes through a folder chosen on a server, until it's stopped`() {
         val app = RuntimeEnvironment.getApplication() as TestKendaiApplication
         val nas = Server(id = "nas", name = "NAS", kind = Server.Kind.Smb, host = "nas", port = 445)

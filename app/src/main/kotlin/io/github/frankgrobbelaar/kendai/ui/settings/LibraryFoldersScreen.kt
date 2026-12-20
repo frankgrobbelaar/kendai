@@ -1,7 +1,5 @@
 package io.github.frankgrobbelaar.kendai.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
 import io.github.frankgrobbelaar.kendai.files.isServerTop
-import io.github.frankgrobbelaar.kendai.files.pathOfPicked
 import io.github.frankgrobbelaar.kendai.ui.kit.BookRow
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.KendaiDialog
@@ -45,28 +42,28 @@ import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.Overline
 import io.github.frankgrobbelaar.kendai.ui.kit.RuleButton
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
-import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 import io.github.frankgrobbelaar.kendai.ui.library.FolderItem
 import io.github.frankgrobbelaar.kendai.ui.library.Place
 import io.github.frankgrobbelaar.kendai.ui.library.placeName
 import kotlinx.coroutines.delay
 
+/**
+ * Settings › Library folders, adding a folder on the device in kendai's chooser ([onAddOnDevice])
+ * or on the server with the id given ([onAddOn]).
+ */
 @Composable
 fun LibraryFoldersRoute(
     onBack: () -> Unit,
+    onAddOnDevice: () -> Unit,
     onAddOn: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryFoldersViewModel = viewModel(factory = LibraryFoldersViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-            if (tree != null) viewModel.add(pathOfPicked(tree))
-        }
     LibraryFoldersScreen(
         state = state,
         onBack = onBack,
-        onAdd = { picker.launch(null) },
+        onAdd = onAddOnDevice,
         onAddOn = onAddOn,
         onRemove = viewModel::remove,
         modifier = modifier,
@@ -86,10 +83,9 @@ class Removing(val onUndo: () -> Unit = {}, val onForget: (Int) -> Unit = {})
 /**
  * Settings › Library folders, as on the design's settings board: the folders the library holds, by
  * place, each with Remove and the folders left out of it under it, each with Put back, then Add a
- * folder, which asks where when there are servers: on the device, with Android's picker, or on a
- * server, with kendai's chooser. Removing one never deletes a file, and the Kit's snackbar offers
- * to undo it a while ([removing]). The folders and books hidden from the library wait below, each
- * with Unhide.
+ * folder, which asks where when there are servers, the device or a server, each chosen in kendai's
+ * chooser. Removing one never deletes a file, and the Kit's snackbar offers to undo it a while
+ * ([removing]). The folders and books hidden from the library wait below, each with Unhide.
  */
 @Composable
 fun LibraryFoldersScreen(
@@ -171,13 +167,6 @@ private fun Folders(
                     onClick = onAdd,
                     icon = KendaiIcons.Add,
                     modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                )
-            }
-            if (state.notOnDevice) {
-                Text(
-                    text = stringResource(R.string.choose_not_on_device, deviceWord()),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.primary,
                 )
             }
             if (state.hiddenFolders.isNotEmpty() || state.hiddenBooks.isNotEmpty()) {

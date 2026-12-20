@@ -7,6 +7,7 @@ import io.github.frankgrobbelaar.kendai.files.DeviceFileSystem
 import io.github.frankgrobbelaar.kendai.library.BookCount
 import io.github.frankgrobbelaar.kendai.library.BookKind
 import io.github.frankgrobbelaar.kendai.library.Covers
+import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.library.FolderSuggestions
 import io.github.frankgrobbelaar.kendai.library.Library
 import io.github.frankgrobbelaar.kendai.library.LibraryDatabase
@@ -24,7 +25,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,9 +38,6 @@ import org.robolectric.RuntimeEnvironment
 class FirstRunViewModelTest {
     @get:Rule val main = MainDispatcherRule()
     @get:Rule val folder = TemporaryFolder()
-
-    /** Somewhere else to pick a folder from, such as an SD card. */
-    @get:Rule val card = TemporaryFolder()
 
     private lateinit var database: LibraryDatabase
     private var granted = false
@@ -151,26 +148,29 @@ class FirstRunViewModelTest {
     }
 
     @Test
-    fun `a folder picked elsewhere joins the choices, ticked`() = runTest {
-        granted = true
-        val comics = File(card.root, "Comics").apply { mkdirs() }
-        Samples.text(File(comics, "Nemo.cbz"), "not really a comic")
-        val picked = comics.toPath().invariantSeparatorsPathString
-        val firstRun = firstRun()
-        firstRun.start()
-        firstRun.state.first { it.choices != null }
+    fun `folders chosen in kendai's chooser join the choices ticked, and are added as chosen`() =
+        runTest {
+            granted = true
+            Samples.epub(file("Books/Novels/Emma.epub"), title = "Emma")
+            Samples.epub(file("Books/Novels/Old/Typee.epub"), title = "Typee")
+            val novels = "$root/Books/Novels"
+            val firstRun = firstRun()
+            firstRun.start()
+            firstRun.state.first { it.choices != null }
+            firstRun.toggle("$root/Books")
 
-        firstRun.pick(null)
-        assertTrue(firstRun.state.value.notOnDevice)
-        firstRun.pick(picked)
+            firstRun.chose(FolderChanges(added = setOf(novels), leftOut = setOf("$novels/Old")))
 
-        val state = firstRun.state.first { it.ticked == 2 }
-        assertEquals(
-            FolderChoice(picked, "Comics", BookCount(1, BookKind.Comic), ticked = true),
-            state.choices?.last(),
-        )
-        assertEquals(false, state.notOnDevice)
-    }
+            // Counted without the folder left out of it, which is left out as it's added.
+            val state = firstRun.state.first { s -> s.choices.orEmpty().any { it.path == novels } }
+            assertEquals(
+                FolderChoice(novels, "Novels", BookCount(1, BookKind.Book), ticked = true),
+                state.choices?.last(),
+            )
+            firstRun.add()
+            assertEquals(1, firstRun.state.first { it.progress.done }.progress.found)
+            assertEquals(listOf(novels), library.folders.first())
+        }
 
     @Test
     fun `going back and on again while folders are looked for lists each one once`() = runTest {

@@ -343,12 +343,14 @@ class Library(
     fun countOn(serverId: String): Flow<Int> = dao.countUnder(serverLocation(serverId, "/") + "/")
 
     /**
-     * Adds [paths] to the library's folders. One inside a folder the library looks through already
-     * isn't added, since its books are found anyway; a folder the library holds inside a new one
-     * gives way ([FolderTree.tidied]).
+     * Adds [paths] to the library's folders, those [leftOut] of them left out. One inside a folder
+     * the library looks through already isn't added, since its books are found anyway; a folder the
+     * library holds inside a new one gives way ([FolderTree.tidied]).
      */
-    suspend fun addFolders(paths: List<String>) {
-        withContext(io) { dao.arrange(FolderChanges(added = paths.toSet()), clock()) }
+    suspend fun addFolders(paths: List<String>, leftOut: Set<String> = emptySet()) {
+        withContext(io) {
+            dao.arrange(FolderChanges(added = paths.toSet(), leftOut = leftOut), clock())
+        }
     }
 
     /**

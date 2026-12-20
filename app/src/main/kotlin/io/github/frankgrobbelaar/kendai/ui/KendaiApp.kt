@@ -98,6 +98,9 @@ import kotlinx.serialization.Serializable
 /** Settings › Library folders: the folders the library holds. */
 @Serializable data object LibraryFolders : NavKey
 
+/** Choosing the device's folders that join the library, from Library folders. */
+@Serializable data object ChooseDeviceFolders : NavKey
+
 /** Settings › Text recognition: the languages Clean up reads text in, downloaded when asked. */
 @Serializable data object TextRecognitionPage : NavKey
 
@@ -413,16 +416,11 @@ private fun screensFor(place: Place, history: NavBackStack<NavKey>, crossings: C
                 onLicences = { history.open(Licences, from = SettingsHome) },
             )
         }
+        folderScreens(keyIn, history)
         serverScreens(keyIn, history, crossings)
         syncScreens(keyIn, history)
         entry<ReadingDefaultsPage>(keyIn) {
             ReadingDefaultsRoute(onBack = { history.leave(ReadingDefaultsPage) })
-        }
-        entry<LibraryFolders>(keyIn) {
-            LibraryFoldersRoute(
-                onBack = { history.leave(LibraryFolders) },
-                onAddOn = { history.open(ChooseServerFolders(it), from = LibraryFolders) },
-            )
         }
         entry<TextRecognitionPage>(keyIn) {
             TextRecognitionRoute(onBack = { history.leave(TextRecognitionPage) })
@@ -521,6 +519,27 @@ private fun EntryProviderScope<NavKey>.syncScreens(
     }
     entry<ChooseSyncFolder>(keyIn) { key ->
         SyncFolderRoute(key = key, onClose = { history.leave(key) })
+    }
+}
+
+/**
+ * Settings › Library folders, and choosing the device's folders from it, opened over Settings in
+ * [history].
+ */
+private fun EntryProviderScope<NavKey>.folderScreens(
+    keyIn: (NavKey) -> Any,
+    history: NavBackStack<NavKey>,
+) {
+    entry<LibraryFolders>(keyIn) {
+        LibraryFoldersRoute(
+            onBack = { history.leave(LibraryFolders) },
+            onAddOnDevice = { history.open(ChooseDeviceFolders, from = LibraryFolders) },
+            onAddOn = { history.open(ChooseServerFolders(it), from = LibraryFolders) },
+        )
+    }
+    entry<ChooseDeviceFolders>(keyIn) {
+        val close = { history.leave(ChooseDeviceFolders) }
+        ChooseFoldersRoute(serverId = null, onFinish = close, onBack = close)
     }
 }
 

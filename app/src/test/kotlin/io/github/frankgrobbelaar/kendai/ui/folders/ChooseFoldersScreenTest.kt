@@ -19,6 +19,7 @@ import io.github.frankgrobbelaar.kendai.servers.Secret
 import io.github.frankgrobbelaar.kendai.servers.Server
 import io.github.frankgrobbelaar.kendai.ui.theme.KendaiTheme
 import io.github.frankgrobbelaar.kendai.ui.waitForText
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -53,8 +54,8 @@ class ChooseFoldersScreenTest {
         }
     }
 
-    /** The chooser for the server with [serverId]. */
-    private fun show(serverId: String = "nas") {
+    /** The chooser for the server with [serverId], or the device's, for none. */
+    private fun show(serverId: String? = "nas") {
         compose.setContent {
             KendaiTheme {
                 ChooseFoldersRoute(
@@ -209,6 +210,54 @@ class ChooseFoldersScreenTest {
         compose.onNodeWithText("Try again").assertDoesNotExist()
         // With no name to put in it, the title doesn't leave a gap.
         compose.onNodeWithText("Choose folders").assertExists()
+    }
+
+    @Test
+    fun `the device's folders are chosen from the top of its storage, Download too`() {
+        File(app.root, "Download").mkdirs()
+        File(app.root, "Download/Kokoro.epub").writeBytes(byteArrayOf(1))
+        File(app.root, "Typee.epub").writeBytes(byteArrayOf(2))
+        File(app.root, "Android/media").mkdirs()
+        File(app.root, "Android/media/Emma.epub").writeBytes(byteArrayOf(3))
+        show(serverId = null)
+
+        compose.waitForText("Choose folders on this phone")
+        waitForTick("Choose Download")
+        // Neither the top itself, which kendai couldn't name, nor Android's own folder.
+        compose.onNodeWithText("Books in Device").assertDoesNotExist()
+        compose.onNodeWithText("Android").assertDoesNotExist()
+        compose.onNodeWithText("1 folder").assertExists()
+        compose.onNodeWithContentDescription("Choose Download").performClick()
+        compose.onNodeWithText("Add 1 folder").performClick()
+
+        // Compose is let run while waiting, as nothing on screen says the chooser is done.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.waitForIdle()
+            added
+        }
+        val folders = runBlocking { app.container.library.folders.first() }
+        assertEquals(listOf("${app.root}/Download"), folders)
+    }
+
+    @Test
+    fun `a device folder gone by the time it's opened says so, as the device's`() {
+        val books = File(app.root, "Books").apply { mkdirs() }
+        File(books, "Kokoro.epub").writeBytes(byteArrayOf(1))
+        show(serverId = null)
+        waitForTick("Choose Books")
+
+        books.deleteRecursively()
+        compose.onNodeWithText("Books").performClick()
+
+        compose.waitForText("This folder isn't on this phone any more.")
+        compose.onNodeWithText("Device › Books").assertExists()
+    }
+
+    /** Waits for the tick described as [choose], shown once its folder's books are counted. */
+    private fun waitForTick(choose: String) {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription(choose).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

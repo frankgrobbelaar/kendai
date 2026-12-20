@@ -1618,11 +1618,19 @@ second `FetchedBooks`), until the user frees its room.
   every library folder hidden, the library says so, rather than that it has none, with Unhide
   folders, which opens Library folders, and no search (`LibraryUiState.foldersHidden`).
 - **Folders** are chosen in the first run from the ones at the top of the storage that hold books,
-  or anywhere with Android's folder picker, whose answer is turned back into a path. A folder inside
-  one the library holds isn't added twice, and one the library holds inside a new one gives way to
-  it, its books found through the new one at once, so they stay, even with the server out of reach
-  (`FoldersDao.arrange`). A server's folders are chosen in kendai's own chooser
-  (`ChooseFoldersScreen`): the folders
+  or in kendai's own chooser (`ChooseFoldersScreen`), as the device's and each server's are from
+  Settings › Library folders. A folder inside one the library holds isn't added twice, and one the
+  library holds inside a new one gives way to it, its books found through the new one at once, so
+  they stay, even with the server out of reach (`FoldersDao.arrange`). On the device the chooser
+  starts at the top of the storage, leaving out its Android folder, as the library doesn't look
+  there, and the top's own books, as kendai names a folder by its own name and the top's is a
+  number, as 0; it says a folder's gone, kept from kendai or unreadable in the device's words
+  (`ChooseFoldersUiState.onDevice`). The first run's Add another folder opens it in the first run's
+  place, its ViewModel kept in a store of its own that goes as it closes
+  (`rememberViewModelStoreOwner`), and saving hands what's chosen to the first run
+  (`ChooseFoldersViewModel.arrange`), which ticks each among its folders, counted without the
+  folders left out inside it, and leaves those out as it adds them (`Library.addFolders`). The
+  chooser shows the folders
   where you are, each counted as it's listed, and, when the folder holds books itself, a first row
   to choose it with everything in it. Counting goes as deep as the library looks, so a folder shows
   the book files the library would find, each once however it's reached and never round a loop, as a
@@ -1708,10 +1716,10 @@ second `FetchedBooks`), until the user frees its room.
   save what's typed first if it would reach the server another way, as the chooser looks at the
   server as saved, and from Settings › Library folders, whose folders are grouped by place, as on
   the design's board, with one Add a folder after them all, a full-width button: it asks where the
-  folder is, on the device or on any server, with folders or not, and goes straight to Android's
-  picker while there's no server. A new server's ends on Home, which says how its books are coming
-  in; any other goes back to where it was opened from, the edit screen keeping what's typed
-  (`ChooseServerFolders.justAdded`).
+  folder is, on the device or on any server, with folders or not, and goes straight to the device's
+  folders while there's no server (`ChooseDeviceFolders`). A new server's ends on Home, which says
+  how its books are coming in; any other goes back to where it was opened from, the edit screen
+  keeping what's typed (`ChooseServerFolders.justAdded`).
 - **Locations:** a path on the device is kept as it is, and one on a server as
   `server:<id>/path/on/it`, the server's top folder being `server:<id>`, which is never shown: it's
   named after the server. `Locations` is the file system over both: it sends a path to the device or

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.frankgrobbelaar.kendai.R
+import io.github.frankgrobbelaar.kendai.library.FolderChanges
 import io.github.frankgrobbelaar.kendai.ui.kit.EmptyState
 import io.github.frankgrobbelaar.kendai.ui.kit.FolderRow
 import io.github.frankgrobbelaar.kendai.ui.kit.InkButton
@@ -45,15 +46,21 @@ import io.github.frankgrobbelaar.kendai.ui.kit.KendaiTopBar
 import io.github.frankgrobbelaar.kendai.ui.kit.LinkButton
 import io.github.frankgrobbelaar.kendai.ui.kit.TickBox
 import io.github.frankgrobbelaar.kendai.ui.kit.bookCountLabel
+import io.github.frankgrobbelaar.kendai.ui.kit.deviceWord
 
+/**
+ * Choosing the device's folders, or those on the server with [serverId]: what's changed is made in
+ * the library, or, for the first run, handed to it ([arrange]).
+ */
 @Composable
 fun ChooseFoldersRoute(
-    serverId: String,
+    serverId: String?,
     onFinish: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    arrange: (suspend (FolderChanges) -> Unit)? = null,
     viewModel: ChooseFoldersViewModel =
-        viewModel(key = serverId, factory = ChooseFoldersViewModel.factory(serverId)),
+        viewModel(key = serverId, factory = ChooseFoldersViewModel.factory(serverId, arrange)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val finish by rememberUpdatedState(onFinish)
@@ -84,10 +91,10 @@ class ChooseFoldersActions(
 )
 
 /**
- * Choosing a server's folders, as on the design's board: where you are, the folders there with the
- * books each holds, ticked to join the library or unticked to leave them out of a folder that does,
- * and the books in the folder itself, if any. The button adds the folders chosen, or saves the
- * changes once any are left out or put back.
+ * Choosing the device's or a server's folders, as on the design's board for a server's: where you
+ * are, the folders there with the books each holds, ticked to join the library or unticked to leave
+ * them out of a folder that does, and the books in the folder itself, if any. The button adds the
+ * folders chosen, or saves the changes once any are left out or put back.
  */
 @Composable
 fun ChooseFoldersScreen(
@@ -95,12 +102,17 @@ fun ChooseFoldersScreen(
     actions: ChooseFoldersActions,
     modifier: Modifier = Modifier,
 ) {
+    // The top's name: the device's, or the server's.
+    val top = if (state.onDevice) stringResource(R.string.library_device) else state.server
     Column(modifier.fillMaxSize()) {
         KendaiTopBar(
-            // A server that's gone has no name to put in the title.
             title =
-                if (state.server.isEmpty()) stringResource(R.string.choose_title)
-                else stringResource(R.string.choose_server_title, state.server),
+                when {
+                    state.onDevice -> stringResource(R.string.choose_device_title, deviceWord())
+                    // A server that's gone has no name to put in the title.
+                    state.server.isEmpty() -> stringResource(R.string.choose_title)
+                    else -> stringResource(R.string.choose_server_title, state.server)
+                },
             onBack = actions.onBack,
         )
         Column(
@@ -108,21 +120,21 @@ fun ChooseFoldersScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 4.dp)
         ) {
-            Where(state)
+            Where(state, top)
             Text(
                 text = stringResource(R.string.choose_server_intro),
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
             )
             when {
-                state.failure != null -> Failure(state.failure, state.server, actions.onRetry)
+                state.failure != null -> Failure(state.failure, state, actions.onRetry)
                 state.folders == null ->
                     Text(
                         text = stringResource(R.string.choose_server_listing),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                else -> Choices(state, actions)
+                else -> Choices(state, top, actions)
             }
             Text(
                 text = stringResource(R.string.choose_server_note),
@@ -154,19 +166,10 @@ fun ChooseFoldersScreen(
 
 /** Why the folder open couldn't be listed, with Try again unless the server's gone. */
 @Composable
-private fun Failure(failure: ListingFailure, server: String, onRetry: () -> Unit) {
-    val body =
-        when (failure) {
-            ListingFailure.NoAnswer -> stringResource(R.string.choose_server_failed_body, server)
-            ListingFailure.Missing -> stringResource(R.string.choose_server_missing_body, server)
-            is ListingFailure.ShareGone ->
-                stringResource(R.string.choose_server_share_gone_body, server, failure.share)
-            ListingFailure.Locked -> stringResource(R.string.choose_server_locked_body, server)
-            ListingFailure.SetUp -> stringResource(R.string.choose_server_set_up_body, server)
-            ListingFailure.Gone -> stringResource(R.string.choose_server_gone_body)
-        }
+private fun Failure(failure: ListingFailure, state: ChooseFoldersUiState, onRetry: () -> Unit) {
+    val body = if (state.onDevice) deviceSays(failure) else serverSays(failure, state.server)
     EmptyState(
-        icon = KendaiIcons.Nas,
+        icon = if (state.onDevice) KendaiIcons.Folder else KendaiIcons.Nas,
         title = stringResource(R.string.choose_server_failed_title),
         body = body,
         action =
@@ -183,17 +186,46 @@ private fun Failure(failure: ListingFailure, server: String, onRetry: () -> Unit
     )
 }
 
-/** Where you are on the server, the folder open in bold, and how many folders it holds. */
+/** What [failure] says of a folder on the server called [server]. */
 @Composable
-private fun Where(state: ChooseFoldersUiState, modifier: Modifier = Modifier) {
+private fun serverSays(failure: ListingFailure, server: String): String =
+    when (failure) {
+        ListingFailure.NoAnswer -> stringResource(R.string.choose_server_failed_body, server)
+        ListingFailure.Missing -> stringResource(R.string.choose_server_missing_body, server)
+        is ListingFailure.ShareGone ->
+            stringResource(R.string.choose_server_share_gone_body, server, failure.share)
+        ListingFailure.Locked -> stringResource(R.string.choose_server_locked_body, server)
+        ListingFailure.SetUp -> stringResource(R.string.choose_server_set_up_body, server)
+        ListingFailure.Gone -> stringResource(R.string.choose_server_gone_body)
+    }
+
+/**
+ * What [failure] says of one of the device's folders: gone, kept from kendai, as Android keeps the
+ * apps' own folders, or else unreadable, as nothing else goes wrong on the device.
+ */
+@Composable
+private fun deviceSays(failure: ListingFailure): String =
+    when (failure) {
+        ListingFailure.Missing -> stringResource(R.string.choose_device_missing_body, deviceWord())
+        ListingFailure.Locked -> stringResource(R.string.choose_device_locked_body)
+        else -> stringResource(R.string.choose_device_failed_body)
+    }
+
+/**
+ * Where you are, from the device's or the server's [top], the folder open in bold, and how many
+ * folders it holds.
+ */
+@Composable
+private fun Where(state: ChooseFoldersUiState, top: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val crumbs = listOf(top) + state.crumbs
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text =
                 buildAnnotatedString {
-                    state.crumbs.dropLast(1).forEach { append("$it › ") }
+                    crumbs.dropLast(1).forEach { append("$it › ") }
                     withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Bold)) {
-                        append(state.crumbs.lastOrNull().orEmpty())
+                        append(crumbs.last())
                     }
                 },
             fontSize = 13.sp,
@@ -212,16 +244,20 @@ private fun Where(state: ChooseFoldersUiState, modifier: Modifier = Modifier) {
     }
 }
 
-/** The folder open, if it holds books itself, then the folders in it. */
+/**
+ * The folder open, if it holds books itself, named after the [top] at a server's, then the folders
+ * in it.
+ */
 @Composable
 private fun Choices(
     state: ChooseFoldersUiState,
+    top: String,
     actions: ChooseFoldersActions,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
         state.here?.let { here ->
-            val name = stringResource(R.string.choose_books_in, here.name)
+            val name = stringResource(R.string.choose_books_in, here.name.ifEmpty { top })
             Choice(name, here, state, actions, opens = false)
         }
         state.folders.orEmpty().forEach { folder ->

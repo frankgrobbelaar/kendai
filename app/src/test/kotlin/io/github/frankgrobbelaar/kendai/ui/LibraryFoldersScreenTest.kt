@@ -168,7 +168,7 @@ class LibraryFoldersScreenTest {
     }
 
     @Test
-    fun `without a server, Add a folder goes straight to Android's picker`() {
+    fun `without a server, Add a folder goes straight to the device's folders`() {
         show(LibraryFoldersUiState(places = emptyList()))
 
         compose.onNodeWithText("Add a folder").performClick()
