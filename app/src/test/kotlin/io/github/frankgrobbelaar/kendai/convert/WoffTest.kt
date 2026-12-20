@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.util.zip.DeflaterOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -80,5 +81,59 @@ class WoffTest {
     fun `a WOFF 2 font, or a damaged one, isn't`() {
         assertNull(Woff.fontOf(woffOf(tables, signature = "wOF2")))
         assertNull(Woff.fontOf(woffOf(tables).copyOf(100)))
+    }
+
+    @Test
+    fun `a table outside the file, over another or packed larger than it is makes it damaged`() {
+        val woff = woffOf(tables)
+        // The directory lists the tables by tag: cmap, head, then name.
+        val cmap = 0
+        val head = 1
+        val name = 2
+        val nameAt = ByteBuffer.wrap(woff).getInt(entryAt(name) + 4)
+
+        assertNotNull(Woff.fontOf(woff))
+        assertNull(Woff.fontOf(woff.with(cmap, offset = woff.size - 8)))
+        assertNull(Woff.fontOf(woff.with(cmap, offset = 0)))
+        assertNull(Woff.fontOf(woff.with(cmap, offset = -4)))
+        assertNull(Woff.fontOf(woff.with(head, offset = nameAt + 8)))
+        assertNull(Woff.fontOf(woff.with(cmap, packed = 34)))
+    }
+
+    @Test
+    fun `a table that doesn't unpack to its length makes it damaged`() {
+        val woff = woffOf(tables, packed = setOf("name"))
+
+        assertNotNull(Woff.fontOf(woff))
+        assertNull(Woff.fontOf(woff.with(2, length = 101)))
+        assertNull(Woff.fontOf(woffOf(tables).with(2, length = 101)))
+    }
+
+    @Test
+    fun `tables that together are larger than a book's font are refused before any is unpacked`() {
+        val blank = ByteArray(24 * 1024 * 1024)
+        val head = tables.getValue("head")
+        val two = mapOf("glyf" to blank, "head" to head, "loca" to blank)
+        val three = two + ("cmap" to blank)
+
+        assertNotNull(Woff.fontOf(woffOf(two, packed = setOf("glyf", "loca"))))
+        assertNull(Woff.fontOf(woffOf(three, packed = setOf("cmap", "glyf", "loca"))))
+    }
+
+    /** Where the directory's [entry] starts. */
+    private fun entryAt(entry: Int) = 44 + entry * 20
+
+    /** This WOFF with its directory's [entry] saying its table is elsewhere, or other sizes. */
+    private fun ByteArray.with(
+        entry: Int,
+        offset: Int? = null,
+        packed: Int? = null,
+        length: Int? = null,
+    ): ByteArray {
+        val woff = ByteBuffer.wrap(copyOf())
+        offset?.let { woff.putInt(entryAt(entry) + 4, it) }
+        packed?.let { woff.putInt(entryAt(entry) + 8, it) }
+        length?.let { woff.putInt(entryAt(entry) + 12, it) }
+        return woff.array()
     }
 }

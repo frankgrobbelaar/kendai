@@ -12,26 +12,46 @@ import java.util.zip.Inflater
  * Android doesn't read, so they aren't.
  */
 internal object Woff {
-    /** The font [woff] holds, or null if it isn't a WOFF 1.0 font or is damaged. */
+    /**
+     * The font [woff] holds, or null if it isn't a WOFF 1.0 font or is damaged: a table outside the
+     * file, over another, packed larger than it is, or tables that together are larger than a
+     * book's font ([LARGEST]), which is known before any is unpacked.
+     */
     fun fontOf(woff: ByteArray): ByteArray? {
         if (woff.size < HEADER || !woff.startsWith(SIGNATURE)) return null
         val bytes = ByteBuffer.wrap(woff)
         val count = bytes.getShort(COUNT_AT).toInt() and SHORT
-        if (HEADER + count * ENTRY > woff.size) return null
-        val tables =
-            (0 until count).map { tableOf(woff, bytes, HEADER + it * ENTRY) ?: return null }
+        val tablesStart = HEADER + count * ENTRY
+        if (tablesStart > woff.size) return null
+        val entries = (0 until count).map { entryOf(bytes, HEADER + it * ENTRY) }
+        val inFile = entries.all { it.offset >= tablesStart && it.offset + it.packed <= woff.size }
+        val sizes = entries.all { it.packed <= it.length } && entries.sumOf { it.length } <= LARGEST
+        val apart =
+            entries
+                .sortedBy { it.offset }
+                .zipWithNext()
+                .all { (one, next) -> one.end <= next.offset }
+        if (!inFile || !sizes || !apart) return null
+        val tables = entries.map { tableOf(woff, it) ?: return null }
         return sfnt(bytes.getInt(FLAVOR_AT), tables)
     }
 
-    /** The table whose directory entry is [at] in [woff], or null if it's damaged. */
-    private fun tableOf(woff: ByteArray, bytes: ByteBuffer, at: Int): Table? {
-        val offset = bytes.getInt(at + OFFSET_AT).toLong() and WORD
-        val packed = bytes.getInt(at + PACKED_AT).toLong() and WORD
-        val length = bytes.getInt(at + LENGTH_AT).toLong() and WORD
-        if (offset + packed > woff.size || packed > length || length > LARGEST) return null
-        val stored = woff.copyOfRange(offset.toInt(), (offset + packed).toInt())
-        val data = if (packed == length) stored else inflated(stored, length.toInt())
-        return data?.let { Table(bytes.getInt(at), bytes.getInt(at + CHECKSUM_AT), it) }
+    /** The directory entry [at] in [bytes]: where its table is, and how big, packed and not. */
+    private fun entryOf(bytes: ByteBuffer, at: Int) =
+        Entry(
+            tag = bytes.getInt(at),
+            offset = bytes.getInt(at + OFFSET_AT).toLong() and WORD,
+            packed = bytes.getInt(at + PACKED_AT).toLong() and WORD,
+            length = bytes.getInt(at + LENGTH_AT).toLong() and WORD,
+            checksum = bytes.getInt(at + CHECKSUM_AT),
+        )
+
+    /** The table [entry] says is in [woff], unpacked, or null if it doesn't unpack. */
+    private fun tableOf(woff: ByteArray, entry: Entry): Table? {
+        val stored = woff.copyOfRange(entry.offset.toInt(), entry.end.toInt())
+        val data =
+            if (entry.packed == entry.length) stored else inflated(stored, entry.length.toInt())
+        return data?.let { Table(entry.tag, entry.checksum, it) }
     }
 
     /** [packed], unpacked with zlib to [length] bytes, or null if it doesn't unpack to that. */
@@ -95,6 +115,17 @@ internal object Woff {
 
     private class Table(val tag: Int, val checksum: Int, val data: ByteArray)
 
+    private class Entry(
+        val tag: Int,
+        val offset: Long,
+        val packed: Long,
+        val length: Long,
+        val checksum: Int,
+    ) {
+        val end: Long
+            get() = offset + packed
+    }
+
     private val SIGNATURE = "wOFF".toByteArray()
     private const val HEADER = 44
     private const val ENTRY = 20
@@ -107,7 +138,7 @@ internal object Woff {
     private const val SHORT = 0xFFFF
     private const val WORD = 0xFFFFFFFFL
 
-    /** The largest table kept, as a font bigger than this isn't a book's. */
+    /** The most a font's tables take, all told, as a font bigger than this isn't a book's. */
     private const val LARGEST = 64L * 1024 * 1024
 
     private const val SFNT_HEADER = 12

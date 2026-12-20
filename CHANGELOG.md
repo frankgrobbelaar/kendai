@@ -108,7 +108,7 @@ What changed in each version of kendai, newest first, in plain words. A release 
   conversion from finishing, or from stopping when it's cancelled.
 - An EPUB converted to AZW3 keeps its WOFF fonts, as the TrueType fonts a Kindle shows, and a
   fixed-layout book, such as a picture book, says so in the AZW3, with the size its pages were made
-  at.
+  at. A damaged WOFF font, or one larger than a book's, is left out rather than unpacked.
 - An EPUB converted from a PDF names the authors the library lists the PDF under, so a PDF by "Neil
   Gaiman and Terry Pratchett" has two authors in both.
 - Choosing a server's folders, and Move or copy, count the books in four folders at once, so a

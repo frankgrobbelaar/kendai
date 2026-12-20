@@ -3173,7 +3173,9 @@ UTF-8.
     A WOFF font is made the TrueType or OpenType font it holds again (`Woff`), as the W3C's WOFF
     1.0 says: each table inflated with zlib where it's smaller than it was, the tables laid out as
     the font's, in their tags' order on 4-byte bounds, and the `head` table's checksum adjustment
-    worked out again; a sheet's `format()` after a font goes, as it says WOFF. A WOFF 2 font,
+    worked out again. Before any table is unpacked its directory is checked: a table outside the
+    file or over another, one packed larger than it is, or tables that come to more than 64 MB
+    together, more than a book's font, make the font damaged, and it's left out; a sheet's `format()` after a font goes, as it says WOFF. A WOFF 2 font,
     compressed with Brotli, which Android can't undo, is left out, as any font a Kindle can't show
     is.
   - `MobiWriter` writes it as a MOBI 6, with what KF8 has more: version 8 in a 264-byte header,
