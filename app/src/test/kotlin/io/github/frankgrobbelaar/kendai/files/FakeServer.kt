@@ -6,6 +6,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** A server's files for tests, held in memory: folders, and files with their bytes. */
 class FakeServer(private val host: String = "nas") : FileSystem {
@@ -17,6 +19,12 @@ class FakeServer(private val host: String = "nas") : FileSystem {
 
     /** What listing waits for before it answers, as a slow server keeps a look going. */
     @Volatile var holding: CompletableDeferred<Unit>? = null
+
+    /** What finding a file waits for before it answers, as a slow server keeps a save going. */
+    @Volatile var finding: CompletableDeferred<Unit>? = null
+
+    /** Its clock: when the files it makes or writes now are changed. */
+    @Volatile var now = MADE
 
     /**
      * Whether it opens files: one that lists its folders but won't open them dropped in between.
@@ -209,6 +217,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     }
 
     override suspend fun find(path: String): Entry? {
+        finding?.await()
         if (!reachable) throw FileSystemException.Unreachable(host)
         val real = real(path)
         files[real]?.let { (bytes, modified) ->
@@ -220,7 +229,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     override suspend fun create(path: String): Sink {
         changing(path)
         making(path)
-        files[path] = ByteArray(0) to MADE
+        files[path] = ByteArray(0) to now
         val drop = writeDrops.poll()
         return object : Sink {
             private val out = ByteArrayOutputStream()
@@ -240,7 +249,7 @@ class FakeServer(private val host: String = "nas") : FileSystem {
                     room = left - length
                 }
                 out.write(from, at, length)
-                files[path] = out.toByteArray() to MADE
+                files[path] = out.toByteArray() to now
             }
 
             override fun finish() {
@@ -268,6 +277,8 @@ class FakeServer(private val host: String = "nas") : FileSystem {
     }
 
     override suspend fun delete(path: String) {
+        // Not once its caller's cancelled, as a real server's call, on threads of its own, isn't.
+        currentCoroutineContext().ensureActive()
         changing(path)
         files.remove(path) ?: throw FileSystemException.NotFound(path)
         deleted += path

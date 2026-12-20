@@ -19,6 +19,8 @@ import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlin.random.Random
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Where a job's converted books go. */
 sealed interface Saving {
@@ -91,12 +93,9 @@ internal sealed interface Written {
 
 /**
  * Where converted books are saved, and saving them there: on the device, or on a server through
- * [files], as a server's book is saved next to it or in its place. [clock] says when it is.
+ * [files], as a server's book is saved next to it or in its place.
  */
-internal class SavedFiles(
-    private val files: FileSystem,
-    private val clock: () -> Long = System::currentTimeMillis,
-) {
+internal class SavedFiles(private val files: FileSystem) {
     /**
      * Where each of [books], converted or cleaned up [into] a format, goes for [saving]: a name
      * asked for must be free, and the others take their originals' names with the new extension,
@@ -257,16 +256,15 @@ internal class SavedFiles(
         byItself: Boolean,
         numbered: Boolean,
     ): String {
-        val folder = parentOf(place)
-        clearLeftParts(folder)
-        val part = join(folder, partName())
+        val part = join(parentOf(place), partName())
         val saved =
             try {
                 onServer { upload(made, part) }
                 replacing?.let { replaceFailure(it, byItself) }?.let { throw SaveException(it) }
                 onServer { placed(part, nameOf(place), numbered || replacing?.path == place) }
             } finally {
-                clearQuietly(part)
+                // Whatever stopped the save, even its coroutine being cancelled.
+                withContext(NonCancellable) { clearQuietly(part) }
             }
         // In its place already, as the original had gone, and left its name free.
         if (replacing == null || saved == replacing.path) return saved
@@ -333,20 +331,22 @@ internal class SavedFiles(
         }
 
     /**
-     * Clears the hidden copies that saves cut short left in [folder] a day or more ago, as none
-     * still being written, on this device or another, is that old. One a server still holds open,
-     * as an SMB server does for hours once a connection drops, goes with a later save, as does any
-     * that can't be cleared now.
+     * Clears the hidden copies that saves cut short left beside [part], this save's own, a day or
+     * more before it was made, as none still being written, on this device or another, is that old:
+     * told by the server's clock, which [part] was made by just now, as a device's own can be a day
+     * or more ahead of it and take a copy another device is writing for one left. One a server
+     * still holds open, as an SMB server does for hours once a connection drops, goes with a later
+     * save, as does any that can't be cleared now.
      */
-    private suspend fun clearLeftParts(folder: String) {
-        val since = clock() - LEFT_FOR
+    private suspend fun clearLeftParts(part: String) {
         val left =
             try {
-                files.list(folder).filter {
+                val now = files.find(part)?.modified ?: return
+                files.list(parentOf(part)).filter {
                     !it.isFolder &&
                         it.name.startsWith(PART_START) &&
                         it.name.endsWith(PART_END) &&
-                        it.modified < since
+                        it.modified < now - LEFT_FOR
                 }
             } catch (_: FileSystemException) {
                 // The save itself says what's wrong.
@@ -355,9 +355,13 @@ internal class SavedFiles(
         left.forEach { clearQuietly(it.path) }
     }
 
-    /** Copies [made] to [part] on its server, and checks it's there whole: as big, and the same. */
+    /**
+     * Copies [made] to [part] on its server, and checks it's there whole: as big, and the same.
+     * Copies saves cut short left beside it go first ([clearLeftParts]), making room for it.
+     */
     private suspend fun upload(made: File, part: String) {
         files.create(part).use { sink ->
+            clearLeftParts(part)
             made.inputStream().use { input ->
                 val buffer = ByteArray(PIECE)
                 while (true) {

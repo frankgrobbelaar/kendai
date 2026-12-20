@@ -2253,8 +2253,10 @@ moving and copying books' files run as jobs.
   unless the user typed it. Each try has its own, as an SMB server holds a file that a dropped
   connection was writing open for hours, so it can't be written again or deleted till then, and as
   another phone can be saving in the same folder. One a failure leaves is deleted after it, if the
-  server answers, and any left there a day or more ago go with the next save in that folder, as
-  none still being written is that old. An original replaced is checked unchanged again once its
+  server answers, even when the save's coroutine is cancelled, and any left there a day or more
+  before the next save in that folder go as its own is made, as none still being written is that
+  old: told by the server's clock, from when its own was made, as a device's own can be a day or
+  more ahead and take a copy another device is writing for one left. An original replaced is checked unchanged again once its
   book is uploaded, as that can take minutes, and deleted only once the book has its name, one
   already gone counting as deleted. If the delete fails, the new file goes again, but only once
   the original's found still there: one that's gone was deleted, its answer lost on the way, and

@@ -22,12 +22,16 @@ import io.github.frankgrobbelaar.kendai.library.Fingerprint
 import io.github.frankgrobbelaar.kendai.servers.Server
 import java.io.File
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,9 +133,8 @@ class ServerJobsTest {
      * Jobs on the test's scheduler, in a scope of their own: the test scheduler runs a background
      * scope's work only alongside the test's own.
      */
-    private fun TestScope.jobs(): Jobs {
+    private fun TestScope.jobs(scope: CoroutineScope = scopeOnTest()): Jobs {
         val io = StandardTestDispatcher(testScheduler)
-        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         offline = FetchedBooks(offlineFolder, locations, allocate = { _, _ -> }, io = io)
         fetched = FetchedBooks(cacheFolder, locations, allocate = { _, _ -> }, io = io)
         return Jobs(
@@ -148,6 +151,9 @@ class ServerJobsTest {
             fetched = fetched,
         )
     }
+
+    private fun TestScope.scopeOnTest() =
+        CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
 
     private fun Jobs.job(id: Long): Job = all.value.single { it.id == id }
 
@@ -386,10 +392,14 @@ class ServerJobsTest {
         runTest {
             val jobs = jobs()
             val kokoro = onNas("Kokoro.fb2")
-            // One an older kendai left, and one another device is writing.
-            nas.put("/Books/.kendai-saving.part", ByteArray(3))
+            // By the server's clock, years behind this device's, as a device's can be ahead of a
+            // server's: one an older kendai left, one cut short a day ago, and one another device
+            // is writing.
+            nas.now = 10 * DAY
+            nas.put("/Books/.kendai-saving.part", ByteArray(3), modified = 2 * DAY)
+            nas.put("/Books/.kendai-saving.4e5f6a7b.part", ByteArray(3), modified = 9 * DAY - 1)
             val writing = "/Books/.kendai-saving.0a1b2c3d.part"
-            nas.put(writing, ByteArray(3), modified = System.currentTimeMillis())
+            nas.put(writing, ByteArray(3), modified = 10 * DAY - HOUR)
             val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
             advanceUntilIdle()
 
@@ -397,6 +407,24 @@ class ServerJobsTest {
 
             assertEquals(setOf("/Books/Kokoro.fb2", "/Books/Kokoro.epub", writing), nas.paths)
         }
+
+    @Test
+    fun `a save cancelled as it copies a book to its server takes its copy away`() = runTest {
+        val scope = scopeOnTest()
+        val jobs = jobs(scope)
+        val kokoro = onNas("Kokoro.fb2")
+        val id = jobs.convert(listOf(kokoro), BookFormat.Epub)
+        advanceUntilIdle()
+        nas.finding = CompletableDeferred()
+
+        launch { jobs.save(id, Saving.NewFiles()) }
+        runCurrent()
+        assertTrue(nas.paths.any { it.endsWith(".part") })
+        scope.cancel()
+        advanceUntilIdle()
+
+        assertEquals(setOf("/Books/Kokoro.fb2"), nas.paths)
+    }
 
     @Test
     fun `a name taken on the server is numbered, and one asked for that's taken is refused`() =
@@ -547,6 +575,8 @@ class ServerJobsTest {
 
     private companion object {
         const val MB = 1024 * 1024
+        const val HOUR = 60 * 60 * 1000L
+        const val DAY = 24 * HOUR
     }
 }
 
