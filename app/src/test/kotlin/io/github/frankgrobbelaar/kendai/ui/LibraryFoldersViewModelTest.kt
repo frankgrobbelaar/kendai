@@ -260,6 +260,9 @@ class LibraryFoldersViewModelTest {
 
             screen.remove("server:nas/Comics")
             screen.state.first { it.removed?.path == "server:nas/Comics" }
+            // Gone before it's put back: taken out again while still on its way out, it could be
+            // put back after, and so never let go.
+            library.folders.first { "server:nas/Comics" !in it }
             screen.undo()
             library.folders.first { "server:nas/Comics" in it }
             assertEquals(emptyList<String>(), freed.value)

@@ -701,6 +701,11 @@ Tablets and e-ink come in slices, each released on its own:
   over 100 MB whose pictures aren't stored in their pages' order two or three times through. And
   Pause and Cancel on a server that has stopped answering are tried by unit tests only, as the
   emulator can't stall a connection. Polish.
+- **Tests that depend on timing,** seen on 2026-12-29. Two of `SyncRetriesTest`'s tests, of a try
+  made only while kendai's in front and of a folder found locked, failed once in CI, counting one
+  sync more than they expect, and passed when run again; what lets the extra one through isn't
+  known. `LibraryFoldersViewModelTest`'s test of Undo timed out once on a busy PC, as it put the
+  folder back before it was out, and waits for that now.
 - **The small things from 0.40.0's last review,** left as they are, as decided on 2026-12-20:
   - A guide's UTF-8 copy is synced through a stream that makes the file again if something outside
     kendai deleted it just then, as clearing the cache does, so an empty copy would be kept for the
