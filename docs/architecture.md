@@ -135,8 +135,7 @@ second `FetchedBooks`), until the user frees its room.
   its copy is, and a book converted to read is converted from the copy. It stays open until the
   reader is left, so it isn't dropped to make room. A book the library knows only in part, as there
   was too much of it to read on its server, is completed from the copy before the reader has it
-  (`Library.complete`): a PDF whose first page took more than 16 MB gets its title, author and
-  cover then.
+  (`Library.complete`): a PDF over 16 MB gets its title, author and cover then.
 - **When it can't come:** a server out of reach, or a connection that kept dropping, says so in the
   words of the design's board 10.3, with Try again and Edit server, which opens the server's form in
   Settings; a server that turns kendai away says why in Settings' words, with Edit server; a file
@@ -1184,29 +1183,34 @@ second `FetchedBooks`), until the user frees its room.
   read whole completes it, keeping when it was found: one on the device, or the copy a book on a
   server opens from (`Library.complete`). A server that stopped answering part-way leaves the book
   to be read next time.
-- **PDFs on a server:** PDFium is never handed reads that can fail part-way (`PdfInput`): it isn't
-  made for them, and on some PDFs it stops kendai over one, trapping on purpose in `FPDF_LoadPage`,
-  which can't be caught. A PDF on the device is read where it is, and one on a server is read whole
-  into memory first (`ReadAhead.whole`), within the 16 MB its details may ask of the server, so
-  PDFium, which serves one call at a time across kendai, never waits on the network either. A bigger
-  one is handed to PDFium in the pieces it reads (`PdfPieces`, a `PdfiumSource`), as PDFium's
-  FPDFAvail functions, which PdfiumAndroidKt doesn't reach, would hand it them: 16 KB pieces read
-  from the server so far, starting with the file's start, its last 64 KB, and the table of where its
-  objects are that its end points to (to the end, if that's within 4 MB of it). Where PDFium reads a
-  piece that isn't, it reads `>`, which can't start anything it reads, so it gives up on that at
-  once, as on a damaged PDF; zeros, which a PDF takes for spaces, kept it on one of 9 MB for over 40
-  seconds. The first read it was short of is read from the server, further ahead each time
-  one carries on from the last, up to 1 MB, and PDFium reads the PDF again, its title, author and
-  first page, until a reading is short of nothing, so they're the PDF's own: two or three readings,
-  up to eight with its objects shuffled about, in a probe with desktop PDFium. Pieces more than
-  what's left of the 16 MB aren't even made room for (`ReadAhead.affords`), as a picture hundreds of
-  megabytes big would take more memory than there is. One that takes more than 12 readings, or more
-  than the 16 MB, is known by its file's name, without a cover, cut short (`ReadAhead.TooMuch`),
-  until a copy of it is read whole, as the one it first opens from is; but one short of no more
-  than its cover, as a reading draws it only once it's read the rest whole, keeps its title and
-  author meanwhile. While the page reader has a PDF open (`OpenPdfs`), the look leaves server PDFs
-  alone, and one waiter looks at their servers again once it's closed, however many looks they
-  waited through.
+- **PDFs on a server:** PDFium is only ever handed a whole PDF (`PdfInput`), as nothing less is
+  safe with it, and it can't be stopped once it's reading. A PDF on the device is read where it is,
+  and one on a server is read whole into memory first (`ReadAhead.whole`), within the 16 MB its
+  details may ask of the server, so PDFium, which serves one call at a time across kendai, never
+  waits on the network either. A bigger one isn't handed to PDFium at all: it's known by its file's
+  name, without a cover, cut short (`ReadAhead.TooMuch`), until a copy of it is read whole, as the
+  one it first opens from is. While the page reader has a PDF open (`OpenPdfs`), the look leaves
+  server PDFs alone, and one waiter looks at their servers again once it's closed, however many
+  looks they waited through. Handing PDFium part of a big PDF, for its cover before it's opened, was
+  tried twice, and closed kendai both times; it would take PDFium's FPDFAvail functions, which ask
+  whether a part is there before reading it and which PdfiumAndroidKt doesn't reach, or PDFium in a
+  process of its own, which can be stopped:
+  - **Reads that fail** where the PDF isn't read yet, to be read from the server and tried again
+    (until 0.33.1). PDFium isn't made for them: on some PDFs it stops kendai over one, trapping on
+    purpose in `FPDF_LoadPage`, which can't be caught.
+  - **The pieces read so far, with a filler (`>`) where one wasn't,** read again with the piece
+    each reading was first short of, until one was short of nothing (0.40.0). PDFium takes the
+    filler for damage and mends it, with no end to how much. A table of objects it can't read it
+    builds again by reading the file through. A stream whose end isn't read yet it reads on from
+    to the next `endstream`, whatever the stream says its length is: a 24 KB stream of one 97 MB
+    guide became 97 MB, read in one go. And it unpacks the filler after a compressed stream cut
+    short as more of it, as zlib reads any bytes inside a block as copies of what came before, up
+    to PDFium's limit of 1 GB: that guide's first page, of 11,000 objects, was 2.4 million in
+    3.5 GB of memory in its twelfth reading, on desktop PDFium as on a phone, where each look
+    through the server took kendai to 3 or 4 GB until Android closed it. Zeros for the filler
+    unpack on as well, and no filler stops every block. Of the 65 PDFs over 16 MB on that server,
+    read so by desktop PDFium, 3 took over 2 GB, 13 more were still being read after 100 seconds,
+    and 37 of the 48 that were read had PDFium ask for more than half the file in one read.
 - **Details and covers** are read once per fingerprint: the EPUB package, FB2's description and
   binary cover, a comic's `ComicInfo.xml`, in the encoding it declares, or else, if it isn't text in
   that or Android doesn't know it, in UTF-8 if it's text in that, or else as Windows writes Western
@@ -1228,7 +1232,7 @@ second `FetchedBooks`), until the user frees its room.
   language, as PDFium as kendai has it doesn't read the catalog's `Lang`; with a PDF's and a comic's
   pages, counted as their reader counts them, PDFium's pages and a comic's pictures (`About.pages`,
   `ComicDetails.pagesOf`): a ZIP's from its list of files, wherever it is, but a PDF's on the device
-  alone, as on a server it'd be read for them, whole or in pieces, each time, and a RAR, 7z or tar
+  alone, as on a server it'd be read whole for them each time Details opens, and a RAR, 7z or tar
   comic's only once its reader has counted them (`pageCountOf`), as going through one for them
   would unpack a solid one whole each time. Pages that can't be counted leave the description and
   language, and the reading stops once Details closes (`checkWanted`: before the pages, and at each

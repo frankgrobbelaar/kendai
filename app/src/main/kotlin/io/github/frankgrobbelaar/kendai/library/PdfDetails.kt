@@ -26,11 +26,16 @@ internal object PdfDetails {
      * The details of the PDF [source] reads, with its [cover] if it's wanted, as [pdfium] reads
      * them: PDFium itself but in tests, as it only runs on a phone.
      *
-     * PDFium's never handed reads that can fail part-way: it isn't made for those, and on some PDFs
-     * stops kendai over one, which can't be caught. A file on the device is read where it is; any
-     * other is read whole into memory first, a server's within what a book's details may ask of it
-     * ([ReadAhead.whole]), so PDFium, which serves one call at a time across kendai, never waits on
-     * the network either; and a server's too big for that, in the pieces PDFium reads of it.
+     * PDFium's only ever handed a whole PDF, as nothing less is safe with it, and it can't be
+     * stopped once it's reading. Reads that fail part-way it isn't made for: on some PDFs it stops
+     * kendai over one, which can't be caught. Pieces of a PDF, with a filler where one wasn't read
+     * yet, it takes for a damaged PDF and mends without end: it reads on through the file for where
+     * a stream cut short stops, and unpacks the filler after a compressed one as copies of what
+     * came before, which made one page millions of objects in gigabytes of memory. So a file on the
+     * device is read where it is, and any other is read whole into memory first, a server's within
+     * what a book's details may ask of it ([ReadAhead.whole]): PDFium, which serves one call at a
+     * time across kendai, never waits on the network either. A server's PDF too big for that is cut
+     * short ([ReadAhead.TooMuch]), to be completed from a copy of it read whole.
      */
     fun read(
         source: Source,
@@ -41,16 +46,14 @@ internal object PdfDetails {
         // PDFium is only asked about what really is a PDF.
         if (Container.of(source) != Container.Pdf) return Found(fallback)
         if (source is FileSource) return pdfium(PdfInput.OnDevice(source.file))
-        val file = source as? ReadAhead ?: ReadAhead(source)
-        if (file.fitsWhole) return pdfium(PdfInput.InMemory(file.whole()))
-        return inPieces(file, pdfium)
+        return pdfium(PdfInput.InMemory((source as? ReadAhead ?: ReadAhead(source)).whole()))
     }
 
     /**
      * What the PDF [source] reads says of itself beyond what the library keeps, as [pdfium] reads
      * it: what its Subject says it's about, and how many pages it has. Nothing from a PDF on a
-     * server, which would be read for it, whole or in pieces, each time; once it's opened, its
-     * reader counts its pages.
+     * server, which would be read whole for it each time; once it's opened, its reader counts its
+     * pages.
      */
     fun aboutOf(source: Source, pdfium: (PdfInput) -> About = ::aboutIn): About {
         if (source !is FileSource || Container.of(source) != Container.Pdf) return About()
@@ -64,43 +67,9 @@ internal object PdfDetails {
     internal fun aboutOf(meta: Meta, pages: Int): About =
         About(description = descriptionOf(meta.subject.orEmpty()), pages = pages.takeIf { it > 0 })
 
-    /**
-     * The details [pdfium] reads of the PDF [file] from the pieces of it read from the server
-     * ([PdfPieces]), read again with those it was short of, until a reading is short of none, so
-     * they're the PDF's own. A PDF that takes more than [MOST_READINGS] readings, or more than its
-     * details may ask of the server, is cut short ([ReadAhead.TooMuch]), as before, to be completed
-     * from a copy of it read whole: but for its title and author, if a reading was short of no more
-     * than its cover, which go without it. A reading draws the cover only once it's read the rest
-     * whole ([found]).
-     */
-    private fun inPieces(file: ReadAhead, pdfium: (PdfInput) -> Found): Found {
-        val pieces = PdfPieces(file)
-        var withoutCover: Found? = null
-        return try {
-            repeat(MOST_READINGS) {
-                val found =
-                    try {
-                        pdfium(PdfInput.InPieces(pieces))
-                    } catch (expected: Exception) {
-                        // A PDF short of a piece can look damaged to PDFium when it isn't.
-                        if (pieces.whole) throw expected
-                        null
-                    }
-                if (found != null && pieces.whole) return found
-                if (found?.cover != null) withoutCover = Found(found.details)
-                pieces.readMissed()
-            }
-            file.enough()
-        } catch (e: ReadAhead.TooMuch) {
-            withoutCover ?: throw e
-        }
-    }
-
     private fun found(input: PdfInput, fallback: Details, cover: Boolean): Found =
         open(input).use { pdf ->
-            val details = detailsOf(pdf, fallback)
-            // Not drawn from a reading short of a piece already, as it's read again.
-            Found(details, if (cover && input.whole) coverOf(pdf) else null)
+            Found(detailsOf(pdf, fallback), if (cover) coverOf(pdf) else null)
         }
 
     /** The PDF's title and author, and the authors that names, parted by semicolons. */
@@ -118,7 +87,6 @@ internal object PdfDetails {
         when (input) {
             is PdfInput.OnDevice -> open(input.file)
             is PdfInput.InMemory -> PdfiumCore().newDocument(input.bytes)
-            is PdfInput.InPieces -> PdfiumCore().newDocument(input.pieces)
         }
 
     /** Opens [file]; the document then owns the descriptor, and closes it. */
@@ -138,28 +106,15 @@ internal object PdfDetails {
         pdf.openPage(0)?.use { page -> pdfPageJpeg(page, WIDTH) }
 
     private const val WIDTH = 480
-
-    /** The most times PDFium reads a PDF on a server in pieces, as it's handed more of them. */
-    const val MOST_READINGS = 12
 }
 
-/** A PDF as PDFium's handed it, whose reads never fail part-way. */
+/** A PDF as PDFium's handed it: always the whole of it. */
 internal sealed interface PdfInput {
-    /** Whether PDFium's been handed all it's read of the PDF. */
-    val whole: Boolean
-        get() = true
-
     /** A file on the device, read where it is. */
     class OnDevice(val file: File) : PdfInput
 
     /** A PDF read whole into memory. */
     class InMemory(val bytes: ByteArray) : PdfInput
-
-    /** A PDF on a server, in the pieces read of it so far. */
-    class InPieces(val pieces: PdfPieces) : PdfInput {
-        override val whole: Boolean
-            get() = pieces.whole
-    }
 }
 
 /** [page] drawn [width] wide, as a JPEG. */

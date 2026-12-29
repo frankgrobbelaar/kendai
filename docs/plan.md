@@ -363,6 +363,14 @@ Tablets and e-ink come in slices, each released on its own:
   - In the first run, the chooser opened again doesn't tick what the first run has ticked, and the
     first run keeps only its step through kendai being closed behind its back, so what's chosen in
     it, and left out, is chosen again, as its ticks are. Polish.
+- **Covers for server PDFs over 16 MB** come once they're opened, with their titles and authors,
+  which until then are their files' names. 0.40.0 read them sooner, from the pieces of a PDF that
+  PDFium reads, with a filler where one wasn't read yet, and 0.41.0 took that out: PDFium mends the
+  filler as damage, with no end to how much, and the first page of one 97 MB guide took 3.5 GB,
+  which hung every look through its server and closed kendai (see architecture's PDFs on a
+  server). Reading them sooner would take PDFium's FPDFAvail functions, through JNI of kendai's
+  own, as PdfiumAndroidKt doesn't reach them, or PDFium in a process of its own, which can be
+  stopped.
 - **Clean up, the small things**, from slice 1, each as decided on 2026-12-20 but the last:
   - Pages are turned, moved a place at a time and removed with tools, not dragged; the crop can't
     be moved by hand, and a page's fixes can't differ from the rest. They're to come in the kit's
@@ -577,7 +585,7 @@ Tablets and e-ink come in slices, each released on its own:
     the database, would answer both, and a PDF's language with them. Polish.
   - A reflowed book's pages show once it's ten pages in, as counting them means laying it out as
     its reader does; a PDF's on a server, or a RAR, 7z or tar comic's, once it's opened, as
-    counting them would read the file, whole or in pieces, each time. Polish.
+    counting them would read the file whole each time. Polish.
 - **Built beyond the design's boards,** which the canvas doesn't draw yet:
   - The Kinds view, a chip after Series, its rows and the authors' drawn as the series board draws
     a series; an author's, a series' or a kind's page, drawn as a group's, a series' numbering its

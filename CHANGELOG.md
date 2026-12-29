@@ -5,6 +5,12 @@ What changed in each version of kendai, newest first, in plain words. A release 
 
 ## Unreleased
 
+- Pulling down to refresh no longer hangs with its ring at the top, and kendai no longer closes
+  while it looks through a server with big PDFs in it. Reading a PDF over 16 MB in parts for its
+  cover, new in 0.40.0, could take all the phone's memory on some PDFs, so it's taken out: a bigger
+  PDF on a server shows its file's name, without a cover, until you first open it, as before. Those
+  that have their covers keep them.
+
 ## 0.40.0 - 2026-12-20
 
 The notes left for later, built: saving on servers and sync made safe, Clean up, converting and
